@@ -83,6 +83,9 @@ fun ExpressiveSwipe(
     // True from the moment a gesture is decided until the row has finished moving: drags and a
     // second gesture are ignored meanwhile, so nothing can race the animation.
     var settling by remember { mutableStateOf(false) }
+    // The speed a drag needs to be a flick, in the person's own pixels-per-second: a
+    // dp-based threshold so a dense screen does not ask for a harder swipe than a coarse one.
+    val flickVelocity = with(LocalDensity.current) { FLICK_VELOCITY.toPx() }
 
     suspend fun glideTo(target: Float, spec: androidx.compose.animation.core.FiniteAnimationSpec<Float>) {
         animate(initialValue = offset, targetValue = target, animationSpec = spec) { value, _ ->
@@ -118,27 +121,40 @@ fun ExpressiveSwipe(
                         offset = (offset + delta).coerceIn(-width, width)
                     },
                     onDragStopped = { velocity ->
-                        val threshold = width * 0.4f
-                        val flung = width * 0.1f
-                        val action = when {
-                            offset > threshold || (offset > flung && velocity > 800f) -> startToEnd to 1
-                            offset < -threshold || (offset < -flung && velocity < -800f) -> endToStart to -1
+                        if (settling) return@draggable
+                        // A drag that is let go slowly has to carry the card nearly all the
+                        // way before it counts as a decision; a flick is a decision already,
+                        // so it only has to set the row moving in the right direction. Anything
+                        // short of either is the row going back where it came from.
+                        val commitDistance = width * COMMIT_FRACTION
+                        val flickDistance = width * FLICK_FRACTION
+                        val action: Pair<SwipeAction, Int>? = when {
+                            startToEnd != null && (offset > commitDistance ||
+                                (offset > flickDistance && velocity > flickVelocity)) ->
+                                startToEnd to 1
+
+                            endToStart != null && (offset < -commitDistance ||
+                                (offset < -flickDistance && velocity < -flickVelocity)) ->
+                                endToStart to -1
+
                             else -> null
                         }
-                        if (settling) return@draggable
                         settling = true
                         scope.launch {
                             try {
-                                if (action?.first == null) {
+                                if (action == null) {
                                     glideTo(0f, SpliitMotion.snappy())
                                     return@launch
                                 }
-                                val (chosen, direction) = action as Pair<SwipeAction, Int>
+                                val (chosen, direction) = action
                                 if (chosen.collapses) {
                                     // One motion, not a glide and then a collapse: the row leaves,
                                     // the panel closes behind it and the gap it leaves closes too,
                                     // all on the same spring. Sequencing them made the swipe stop
-                                    // at the edge before the row folded away.
+                                    // at the edge before the row folded away. The action itself
+                                    // waits until the row has finished leaving the screen: a
+                                    // swipe acts when it has been made, not while it is still
+                                    // being drawn.
                                     coroutineScope {
                                         launch { glideTo(direction * width, SpliitMotion.spatialFast()) }
                                         launch {
@@ -158,21 +174,21 @@ fun ExpressiveSwipe(
                                     }
                                     chosen.onAction()
                                 } else {
-                                    // A toggle leaves the row in the list, but only in this one:
-                                    // starring or archiving a group moves it to another section,
-                                    // and that section is a different lazy item with its own
-                                    // state. Applying the action before the return therefore
-                                    // disposed the swiping row mid-glide — the card the thumb had
-                                    // pulled aside simply vanished into its new place, with no
-                                    // motion to follow. So the row comes home first, on the
-                                    // spring the app settles on rather than the near-instant
-                                    // one, and the action lands once it is back in place.
-                                    glideTo(0f, SpliitMotion.spatialDefault())
-                                    chosen.onAction()
+                                    // A toggle leaves the row in the list, but moves it to another
+                                    // section — and the list reshuffles it as soon as the action
+                                    // lands. Both are started together, not one after the other:
+                                    // the card comes home across while it travels up or down to
+                                    // its new place, one double-axis motion. Returning first and
+                                    // acting afterwards read as a card that glided back, stopped,
+                                    // and only then jumped to its section.
+                                    coroutineScope {
+                                        launch { glideTo(0f, SpliitMotion.spatialDefault()) }
+                                        launch { chosen.onAction() }
+                                    }
                                 }
                             } finally {
                                 // Never leave the row settled at a half position, whatever happened.
-                                if (!settling) offset = 0f
+                                offset = 0f
                                 settling = false
                             }
                         }
@@ -217,6 +233,22 @@ private fun BoxScope.ActionPanel(
         }
     }
 }
+
+/** How far a slow drag must travel before it is taken as a swipe: nearly the whole row. */
+private const val COMMIT_FRACTION = 0.8f
+
+/**
+ * A flick decides for the person. The row still has to have moved a little in the direction of
+ * the flick, so a release that barely moved is not read as a swipe in a direction it chose.
+ */
+private const val FLICK_FRACTION = 0.15f
+
+/**
+ * Dp per second at which a drag counts as a flick rather than a drag. Fast enough that a
+ * considered swipe has to travel the distance above, slow enough that a flick does not need a
+ * second attempt.
+ */
+private val FLICK_VELOCITY = 600.dp
 
 /**
  * The panel is a pill: fully round on every side, whatever corner the card beside it happens to

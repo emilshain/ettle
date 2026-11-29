@@ -20,8 +20,10 @@ import io.github.emilshain.pank.data.remote.SpliitApi
 import io.github.emilshain.pank.data.remote.TrpcClient
 import io.github.emilshain.pank.domain.CategorySpending
 import io.github.emilshain.pank.domain.ExpenseShares
+import io.github.emilshain.pank.domain.Failures
 import io.github.emilshain.pank.domain.MoneyFormatter
 import io.github.emilshain.pank.domain.ServerInstance
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -131,9 +133,15 @@ class GroupScreenModel(
 
     val didFailToLoad: Boolean get() = group == null && groupFailure != null
 
-    /** The first page hasn't landed, so an empty list means "not yet", not "none". */
+    /**
+     * The first page hasn't landed, so an empty list means "not yet", not "none".
+     *
+     * Only the list's own read decides this. A group with no expenses is the case that made
+     * that matter: a new one has nothing cached to draw, so waiting for the group as well left
+     * the list on its skeleton behind an answer it already had.
+     */
     val isLoadingExpenses: Boolean
-        get() = expenses.isEmpty() && (!didLoadExpenses || isLoadingGroup)
+        get() = expenses.isEmpty() && !didLoadExpenses
 
     val didFailToLoadExpenses: Boolean
         get() = expenses.isEmpty() && expensesFailure != null
@@ -253,14 +261,31 @@ class GroupScreenModel(
     fun start() {
         if (client != null) return
         scope.launch {
-            val instance = container.instanceForGroup(groupId)
-            instanceUrl = instance
-            client = container.client(instance)
-            refreshActor()
-            reload()
+            try {
+                val instance = container.instanceForGroup(groupId)
+                instanceUrl = instance
+                client = container.client(instance)
+                refreshActor()
+                reload()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // Anything that went wrong before the network was even asked has to end the
+                // skeleton too: a page that never reaches its reads is a failure, not a wait.
+                if (groupFailure == null && group == null) groupFailure = Failures.message(error)
+                if (!didLoadExpenses) {
+                    expensesFailure = Failures.message(error)
+                    didLoadExpenses = true
+                }
+                if (!didLoadBalances) {
+                    balancesFailure = Failures.message(error)
+                    didLoadBalances = true
+                }
+            }
             // Asked once the page has been read: the form is the only thing that needs the
             // answer, and the request it costs must not be one the list waits behind.
             scope.launch {
+                val instance = instanceUrl ?: return@launch
                 // spliit.app is the hosted instance, and it runs with document storage off; a
                 // group there never gets the upload, so it is not asked for one.
                 receiptsSupported = if (ServerInstance.isHosted(instance)) {
