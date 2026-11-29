@@ -694,33 +694,54 @@ private fun ParticipantRow(
     onChangeIncluded: (Boolean) -> Unit,
     onChangeValue: (String) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = participant.isIncluded, onCheckedChange = onChangeIncluded)
-            Text(participant.name, modifier = Modifier.weight(1f))
+    val share = shareAmount?.takeIf { participant.isIncluded }
+    val typed = participant.isIncluded && splitMode != SplitMode.EVENLY
 
-            if (participant.isIncluded && splitMode != SplitMode.EVENLY) {
-                OutlinedTextField(
-                    value = participant.valueText,
-                    onValueChange = onChangeValue,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.width(100.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = splitMode.unitLabel(moneyFormatter.currencySymbol),
-                    style = SpliitType.Secondary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    // One line, always: the name and what the share comes to on the left, whatever the mode
+    // asks the person to type on the right. The amount used to be a row of its own under the
+    // whole card, which in Percent — where the field is as tall as a field — left it stranded
+    // near the bottom edge as if it belonged to the card rather than to the person.
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = participant.isIncluded, onCheckedChange = onChangeIncluded)
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(participant.name)
+            // Where a value is typed on the right, the share sits right under the name it
+            // belongs to: second line of the name, not a footnote to the card.
+            if (typed && share != null) {
+                Money(
+                    value = moneyFormatter.string(share),
+                    size = MoneySize.SUPPORT,
                 )
             }
         }
 
-        if (participant.isIncluded && shareAmount != null) {
+        if (typed) {
+            OutlinedTextField(
+                value = participant.valueText,
+                onValueChange = onChangeValue,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.width(100.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = splitMode.unitLabel(moneyFormatter.currencySymbol),
+                style = SpliitType.Secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (share != null) {
+            // Evenly: nothing is typed per person, so the share is the row's trailing value
+            // and takes the right edge itself, level with the name.
             Money(
-                value = moneyFormatter.string(shareAmount),
-                size = MoneySize.SUPPORT,
-                modifier = Modifier.padding(start = 48.dp),
+                value = moneyFormatter.string(share),
+                size = MoneySize.ROW,
             )
         }
     }

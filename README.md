@@ -261,7 +261,13 @@ The repository is set up to be built and published by F-Droid:
   `…DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` that AndroidX adds for its own broadcast receivers,
   which no other app can hold
 - **Store metadata** — `fastlane/metadata/android/en-US/` holds the title, short and full
-  descriptions, the changelog and the screenshots F-Droid reads for the listing
+  descriptions, the changelog, the 512 px icon and the screenshots F-Droid reads for the listing
+
+Signing a release yourself: `./gradlew :app:assembleRelease` reads `keystore.properties` from the
+repository root — `storeFile`, `storePassword`, `keyAlias`, `keyPassword` — and signs with that key.
+The file is gitignored and the key stays outside the repository. Without it the same task still
+builds; the APK is then `app-release-unsigned.apk`, which is what a clean clone and F-Droid's
+builder see.
 
 Releasing for it: bump `versionCode` above the previous one, add
 `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, and tag the commit — F-Droid builds

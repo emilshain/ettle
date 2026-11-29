@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -6,6 +7,21 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+/**
+ * The release key, when this machine has one.
+ *
+ * The keystore and its passwords stay out of the repository: `keystore.properties` (gitignored)
+ * names them, with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. On a clone without
+ * that file — F-Droid's builder, a contributor's laptop — `assembleRelease` still runs and still
+ * produces an APK; it is simply unsigned, which is what those builders want, since each of them
+ * signs with a key of its own.
+ */
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val hasReleaseKey = keystoreProperties.getProperty("storeFile") != null
 
 android {
     namespace = "io.github.emilshain.spliit"
@@ -22,6 +38,17 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -30,6 +57,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            // Null on a machine without the key: the build then stops short of signing rather
+            // than failing, and the APK lands as `app-release-unsigned.apk`.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

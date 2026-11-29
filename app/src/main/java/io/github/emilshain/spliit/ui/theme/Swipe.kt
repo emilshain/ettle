@@ -158,15 +158,17 @@ fun ExpressiveSwipe(
                                     }
                                     chosen.onAction()
                                 } else {
-                                    // A toggle leaves the row in the list. The action is applied
-                                    // in the same frame the glide home starts, so the list's own
-                                    // placement animation and this return are one motion: the
-                                    // card travels from where the thumb left it straight to its
-                                    // new place. Applying it on arrival made the card settle home
-                                    // and only then move, which is the two steps this is here to
-                                    // remove.
+                                    // A toggle leaves the row in the list, but only in this one:
+                                    // starring or archiving a group moves it to another section,
+                                    // and that section is a different lazy item with its own
+                                    // state. Applying the action before the return therefore
+                                    // disposed the swiping row mid-glide — the card the thumb had
+                                    // pulled aside simply vanished into its new place, with no
+                                    // motion to follow. So the row comes home first, on the
+                                    // spring the app settles on rather than the near-instant
+                                    // one, and the action lands once it is back in place.
+                                    glideTo(0f, SpliitMotion.spatialDefault())
                                     chosen.onAction()
-                                    glideTo(0f, SpliitMotion.spatialFast())
                                 }
                             } finally {
                                 // Never leave the row settled at a half position, whatever happened.
