@@ -1,4 +1,4 @@
-# Spliit for Android
+# Pank - Spliit Client
 
 An Android client for [Spliit](https://spliit.app) — the free, open-source
 [Splitwise](https://www.splitwise.com) alternative — written in Kotlin with Jetpack Compose on
@@ -113,7 +113,7 @@ The release build talks HTTPS only. A plain-`http://` development instance is re
 ## Install on a phone
 
 `minSdk = 26`, so any phone on Android 8.0 or newer runs it. Download the APK from
-[Releases](https://github.com/emilshain/spliit-android/releases), or build it yourself below.
+[Releases](https://github.com/emilshain/pank/releases), or build it yourself below.
 
 Install with the phone plugged in and USB debugging on (Developer options → USB debugging):
 
@@ -243,7 +243,7 @@ spliit-workspace/
   ref-spliit-ios/    # SwiftUI reference (UI + logic source of truth)
   ref-spliit-web/    # Next.js backend (tRPC contract + Prisma schema)
   ref-spliit2go/     # independent Flutter client (second opinion on the API)
-  spliit-android/    # this repository
+  pank/              # this repository
 ```
 
 ## On F-Droid
@@ -271,8 +271,9 @@ builder see.
 
 Releasing for it: bump `versionCode` above the previous one, add
 `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, and tag the commit — F-Droid builds
-from the tag. The application id is `io.github.emilshain.spliit`; it was `app.spliit` until 1.0.0,
-which named a domain this client does not own.
+from the tag. The application id is `io.github.emilshain.pank`; 1.0.0 shipped as
+`io.github.emilshain.spliit`, and before that as `app.spliit`, which named a domain this client does
+not own. Changing the id means a new listing: the old one cannot be upgraded over.
 
 ## Licence
 

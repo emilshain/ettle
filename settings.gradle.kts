@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "spliit-android"
+rootProject.name = "pank"
 include(":app")
