@@ -119,7 +119,7 @@ Install with the phone plugged in and USB debugging on (Developer options → US
 
 ```sh
 adb devices                  # confirm the phone is listed and authorised
-adb install -r spliit-0.1.0-release.apk
+adb install -r spliit-1.0.0-release.apk
 ```
 
 Without adb — copy the file over (USB file transfer, cloud drive, email) and tap it in
@@ -138,8 +138,8 @@ The local scripts build, align and sign it in one step. They are git-ignored bec
 this machine's tool paths:
 
 ```sh
-bash run-local.sh apk         # dist/spliit-0.1.0-release.apk, for spliit.app groups
-bash run-local.sh apk debug   # dist/spliit-0.1.0-debug.apk, for a local http server
+bash run-local.sh apk         # dist/spliit-1.0.0-release.apk, for spliit.app groups
+bash run-local.sh apk debug   # dist/spliit-1.0.0-debug.apk, for a local http server
 ```
 
 Or double-click `make-apk.cmd` (and `make-apk.cmd debug` for the debug build).
@@ -159,7 +159,7 @@ mkdir -p dist
 "$BT/zipalign.exe" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk dist/aligned.apk
 "$BT/apksigner.bat" sign --ks "$KS" --ks-key-alias spliit \
   --ks-pass pass:spliitdev --key-pass pass:spliitdev \
-  --out dist/spliit-0.1.0-release.apk dist/aligned.apk
+  --out dist/spliit-1.0.0-release.apk dist/aligned.apk
 rm dist/aligned.apk
 ```
 
@@ -246,7 +246,30 @@ spliit-workspace/
   spliit-android/    # this repository
 ```
 
+## On F-Droid
+
+The repository is set up to be built and published by F-Droid:
+
+- **MIT-licensed** — [`LICENSE`](LICENSE), with the upstream projects credited there
+- **Nothing proprietary** — Compose, AndroidX, OkHttp, Coil, kotlinx-serialization and
+  material-kolor are all Apache-2.0 or MIT. No Play Services, no Firebase, no Crashlytics, no ads,
+  no analytics, no self-update
+- **Builds from a clean clone** — the only local settings are `JAVA_HOME` and `local.properties`;
+  no JDK path and no signing key is committed
+- **Two normal permissions** — `INTERNET` and `ACCESS_NETWORK_STATE` — and nothing else
+  user-facing: the third entry in the built manifest is the signature-level
+  `…DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` that AndroidX adds for its own broadcast receivers,
+  which no other app can hold
+- **Store metadata** — `fastlane/metadata/android/en-US/` holds the title, short and full
+  descriptions, the changelog and the screenshots F-Droid reads for the listing
+
+Releasing for it: bump `versionCode` above the previous one, add
+`fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, and tag the commit — F-Droid builds
+from the tag. The application id is `io.github.emilshain.spliit`; it was `app.spliit` until 1.0.0,
+which named a domain this client does not own.
+
 ## Licence
 
-Spliit itself is MIT-licensed — see the web repository's `LICENSE`. This client does not carry its
-own licence file yet.
+MIT — see [`LICENSE`](LICENSE). This client is © 2026 Emil Shain. Spliit itself is MIT-licensed,
+© 2023 Sebastien Castiel, and so is the iOS app this port follows; both are credited in the licence
+file.

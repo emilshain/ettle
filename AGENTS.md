@@ -29,7 +29,7 @@ spinner in the middle of an empty screen.** This applies to existing pages and t
 later. A spinner is only correct for something small happening inside a page that is already
 drawn: a button that is saving, the footer that is paging a list, a row that is busy.
 
-The primitives live in `app/src/main/java/app/spliit/ui/theme/Skeleton.kt`:
+The primitives live in `app/src/main/java/io/github/emilshain/spliit/ui/theme/Skeleton.kt`:
 
 | Composable | Use it for |
 | --- | --- |
@@ -223,6 +223,16 @@ transparent, and the launcher's mask crops that square. The in-app mark is the t
 tinted with a colour role so it follows light and dark. Do not add a splash screen in front of a
 local read that takes milliseconds.
 
+## Plain-http instances
+
+An instance is https unless somebody typed `http://`, and the release build refuses cleartext
+below the platform. Where an http instance is reachable anyway — a LAN server, or the debug build
+against the emulator host — the first request to it asks once, because group names and amounts
+travel unencrypted: `ui/groups/PlainHttpWarningDialog.kt` names that cost, and
+`data/local/PlainHttpConsent.kt` remembers the answer for that instance. https is never asked
+about, and the same instance is never asked twice. Any new place that dials an instance must go
+through `container.plainHttp.allows(url)` before its first request.
+
 ## Touch feedback
 
 Every clickable row, card, pill and button shows a ripple, and the cards additionally dip with
@@ -322,7 +332,7 @@ inset for it either).
 
 ## Tests
 
-Robolectric renders the Compose screens on the JVM: see `app/src/test/java/app/spliit/ui/...` and
+Robolectric renders the Compose screens on the JVM: see `app/src/test/java/io/github/emilshain/spliit/ui/...` and
 `FakeSpliitServer`. A screen change that alters what is on screen usually needs its test updated
 in the same commit. `ExpenseListTabTest` has a known flake in the full suite (a
 `ComposeTimeoutException`) and passes on its own.

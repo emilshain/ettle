@@ -1,0 +1,42 @@
+A client for Spliit, the free and open-source Splitwise alternative: shared expenses for trips,
+households and anything else people pay for together.
+
+There are no accounts, no analytics and no backend of the app's own. A group lives on the Spliit
+instance its link points at — the official https://spliit.app, or a server you run yourself — and
+the app is one more member of that group, reading and writing the same data through the instance's
+API.
+
+Groups
+- Create a group with its currency and participants, or join one by pasting its link
+- Star, archive and search your groups; share a group's link or copy it
+- Import and export expenses as CSV in Splitwise's format
+
+Expenses
+- Add an expense with a description, amount, date, payer and category
+- Split it evenly, by amount, by shares or by percentage, and keep a split as the default
+- Mark a reimbursement, add notes, and attach photos of a receipt
+- Edit and delete, with an undo bar for a deletion
+- Search a group's expenses and filter by who paid
+
+Who owes whom
+- Balances for everyone: who is owed, who owes, and how much
+- Suggested payments that settle the group in the fewest transfers
+- Mark a settlement as paid, and pick your name so the group knows which balance is yours
+
+Totals and activity
+- What the group spent, your own part of it, and the breakdown by category and participant
+- A log of what changed in the group, and who changed it
+
+Without a network
+- Every page is read from a saved copy when the instance cannot be reached
+- Edits made offline are kept and sent when a connection comes back, marked "Waiting to send"
+
+The app itself
+- Material 3 Expressive, with skeletons rather than spinners while a page loads
+- Light, dark, or follow the system; Material You colours from the wallpaper on Android 12+, or one
+  of the app's own palettes
+
+No permissions beyond network access, no tracking, no advertising. Auto Backup is off: a group's
+link is its only credential, so it stays on the phone.
+
+The source is at https://github.com/emilshain/spliit-android under the MIT licence.

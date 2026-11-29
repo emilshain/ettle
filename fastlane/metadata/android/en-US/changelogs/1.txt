@@ -1,0 +1,5 @@
+First release.
+
+Groups, expenses, balances, totals and the activity log for any Spliit instance. Expenses split
+four ways, receipt photos, CSV import and export, offline reading with edits queued until the
+instance is reachable again, and Material 3 Expressive throughout.

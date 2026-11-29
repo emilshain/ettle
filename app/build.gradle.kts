@@ -8,15 +8,16 @@ plugins {
 }
 
 android {
-    namespace = "app.spliit"
+    namespace = "io.github.emilshain.spliit"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.spliit"
+        applicationId = "io.github.emilshain.spliit"
         minSdk = 26
         targetSdk = 36
+        // Each release F-Droid publishes needs a versionCode higher than the last.
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

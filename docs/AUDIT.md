@@ -389,7 +389,7 @@ Server schema (`prisma/schema.prisma`) agrees: `Group.currency String @default("
 
 ## 6. iOS → Kotlin file mapping (Phase 1–4)
 
-| iOS | Kotlin (package `app.spliit`) |
+| iOS | Kotlin (package `io.github.emilshain.spliit`) |
 |---|---|
 | `SpliitAPI/Models.swift` | `data/model/*.kt` (`Group`, `Participant`, `ExpenseListItem`, `ExpenseDetails`, `Balance`, `Reimbursement`, `Activity`, form values) |
 | `SpliitAPI/TRPCClient.swift` | `data/remote/TrpcClient.kt` (OkHttp) |
