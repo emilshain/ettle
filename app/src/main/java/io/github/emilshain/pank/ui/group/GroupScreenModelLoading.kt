@@ -92,10 +92,20 @@ suspend fun GroupScreenModel.reload() {
     // what it showed last time instead of a skeleton. A successful read replaces it below;
     // a failed one leaves it there, marked offline.
     if (group == null) container.groupCache.load(groupId)?.let { restoreSnapshot(it) }
+    // The page in front of the person is the group and its expenses, and nothing on it can be
+    // drawn before those two answers are in. They are asked for on their own so that an
+    // instance which queues what it is given puts them first, rather than behind the balances,
+    // the categories and the log - three other pages' worth of reading that nobody is waiting
+    // for yet.
     coroutineScope {
         listOf(
             async { loadGroup(current) },
             async { loadFirstPage(current) },
+        ).awaitAll()
+    }
+    // Everything the other pages show, asked for once the list on screen is complete.
+    coroutineScope {
+        listOf(
             async { loadBalances(current) },
             async { loadCategories(current) },
             async { loadActivitiesIfNeeded() },

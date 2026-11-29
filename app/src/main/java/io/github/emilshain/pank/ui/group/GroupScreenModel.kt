@@ -256,6 +256,10 @@ class GroupScreenModel(
             val instance = container.instanceForGroup(groupId)
             instanceUrl = instance
             client = container.client(instance)
+            refreshActor()
+            reload()
+            // Asked once the page has been read: the form is the only thing that needs the
+            // answer, and the request it costs must not be one the list waits behind.
             scope.launch {
                 // spliit.app is the hosted instance, and it runs with document storage off; a
                 // group there never gets the upload, so it is not asked for one.
@@ -267,8 +271,6 @@ class GroupScreenModel(
                     }.getOrDefault(true)
                 }
             }
-            refreshActor()
-            reload()
         }
     }
 

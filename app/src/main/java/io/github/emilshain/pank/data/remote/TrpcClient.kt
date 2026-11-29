@@ -1,7 +1,9 @@
 package io.github.emilshain.pank.data.remote
 
 import io.github.emilshain.pank.data.model.ExpenseDocument
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
@@ -78,12 +80,19 @@ class TrpcClient(
         baseUrl.trimEnd('/').toHttpUrlOrNull()
             ?: throw IllegalArgumentException("Not an absolute http(s) URL: $baseUrl")
 
-    suspend fun <T> call(procedure: TrpcProcedure<T>): T {
+    /**
+     * Reads one procedure.
+     *
+     * Building the request and decoding the answer happen off the main thread: a group's first
+     * page is a few hundred kilobytes of JSON, and parsing it where the frame is drawn is a
+     * skeleton that stays up for as long as the parse takes.
+     */
+    suspend fun <T> call(procedure: TrpcProcedure<T>): T = withContext(Dispatchers.IO) {
         val request = buildRequest(procedure)
         val (status, body) = execute(request)
 
         if (status in 200..299) {
-            return try {
+            return@withContext try {
                 SuperJson.decode(procedure.deserializer, body)
             } catch (error: Exception) {
                 throw TrpcClientException(
