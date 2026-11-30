@@ -894,6 +894,9 @@ private fun GroupsList(
     val recent = groups.filter { !it.isStarred && !it.isArchived }
     val archived = groups.filter { it.isArchived }
     val container = model.container
+    // The group a swipe is carrying to another section. Its move is animated across both axes
+    // by the swipe itself, so the list holds its placement animation back for it meanwhile.
+    var sliding by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         model.errorMessage?.let { message ->
@@ -925,7 +928,11 @@ private fun GroupsList(
             itemsIndexed(starred, key = { _, group -> group.groupId }) { index, group ->
                 GroupRow(
                     modifier = Modifier.animateItem(
-                        placementSpec = SpliitMotion.spatialDefault<IntOffset>(),
+                        placementSpec = if (sliding == group.groupId) {
+                            null
+                        } else {
+                            SpliitMotion.spatialDefault<IntOffset>()
+                        },
                         fadeInSpec = SpliitMotion.effectsDefault(),
                         fadeOutSpec = SpliitMotion.effectsFast(),
                     ),
@@ -944,6 +951,8 @@ private fun GroupsList(
                     onStar = { scope.launch { container.recentGroups.setStarred(!group.isStarred, group.groupId) } },
                     onArchive = { scope.launch { container.recentGroups.setArchived(!group.isArchived, group.groupId) } },
                     onRemove = { scope.launch { container.recentGroups.forget(group.groupId) } },
+                    onSlideStart = { sliding = group.groupId },
+                    onSlideEnd = { if (sliding == group.groupId) sliding = null },
                 )
             }
         }
@@ -953,7 +962,11 @@ private fun GroupsList(
             itemsIndexed(recent, key = { _, group -> group.groupId }) { index, group ->
                 GroupRow(
                     modifier = Modifier.animateItem(
-                        placementSpec = SpliitMotion.spatialDefault<IntOffset>(),
+                        placementSpec = if (sliding == group.groupId) {
+                            null
+                        } else {
+                            SpliitMotion.spatialDefault<IntOffset>()
+                        },
                         fadeInSpec = SpliitMotion.effectsDefault(),
                         fadeOutSpec = SpliitMotion.effectsFast(),
                     ),
@@ -972,6 +985,8 @@ private fun GroupsList(
                     onStar = { scope.launch { container.recentGroups.setStarred(!group.isStarred, group.groupId) } },
                     onArchive = { scope.launch { container.recentGroups.setArchived(!group.isArchived, group.groupId) } },
                     onRemove = { scope.launch { container.recentGroups.forget(group.groupId) } },
+                    onSlideStart = { sliding = group.groupId },
+                    onSlideEnd = { if (sliding == group.groupId) sliding = null },
                 )
             }
         }
@@ -981,7 +996,11 @@ private fun GroupsList(
             itemsIndexed(archived, key = { _, group -> group.groupId }) { index, group ->
                 GroupRow(
                     modifier = Modifier.animateItem(
-                        placementSpec = SpliitMotion.spatialDefault<IntOffset>(),
+                        placementSpec = if (sliding == group.groupId) {
+                            null
+                        } else {
+                            SpliitMotion.spatialDefault<IntOffset>()
+                        },
                         fadeInSpec = SpliitMotion.effectsDefault(),
                         fadeOutSpec = SpliitMotion.effectsFast(),
                     ),
@@ -1000,6 +1019,8 @@ private fun GroupsList(
                     onStar = { scope.launch { container.recentGroups.setStarred(!group.isStarred, group.groupId) } },
                     onArchive = { scope.launch { container.recentGroups.setArchived(!group.isArchived, group.groupId) } },
                     onRemove = { scope.launch { container.recentGroups.forget(group.groupId) } },
+                    onSlideStart = { sliding = group.groupId },
+                    onSlideEnd = { if (sliding == group.groupId) sliding = null },
                 )
             }
         }
@@ -1047,6 +1068,8 @@ private fun GroupRow(
     onStar: () -> Unit,
     onArchive: () -> Unit,
     onRemove: () -> Unit,
+    onSlideStart: () -> Unit = {},
+    onSlideEnd: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -1076,6 +1099,8 @@ private fun GroupRow(
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 onAction = onArchive,
             ),
+            onSlideStart = onSlideStart,
+            onSlideEnd = onSlideEnd,
         ) {
             // A card rather than a bare row: the list is a set of things, and each one is
             // something you open.
