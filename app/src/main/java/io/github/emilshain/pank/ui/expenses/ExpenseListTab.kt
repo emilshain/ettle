@@ -318,9 +318,9 @@ fun ExpenseListTab(
                 scaleOut(SpliitMotion.snappy(), targetScale = 0.9f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                // Above the dock, not on top of it: the dock keeps its whole width for its own
-                // four items.
-                .padding(end = 20.dp, bottom = 92.dp),
+                // Clear of the dock by a card's worth of space, not perched on its edge: the
+                // button is a thing of the list, and the list ends above the bar.
+                .padding(end = 20.dp, bottom = 116.dp),
         ) {
             FloatingActionButton(
                 onClick = onAdd,

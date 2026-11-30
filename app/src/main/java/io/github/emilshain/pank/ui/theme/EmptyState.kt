@@ -124,50 +124,47 @@ private fun Artwork(art: EmptyStateArt) {
         modifier = Modifier.size(148.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // The shapes are the reference app's own, from Material's expressive shape set: a soft
+        // burst behind everything, a flower petal of the tertiary tone over it and a sunny
+        // shape of the secondary tone below, each at wash strength.
         Box(
             modifier = Modifier
                 .offset(x = 8.dp, y = 10.dp)
-                .size(104.dp)
-                .graphicsLayer { rotationZ = -14f }
-                .clip(
-                    RoundedCornerShape(
-                        topStart = 52.dp,
-                        topEnd = 18.dp,
-                        bottomStart = 18.dp,
-                        bottomEnd = 52.dp,
-                    ),
-                )
-                .background(colors.primary.copy(alpha = 0.10f)),
+                .size(124.dp)
+                .graphicsLayer { rotationZ = -12f }
+                .background(
+                    colors.primary.copy(alpha = 0.12f),
+                    ExpressiveShapes.SoftBurst.toShape(),
+                ),
         )
         Box(
             modifier = Modifier
-                .offset(x = 48.dp, y = (-38).dp)
+                .offset(x = 50.dp, y = (-40).dp)
+                .size(58.dp)
+                .graphicsLayer { rotationZ = 22f }
+                .background(
+                    colors.tertiary.copy(alpha = 0.18f),
+                    ExpressiveShapes.Flower.toShape(),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = (-52).dp, y = 38.dp)
                 .size(46.dp)
-                .graphicsLayer { rotationZ = 26f }
-                .clip(
-                    RoundedCornerShape(
-                        topStart = 24.dp,
-                        topEnd = 4.dp,
-                        bottomStart = 4.dp,
-                        bottomEnd = 24.dp,
-                    ),
-                )
-                .background(colors.tertiary.copy(alpha = 0.16f)),
-        )
-        Box(
-            modifier = Modifier
-                .offset(x = (-52).dp, y = 36.dp)
-                .size(width = 44.dp, height = 22.dp)
                 .graphicsLayer { rotationZ = -18f }
-                .clip(RoundedCornerShape(percent = 50))
-                .background(colors.secondary.copy(alpha = 0.18f)),
+                .background(
+                    colors.secondary.copy(alpha = 0.20f),
+                    ExpressiveShapes.Sunny.toShape(),
+                ),
         )
 
         Box(
             modifier = Modifier
                 .size(88.dp)
-                .clip(CircleShape)
-                .background(colors.surfaceContainerHigh),
+                .background(
+                    colors.surfaceContainerHigh,
+                    ExpressiveShapes.Cookie4Sided.toShape(),
+                ),
             contentAlignment = Alignment.Center,
         ) {
         when (art) {

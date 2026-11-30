@@ -92,7 +92,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.LocalContentColor
@@ -480,10 +479,9 @@ fun GroupScreen(
                 // scrolls under it, so the first card can start where the header ends.
                 Column(
                     modifier = Modifier
-                        // Above the pages in either direction: the bar's buttons are never
-                        // painted over by a card scrolling under them, and the background is
-                        // the page's own in every state — scrolled or not.
-                        .zIndex(1f)
+                        // The bar sits in the Scaffold's own top-bar slot, which already draws
+                        // it above the pages. Raising it further put it over the pages while
+                        // they slide in and out, so the transition played underneath it.
                         .background(MaterialTheme.colorScheme.background),
                 ) {
                 CenterAlignedTopAppBar(
@@ -493,6 +491,9 @@ fun GroupScreen(
                 ),
                 scrollBehavior = scrollBehavior,
                     title = {
+                        // Bottom-aligned inside the bar rather than floating in its middle:
+                        // the bar's bottom edge is the line the page starts from.
+                        Column(modifier = Modifier.padding(top = 16.dp)) {
                         if (selectingExpenses) {
                             // Left, like the home page's: the count is what the bar is saying, and
                             // the actions it applies to are on the right. Unbolded and in the
@@ -535,6 +536,7 @@ fun GroupScreen(
                             ) {
                                 group?.let { GroupSubtitle(group = it, model = model) }
                             }
+                        }
                         }
                     },
                     navigationIcon = {
