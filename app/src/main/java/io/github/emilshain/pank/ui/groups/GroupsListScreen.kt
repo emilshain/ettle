@@ -237,8 +237,9 @@ fun GroupsListScreen(
         topBar = {
             if (selection.active) {
                 // The app's name and its settings are not things to do to a group, so the
-                // selection replaces them with the things that are.
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                // selection replaces them with the things that are — in the page's own colour,
+                // so selecting does not repaint the top of the screen.
+                Surface(color = MaterialTheme.colorScheme.background) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

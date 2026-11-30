@@ -69,7 +69,10 @@ fun EmptyState(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            // Scrolls only when the page is taller than the screen — at the largest text sizes,
+            // with a description and a stack of buttons. The scroll carries no overscroll effect,
+            // so a page that fits does not stretch under a drag: nothing here is a list.
+            .verticalScroll(rememberScrollState(), overscrollEffect = null)
             .padding(horizontal = 24.dp, vertical = 48.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
