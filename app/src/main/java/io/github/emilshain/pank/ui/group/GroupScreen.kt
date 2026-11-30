@@ -832,9 +832,11 @@ fun GroupScreen(
                                 AnimatedVisibility(
                                     visible = !selectingExpenses &&
                                         destination == GroupDestination.TABS,
+                                    // Close to the page's own edges: the dock is the page's
+                                    // floor, not a card floating above one.
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
                                     enter = slideInVertically(SpliitMotion.snappy()) { it } +
                                         fadeIn(SpliitMotion.effectsDefault()),
                                     exit = slideOutVertically(SpliitMotion.spatialFast()) { it } +

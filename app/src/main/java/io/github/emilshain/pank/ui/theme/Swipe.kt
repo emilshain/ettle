@@ -3,12 +3,11 @@ package io.github.emilshain.pank.ui.theme
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -16,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxDefaults
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 /**
@@ -100,6 +99,9 @@ fun ExpressiveSwipe(
                     SwipeToDismissBoxValue.Settled -> null
                 },
                 direction = state.dismissDirection,
+                // How far the card has actually travelled: the action grows behind it, so it is
+                // never wider than the card has uncovered.
+                offset = runCatching { state.requireOffset() }.getOrDefault(0f),
             )
         },
         onDismiss = { value ->
@@ -147,16 +149,20 @@ fun ExpressiveSwipe(
 }
 
 /**
- * What a swipe uncovers: the action's colour across the card, with its icon — and its name —
- * on the edge the card is being taken from.
+ * What a swipe uncovers: one pill of the action's colour that grows out from the edge the card
+ * is being taken from, as wide as the card has moved and no wider, at a fixed height and fully
+ * round on every side — so the action reads as a shape emerging from under the card rather than
+ * a panel the card slides over. Only the icon is in it: the gesture is already saying what it
+ * does, and a word arriving halfway through a swipe is noise.
  *
- * At rest there is nothing: the colour fades out with the drag, so the list keeps its own
- * background until a row is actually being moved.
+ * At rest there is nothing: the pill has no width, and its colour fades out with it, so the list
+ * keeps its own background until a row is actually being moved.
  */
 @Composable
 private fun SwipeBackground(
     action: SwipeAction?,
     direction: SwipeToDismissBoxValue,
+    offset: Float,
 ) {
     val container by animateColorAsState(
         targetValue = action?.containerColor ?: Color.Transparent,
@@ -164,31 +170,34 @@ private fun SwipeBackground(
         label = "swipe background",
     )
     val leading = direction == SwipeToDismissBoxValue.StartToEnd
+    val revealed = with(LocalDensity.current) { abs(offset).toDp() }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(SpliitDimens.CardCorner))
-            .background(container),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = if (leading) Alignment.CenterStart else Alignment.CenterEnd,
     ) {
-        if (action != null && direction != SwipeToDismissBoxValue.Settled) {
-            Row(
-                modifier = Modifier.padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        if (action != null && direction != SwipeToDismissBoxValue.Settled && revealed > 0.dp) {
+            Box(
+                modifier = Modifier
+                    .width(revealed)
+                    .height(SwipeActionHeight)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(container),
+                contentAlignment = Alignment.Center,
             ) {
-                if (leading) {
-                    Icon(action.icon, action.label, tint = action.contentColor, modifier = Modifier.size(22.dp))
-                }
-                Text(action.label, style = SpliitType.Secondary, color = action.contentColor)
-                if (!leading) {
-                    Icon(action.icon, action.label, tint = action.contentColor, modifier = Modifier.size(22.dp))
-                }
+                Icon(
+                    imageVector = action.icon,
+                    contentDescription = action.label,
+                    tint = action.contentColor,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
     }
 }
+
+/** How tall the action pill is while it grows: the same height whatever the swipe. */
+private val SwipeActionHeight = 56.dp
 
 /** How far the card travels while it appears or disappears. ArchiveTune's reveal offset. */
 private val RevealOffset = 28.dp
