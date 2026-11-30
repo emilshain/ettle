@@ -90,6 +90,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.LocalContentColor
@@ -179,6 +180,10 @@ fun GroupScreen(
     // One pager for the four tabs: tapping and swiping move the same state, so the pill has one
     // position to follow rather than two that could disagree.
     val pagerState = rememberPagerState(pageCount = { GroupTabs.size })
+    // The group's header leaves as any of the four pages is scrolled down and comes back on the
+    // way up, the same behaviour the home header has. It is the nested scroll on the Scaffold
+    // that lets the pager's lists drive it.
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     var destination by remember {
         mutableStateOf(if (openSettings) GroupDestination.SETTINGS else GroupDestination.TABS)
     }
@@ -467,6 +472,7 @@ fun GroupScreen(
         )
     } else {
         Scaffold(
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
             topBar = {
                 // The bar is part of the header, not a thing floating over the pages: nothing
                 // scrolls under it, so the first card can start where the header ends.
@@ -475,6 +481,7 @@ fun GroupScreen(
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
+                scrollBehavior = scrollBehavior,
                     title = {
                         if (selectingExpenses) {
                             // Left, like the home page's: the count is what the bar is saying, and
@@ -768,6 +775,9 @@ fun GroupScreen(
                                                 destination = GroupDestination.SEARCH
                                             },
                                             onSearchCollapsed = { searchCollapsed = it },
+                                            // The add button leaves with the header and comes
+                                            // back with it: a page being read needs neither.
+                                            headerCollapsed = scrollBehavior.state.heightOffset < 0f,
                                         )
 
                                         1 -> BalancesTab(
@@ -1061,7 +1071,8 @@ private fun GroupDock(
         shape = RoundedCornerShape(percent = 50),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 3.dp,
-        shadowElevation = 10.dp,
+        // No shadow: the dock is a pill of the page's own surface, not a panel hovering over it.
+        shadowElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier

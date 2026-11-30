@@ -173,7 +173,8 @@ private fun BalancesContent(
             )
         }
 
-        item(key = "bottom") { Spacer(Modifier.height(112.dp)) }
+        // The dock's height plus its margin: the last card ends where the dock begins.
+        item(key = "bottom") { Spacer(Modifier.height(96.dp)) }
     }
 }
 

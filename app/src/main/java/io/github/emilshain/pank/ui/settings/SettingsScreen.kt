@@ -5,6 +5,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +62,7 @@ import io.github.emilshain.pank.data.local.ThemeChoice
 import io.github.emilshain.pank.domain.ServerInstance
 import io.github.emilshain.pank.ui.theme.SpliitDimens
 import io.github.emilshain.pank.ui.theme.SpliitMotion
+import io.github.emilshain.pank.ui.theme.PaletteTemplates
 import io.github.emilshain.pank.ui.theme.SpliitPalette
 import io.github.emilshain.pank.ui.theme.SpliitType
 import io.github.emilshain.pank.ui.theme.pressScale
@@ -192,6 +198,8 @@ private fun AppearancePage(
                     last = index == ThemeChoice.entries.lastIndex,
                     title = option.label(),
                     selected = option == theme,
+                    // A choice, not a doorway: it takes the tick, never a chevron.
+                    showsChevron = false,
                     onClick = { scope.launch { container.appearance.setTheme(option) } },
                 )
             }
@@ -219,16 +227,13 @@ private fun AppearancePage(
             }
         }
 
+        // Templates are colours, so they are picked as colours: a swatch of the palette itself,
+        // not a row that happens to be about one. The reference app's picker does the same.
         SettingsSection("Colour template") {
-            AppearancePalette.entries.forEachIndexed { index, option ->
-                SettingsRow(
-                    first = index == 0,
-                    last = index == AppearancePalette.entries.lastIndex,
-                    title = option.label(),
-                    selected = option == palette,
-                    onClick = { scope.launch { container.appearance.setPalette(option) } },
-                )
-            }
+            PaletteSwatches(
+                selected = palette,
+                onSelect = { option -> scope.launch { container.appearance.setPalette(option) } },
+            )
         }
     }
 }
@@ -303,6 +308,9 @@ private fun SettingsScaffold(
             Text(
                 text = title,
                 style = SpliitType.Title,
+                // Outside a Surface there is no content colour to inherit, and the page title
+                // came out in the platform's default ink: black on a dark page.
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -311,10 +319,83 @@ private fun SettingsScaffold(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                // The page paints its own background: during the push from another settings page
+                // an unpainted page showed the outgoing one's list behind it for a frame, which
+                // read as the background arriving late.
+                .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = SpliitDimens.Space400),
         ) {
             content()
+        }
+    }
+}
+
+/**
+ * The five templates as swatches of their own colour: a disc per template, a tick on the chosen
+ * one, and the name under it. Nothing here is a card — a card says "a row of settings", and a
+ * row is exactly what a choice between five colours is not.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PaletteSwatches(
+    selected: AppearancePalette,
+    onSelect: (AppearancePalette) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SpliitDimens.ScreenGutter),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        AppearancePalette.entries.forEach { option ->
+            val seed = PaletteTemplates.seed(option)
+            val chosen = option == selected
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .pressScale(interaction, pressedScale = 0.94f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = { onSelect(option) },
+                    )
+                    .padding(4.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(seed),
+                    )
+                    if (chosen) {
+                        Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = "Selected",
+                            // White on a dark swatch, ink on a light one, so the tick is always
+                            // the thing you see first.
+                            tint = if (seed.luminance() > 0.5f) Color.Black else Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = option.label(),
+                    style = SpliitType.Secondary,
+                    color = if (chosen) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
         }
     }
 }
@@ -357,6 +438,7 @@ private fun SettingsRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     selected: Boolean = false,
+    showsChevron: Boolean = true,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -430,7 +512,7 @@ private fun SettingsRow(
                     tint = MaterialTheme.colorScheme.primary,
                 )
 
-                onClick != null -> Icon(
+                onClick != null && showsChevron -> Icon(
                     imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -273,7 +273,7 @@ private fun TotalsContent(
                 }
             }
 
-            item(key = "bottom") { Spacer(Modifier.height(112.dp)) }
+            item(key = "bottom") { Spacer(Modifier.height(96.dp)) }
     }
 }
 
