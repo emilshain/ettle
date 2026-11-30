@@ -103,8 +103,10 @@ class GroupScreenModel(
     var cachedAt by mutableStateOf<java.time.Instant?>(null)
         internal set
 
-    internal var didLoadExpenses = false
-    internal var didLoadBalances = false
+    // Compose state, not plain fields: an empty first page changes nothing else the screens
+    // watch, so a plain flag would leave a new group's skeleton on screen for good.
+    internal var didLoadExpenses by mutableStateOf(false)
+    internal var didLoadBalances by mutableStateOf(false)
     internal var nextCursor = 0
     internal var client: TrpcClient? = null
 
@@ -388,7 +390,7 @@ class GroupScreenModel(
     var categorySpendingFailure by mutableStateOf<String?>(null)
         internal set
 
-    internal var didLoadCategorySpending = false
+    internal var didLoadCategorySpending by mutableStateOf(false)
 
     /** Who paid what, summed over every page the sweep walked. Null until it has. */
     internal var participantSums: ParticipantSums? = null
@@ -422,7 +424,7 @@ class GroupScreenModel(
 
     internal var reconnectJob: Job? = null
 
-    internal var didLoadActivities = false
+    internal var didLoadActivities by mutableStateOf(false)
     internal var nextActivityCursor = 0
 
     val isLoadingActivities: Boolean
@@ -470,7 +472,7 @@ class GroupScreenModel(
     var filter by mutableStateOf<String?>(null)
         internal set
 
-    internal var didLoadSearch = false
+    internal var didLoadSearch by mutableStateOf(false)
     internal var nextSearchCursor = 0
 
     val didFailToSearch: Boolean

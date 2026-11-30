@@ -12,6 +12,9 @@
 //   EXTRA_EXPENSES    padding expenses added to the four fixtures, default 26, so the list is
 //                     longer than a screen and really pages
 //   FIXTURES_DIR      where the fixtures are read from
+//   FAKE_DELAY_MS     hold every tRPC answer this long, to watch a loading state
+//   FAKE_EXPENSES_DELAY_MS  hold only an empty group's expense list, so the group can arrive
+//                     first — the order a new group's screen used to sit on its skeleton in
 //
 // Two behaviours differ from a fixture dump, deliberately:
 //   - a delete removes the expense, so reloading shows it gone;
@@ -71,6 +74,17 @@ for (let i = 1; i <= EXTRA_EXPENSES; i++) {
 
 const groupParticipants = JSON.parse(fixtures["groups.get"]).result.data.json.group.participants;
 
+/**
+ * Groups created through the app, with nothing in them yet.
+ *
+ * The fixture group is served for every id, so without this a created group would open on the
+ * fixture's expenses. A new group is the one case a screen has no snapshot to draw from, which is
+ * why it is worth being able to make one here.
+ */
+const createdGroups = new Map();
+const createdGroup = (id) => createdGroups.get(id)?.group ?? null;
+const createdGroupExpenses = (id) => createdGroups.get(id)?.expenses ?? null;
+
 /** Receipt photos this stand-in has been handed, so their thumbnails can be served back. */
 const uploads = new Map();
 let uploadCount = 0;
@@ -79,7 +93,7 @@ const categoryList = JSON.parse(fixtures["categories.list"]).result.data.json.ca
 /** The request body, as the client sent it: a plain JSON tRPC envelope. */
 function parseBody(text) {
   try {
-    const parsed = JSON.parse(body || "{}");
+    const parsed = JSON.parse(text || "{}");
     // The client sends its input inside a superjson envelope.
     return parsed && typeof parsed.json === "object" && parsed.json !== null ? parsed.json : parsed;
   } catch {
@@ -217,7 +231,11 @@ const server = createServer((request, response) => {
     const input = `${url.search}\n${text}`;
     console.log(`${request.method} ${path}`);
 
-    const send = (payload, status = 200) => {
+    // An instance that answers slowly, so a screen's loading state can be watched instead of
+  // guessed at. `FAKE_DELAY_MS=800` makes every tRPC answer take that long.
+  const delay = Number(process.env.FAKE_DELAY_MS || 0);
+
+  const send = (payload, status = 200) => {
       const text = Buffer.from(payload, "utf8");
       response.writeHead(status, {
         "content-type": "application/json",
@@ -294,14 +312,101 @@ const server = createServer((request, response) => {
       return;
     }
 
+    const reply = (payload, status = 200) => {
+      if (delay > 0) setTimeout(() => send(payload, status), delay);
+      else send(payload, status);
+    };
+
     switch (path) {
-      case "groups.expenses.list":
-        send(expensesPage(input));
+      case "groups.create": {
+        const values = parseBody(text).groupFormValues || {};
+        // Spliit's ids are 24 lowercase alphanumerics; the app's links and caches assume one.
+        const id = `testgroup${String(createdGroups.size + 1).padStart(3, "0")}${"x".repeat(12)}`;
+        const group = {
+          id,
+          name: values.name || "New group",
+          information: values.information ?? null,
+          currency: values.currency || "€",
+          currencyCode: values.currencyCode ?? "EUR",
+          createdAt: new Date().toISOString(),
+          participants: (values.participants || []).map((participant, index) => ({
+            id: `${id.slice(0, 22)}${index}${index}`.slice(0, 24),
+            name: participant.name,
+            groupId: id,
+          })),
+        };
+        createdGroups.set(id, { group, expenses: [] });
+        console.log(`  -> created group "${group.name}" (${id})`);
+        reply(JSON.stringify({ result: { data: { json: { groupId: id } } } }));
         return;
+      }
+      case "groups.get": {
+        const groupId = stringField(input, "groupId");
+        const created = createdGroup(groupId);
+        if (!created) break;
+        reply(
+          JSON.stringify({
+            result: {
+              data: { json: { group: created } },
+              meta: { values: { "group.createdAt": ["Date"] }, v: 1 },
+            },
+          }),
+        );
+        return;
+      }
+      case "groups.expenses.list": {
+        const own = createdGroupExpenses(stringField(input, "groupId"));
+        if (own) {
+          const payload = JSON.stringify({
+            result: { data: { json: { expenses: own, hasMore: false, nextCursor: 0 } } },
+          });
+          const hold = Number(process.env.FAKE_EXPENSES_DELAY_MS || 0);
+          if (hold > 0) setTimeout(() => send(payload), hold);
+          else reply(payload);
+          return;
+        }
+        reply(expensesPage(input));
+        return;
+      }
+      case "groups.balances.list": {
+        if (createdGroup(stringField(input, "groupId"))) {
+          reply(JSON.stringify({ result: { data: { json: { balances: {}, reimbursements: [] } } } }));
+          return;
+        }
+        break;
+      }
+      case "groups.activities.list": {
+        if (createdGroup(stringField(input, "groupId"))) {
+          reply(
+            JSON.stringify({
+              result: { data: { json: { activities: [], hasMore: false, nextCursor: 0 } } },
+            }),
+          );
+          return;
+        }
+        break;
+      }
       case "groups.stats.overview":
-      case "groups.stats.get":
-        send(stats(input));
+      case "groups.stats.get": {
+        if (createdGroup(stringField(input, "groupId"))) {
+          reply(
+            JSON.stringify({
+              result: {
+                data: {
+                  json: {
+                    totalGroupSpendings: 0,
+                    totalParticipantSpendings: 0,
+                    totalParticipantShare: 0,
+                  },
+                },
+              },
+            }),
+          );
+          return;
+        }
+        reply(stats(input));
         return;
+      }
       case "groups.expenses.create": {
         const input = parseBody(text);
         const values = input.expenseFormValues || {};
@@ -345,10 +450,10 @@ const server = createServer((request, response) => {
     const payload = fixtures[path];
     if (payload === undefined) {
       console.log("  -> 404 (unknown procedure)");
-      send(notFound(path), 404);
+      reply(notFound(path), 404);
       return;
     }
-    send(payload);
+    reply(payload);
   });
 });
 
