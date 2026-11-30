@@ -99,8 +99,13 @@ fun EmptyState(
 }
 
 /**
- * The mark in its disc. The glyph itself is the accent at half strength: at full strength it
- * would compete with the title underneath, and in the empty state the title is the sentence.
+ * The mark in its disc, the way the reference app draws an empty page: a big soft circle of the
+ * accent colour with the glyph sitting well inside it, at roughly half the disc's height.
+ *
+ * The wash is stronger than a literal six percent would be on this palette — over a near-black
+ * background that wash is invisible, and a circle nobody can see is not an illustration, just a
+ * floating glyph. The glyph stays at just over half strength so the title underneath is still
+ * the sentence and the picture is still the mark.
  */
 @Composable
 private fun Artwork(art: EmptyStateArt) {
@@ -110,25 +115,24 @@ private fun Artwork(art: EmptyStateArt) {
         modifier = Modifier
             .size(96.dp)
             .clip(CircleShape)
-            .background(accent.copy(alpha = 0.06f)),
+            .background(accent.copy(alpha = 0.10f)),
         contentAlignment = Alignment.Center,
     ) {
         when (art) {
-            // The mark itself, from the same artwork as the launcher icon but without its plate,
-            // so it reads in light mode and in dark, where the artwork's own green would sit
-            // too bright on the page.
+            // The brand mark belongs to the app, so it is drawn at full strength and larger
+            // than a status glyph: the welcome page is the one place it is the illustration.
             EmptyStateArt.Logo -> Image(
                 painter = painterResource(R.drawable.ic_mark),
                 contentDescription = null,
-                colorFilter = ColorFilter.tint(accent.copy(alpha = 0.5f)),
-                modifier = Modifier.size(48.dp),
+                colorFilter = ColorFilter.tint(accent),
+                modifier = Modifier.size(56.dp),
             )
 
             is EmptyStateArt.Icon -> Icon(
                 imageVector = art.vector,
                 contentDescription = null,
-                tint = accent.copy(alpha = 0.5f),
-                modifier = Modifier.size(40.dp),
+                tint = accent.copy(alpha = 0.55f),
+                modifier = Modifier.size(48.dp),
             )
         }
     }
