@@ -142,6 +142,8 @@ private fun ActivityList(
 ) {
     LazyColumn(
             modifier = Modifier.fillMaxSize(),
+            // Room for the dock to float over the last card rather than cut it off.
+            contentPadding = PaddingValues(bottom = 120.dp),
         ) {
             sections.forEach { section ->
                 item(key = "header-${section.date}") {

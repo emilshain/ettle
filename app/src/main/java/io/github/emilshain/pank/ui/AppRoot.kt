@@ -25,10 +25,12 @@ import io.github.emilshain.pank.data.local.AppearancePalette
 import io.github.emilshain.pank.data.local.ThemeChoice
 import io.github.emilshain.pank.ui.group.GroupScreen
 import io.github.emilshain.pank.ui.groups.GroupsListScreen
+import io.github.emilshain.pank.ui.settings.SettingsScreen
 import io.github.emilshain.pank.ui.theme.SpliitMotion
 import io.github.emilshain.pank.ui.theme.SpliitTheme
 
 private const val GROUPS = "groups"
+private const val SETTINGS = "settings"
 private const val GROUP_DETAIL = "group/{groupId}?settings={settings}"
 
 @Composable
@@ -87,6 +89,14 @@ fun SpliitApp(container: AppContainer) {
                     onEditGroup = { groupId ->
                         navController.navigate("group/${Uri.encode(groupId)}?settings=true")
                     },
+                    onOpenSettings = { navController.navigate(SETTINGS) },
+                )
+            }
+
+            composable(SETTINGS) {
+                SettingsScreen(
+                    container = container,
+                    onBack = { navController.popBackStack() },
                 )
             }
 

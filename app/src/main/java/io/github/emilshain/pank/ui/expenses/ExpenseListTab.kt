@@ -290,7 +290,7 @@ fun ExpenseListTab(
                             }
                         }
 
-                        item(key = "bottom") { Spacer(Modifier.padding(bottom = 88.dp)) }
+                        item(key = "bottom") { Spacer(Modifier.padding(bottom = 124.dp)) }
                     }
             }
         }
@@ -313,7 +313,9 @@ fun ExpenseListTab(
                 scaleOut(SpliitMotion.snappy(), targetScale = 0.9f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 24.dp),
+                // Above the dock, not on top of it: the dock keeps its whole width for its own
+                // four items.
+                .padding(end = 20.dp, bottom = 112.dp),
         ) {
             FloatingActionButton(
                 onClick = onAdd,

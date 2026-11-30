@@ -173,7 +173,7 @@ private fun BalancesContent(
             )
         }
 
-        item(key = "bottom") { Spacer(Modifier.height(24.dp)) }
+        item(key = "bottom") { Spacer(Modifier.height(112.dp)) }
     }
 }
 

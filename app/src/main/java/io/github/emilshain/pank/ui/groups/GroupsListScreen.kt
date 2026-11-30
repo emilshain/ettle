@@ -23,7 +23,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,8 +39,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +52,7 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material.icons.outlined.Link
@@ -79,6 +84,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -145,20 +151,35 @@ fun GroupsListScreen(
     onOpenGroup: (String) -> Unit,
     /** Opens a group on its settings page, for the edit action of a one-row selection. */
     onEditGroup: (String) -> Unit,
+    /** Opens the app's settings, from the dock below the list. */
+    onOpenSettings: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val model = remember(container) { GroupsListModel(container, scope) }
     var sheet by remember { mutableStateOf<GroupsSheet>(GroupsSheet.None) }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var appearanceOpen by remember { mutableStateOf(false) }
+    // The list scrolls itself so the header can follow it: down hides the title and the search,
+    // up brings them straight back, which is what gives the cards the whole screen to travel in.
+    val listState = rememberLazyListState()
+    var headerVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        var previous = 0
+        snapshotFlow {
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) ->
+            val position = index * 10_000 + offset
+            when {
+                index == 0 && offset <= 8 -> headerVisible = true
+                position > previous + 8 -> headerVisible = false
+                position < previous - 8 -> headerVisible = true
+            }
+            previous = position
+        }
+    }
     // Long-press selection: while it is open the header holds the actions and a tap picks
     // rather than opens, the way a file list on Drive behaves.
     val selection = remember { SelectionState() }
-    val themeChoice by container.appearance.theme.collectAsState(initial = ThemeChoice.System)
-    val dynamicColor by container.appearance.dynamicColor.collectAsState(initial = true)
-    val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Spliit)
-
     LaunchedEffect(model) { model.start() }
 
     // A search and a selection are two different jobs for the same list; starting one ends the
@@ -222,6 +243,13 @@ fun GroupsListScreen(
             // The app's own name, once: the list below is plainly the groups, and a heading
             // saying so would be a label on the obvious. The search sits beside it, because a
             // group you already have is something you look for rather than something you add.
+            androidx.compose.animation.AnimatedVisibility(
+                visible = headerVisible || searching || selection.active,
+                enter = slideInVertically(SpliitMotion.spatialDefault()) { height -> -height } +
+                    fadeIn(SpliitMotion.effectsDefault()),
+                exit = slideOutVertically(SpliitMotion.spatialFast()) { height -> -height } +
+                    fadeOut(SpliitMotion.effectsFast()),
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -350,12 +378,12 @@ fun GroupsListScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        // Appearance lives beside search, both being things about the app
+                        // Settings lives beside search, both being things about the app
                         // rather than about a group.
-                        IconButton(onClick = { appearanceOpen = true }) {
+                        IconButton(onClick = onOpenSettings) {
                             Icon(
                                 imageVector = Icons.Outlined.Settings,
-                                contentDescription = "Appearance",
+                                contentDescription = "Settings",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -378,12 +406,13 @@ fun GroupsListScreen(
                     )
                 }
             }
+            }
         },
         floatingActionButton = {
             // Adding is not one of the things a selection is for, so the button leaves the way
             // it arrived — downwards, on the spring, rather than vanishing.
             AnimatedVisibility(
-                visible = !selection.active,
+                visible = !selection.active && !searching,
                 // SwiftUI's `.move(edge: .bottom).combined(with: .opacity)` on `.snappy`: the
                 // button is pushed off the bottom by the selection and springs back when it
                 // ends, with a little scale so it reads as leaving rather than sliding under
@@ -447,30 +476,12 @@ fun GroupsListScreen(
                         model = model,
                         groups = matches,
                         selection = selection,
+                        listState = listState,
                         onOpenGroup = onOpenGroup,
                     )
                 }
             }
         }
-    }
-
-    if (appearanceOpen) {
-        AppearanceSheet(
-            choice = themeChoice,
-            dynamicColor = dynamicColor,
-            palette = palette,
-            onChoose = { choice ->
-                scope.launch { container.appearance.setTheme(choice) }
-                appearanceOpen = false
-            },
-            onDynamicColorChange = { enabled ->
-                scope.launch { container.appearance.setDynamicColor(enabled) }
-            },
-            onPaletteChange = { chosen ->
-                scope.launch { container.appearance.setPalette(chosen) }
-            },
-            onDismiss = { appearanceOpen = false },
-        )
     }
 
     when (sheet) {
@@ -518,209 +529,6 @@ private fun StartupMark(visible: Boolean) {
     }
 }
 
-/**
- * The app's appearance, as a pick rather than a switch: System follows the phone, and Light or
- * Dark pins this install to one side whatever the phone is set to.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AppearanceSheet(
-    choice: ThemeChoice,
-    dynamicColor: Boolean,
-    palette: AppearancePalette,
-    onChoose: (ThemeChoice) -> Unit,
-    onDynamicColorChange: (Boolean) -> Unit,
-    onPaletteChange: (AppearancePalette) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    // Adaptive colour is the platform's, so the switch only exists where the platform has it.
-    val offersDynamicColor = SpliitPalette.supportsDynamicColor
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            // Tall enough now for themes, the switch and five templates: it scrolls rather than
-            // running off the bottom of a short screen.
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 28.dp),
-        ) {
-            Text(
-                text = "Appearance",
-                style = SpliitType.Title,
-                modifier = Modifier.padding(
-                    start = SpliitDimens.ScreenGutter,
-                    end = SpliitDimens.ScreenGutter,
-                    bottom = SpliitDimens.CardSpacing,
-                ),
-            )
-            ThemeChoice.entries.forEachIndexed { index, option ->
-                val first = index == 0
-                val last = index == ThemeChoice.entries.lastIndex && !offersDynamicColor
-                val shape = stackedCardShape(first = first, last = last)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = SpliitDimens.ScreenGutter)
-                        .padding(top = if (first) 0.dp else SpliitDimens.CardGap)
-                        .clip(shape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable { onChoose(option) }
-                        .padding(
-                            horizontal = SpliitDimens.RowPaddingHorizontal,
-                            vertical = SpliitDimens.RowPaddingVertical,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = option.label(),
-                        style = SpliitType.RowTitle,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (option == choice) {
-                        Icon(
-                            imageVector = Icons.Outlined.Check,
-                            contentDescription = "Selected",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-
-            if (offersDynamicColor) {
-                val lastShape = RoundedCornerShape(
-                    topStart = SpliitDimens.AdjacentCorner,
-                    topEnd = SpliitDimens.AdjacentCorner,
-                    bottomStart = SpliitDimens.CardCorner,
-                    bottomEnd = SpliitDimens.CardCorner,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = SpliitDimens.ScreenGutter)
-                        .padding(top = SpliitDimens.CardGap)
-                        .clip(lastShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .toggleable(
-                            value = dynamicColor,
-                            role = Role.Switch,
-                            onValueChange = onDynamicColorChange,
-                        )
-                        .padding(
-                            start = SpliitDimens.RowPaddingHorizontal,
-                            end = SpliitDimens.CardSpacing,
-                            top = SpliitDimens.RowPaddingVertical,
-                            bottom = SpliitDimens.RowPaddingVertical,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Dynamic color",
-                            style = SpliitType.RowTitle,
-                        )
-                        Text(
-                            text = "Match your wallpaper",
-                            style = SpliitType.Secondary,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = dynamicColor,
-                        onCheckedChange = null,
-                    )
-                }
-            }
-
-            // A wallpaper palette cannot coexist with a template, so the templates are offered
-            // exactly when the wallpaper is not in charge.
-            if (!offersDynamicColor || !dynamicColor) {
-                Text(
-                    text = "Color",
-                    style = SpliitType.SectionHeader,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(
-                        start = SpliitDimens.ScreenGutter,
-                        end = SpliitDimens.ScreenGutter,
-                        top = SpliitDimens.SectionLabelTop,
-                        bottom = SpliitDimens.RowPaddingVertical,
-                    ),
-                )
-                AppearancePalette.entries.forEachIndexed { index, template ->
-                    PaletteRow(
-                        palette = template,
-                        selected = template == palette,
-                        first = index == 0,
-                        last = index == AppearancePalette.entries.lastIndex,
-                        onClick = { onPaletteChange(template) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * One template: its seed as a dot, its name, and a check. The dot is the colour the palette is
- * built from, so choosing is a matter of recognising a hue rather than reading its name.
- */
-@Composable
-private fun PaletteRow(
-    palette: AppearancePalette,
-    selected: Boolean,
-    first: Boolean,
-    last: Boolean,
-    onClick: () -> Unit,
-) {
-    val shape = stackedCardShape(first = first, last = last)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .padding(top = if (first) SpliitDimens.Space0 else SpliitDimens.CardGap)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .clickable { onClick() }
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(RoundedCornerShape(50))
-                .background(PaletteTemplates.seed(palette)),
-        )
-        Text(
-            text = palette.label(),
-            style = SpliitType.RowTitle,
-            modifier = Modifier.weight(1f),
-        )
-        if (selected) {
-            Icon(
-                imageVector = Icons.Outlined.Check,
-                contentDescription = "Selected",
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}
-
-private fun AppearancePalette.label(): String = when (this) {
-    AppearancePalette.Spliit -> "Spliit"
-    AppearancePalette.Iris -> "Iris"
-    AppearancePalette.Lagoon -> "Lagoon"
-    AppearancePalette.Ember -> "Ember"
-    AppearancePalette.Meadow -> "Meadow"
-}
-
-private fun ThemeChoice.label(): String = when (this) {
-    ThemeChoice.System -> "System"
-    ThemeChoice.Light -> "Light"
-    ThemeChoice.Dark -> "Dark"
-}
 
 /**
  * The one way in to a new group, at the bottom right where an add belongs.
@@ -887,6 +695,7 @@ private fun GroupsList(
     model: GroupsListModel,
     groups: List<RecentGroup>,
     selection: SelectionState,
+    listState: LazyListState,
     onOpenGroup: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -895,7 +704,12 @@ private fun GroupsList(
     val archived = groups.filter { it.isArchived }
     val container = model.container
 
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        // Room for the add button to float over the last card rather than cut it off.
+        contentPadding = PaddingValues(bottom = 96.dp),
+    ) {
         model.errorMessage?.let { message ->
             item(key = "error") {
                 Row(
@@ -1004,8 +818,6 @@ private fun GroupsList(
             }
         }
 
-        // Room for the last card to clear the add button.
-        item(key = "bottom") { Spacer(Modifier.padding(bottom = 96.dp)) }
     }
 }
 
@@ -1050,10 +862,13 @@ private fun GroupRow(
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
 
     // Cards that touch are one group: the sides they share take the small corner and the sides
     // facing air keep the large one, so a section reads as a stack rather than a pile of tiles.
-    val shape = stackedCardShape(first = first, last = last)
+    // Pressed, the card claims all four corners — the group opens up around the one being
+    // touched — and settles back into the stack when the finger leaves.
+    val shape = stackedCardShape(first = first, last = last, pressed = pressed)
 
     Box(
         modifier = modifier

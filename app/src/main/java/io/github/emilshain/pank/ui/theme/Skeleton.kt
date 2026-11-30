@@ -1,11 +1,5 @@
 package io.github.emilshain.pank.ui.theme
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,14 +14,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,6 +33,11 @@ import androidx.compose.ui.unit.dp
  *
  * The tint is the text colour at a low alpha, so it follows the theme into dark mode without a
  * second palette.
+ *
+ * It is deliberately still. A sheen travelling across every block turned a page of placeholders
+ * into a running animation that drew the eye to the fake content instead of to the shape of what
+ * was coming — and on a page with a dozen rows it never stopped. The silhouette alone says the
+ * page is loading, and it says what will fill it.
  */
 @Composable
 fun SkeletonBox(
@@ -50,34 +45,11 @@ fun SkeletonBox(
     shape: Shape = RoundedCornerShape(8.dp),
 ) {
     val base = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
-    val sheen = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
-    val progress by rememberInfiniteTransition(label = "skeleton").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1300, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "skeleton sheen",
-    )
 
     Box(
         modifier = modifier
             .clip(shape)
-            .drawBehind {
-                drawRect(base)
-                // A soft band crossing left to right, wider than the block so it never sits
-                // still at the edges.
-                val band = size.width * 0.7f
-                val start = -band + (size.width + band) * progress
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(Color.Transparent, sheen, Color.Transparent),
-                        start = Offset(start, 0f),
-                        end = Offset(start + band, 0f),
-                    ),
-                )
-            },
+            .drawBehind { drawRect(base) },
     )
 }
 

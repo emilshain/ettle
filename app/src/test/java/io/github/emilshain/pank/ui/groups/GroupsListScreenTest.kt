@@ -31,7 +31,12 @@ class GroupsListScreenTest {
 
         compose.setContent {
             SpliitTheme {
-                GroupsListScreen(container = container, onOpenGroup = {}, onEditGroup = {})
+                GroupsListScreen(
+                    container = container,
+                    onOpenGroup = {},
+                    onEditGroup = {},
+                    onOpenSettings = {},
+                )
             }
         }
 
@@ -54,7 +59,12 @@ class GroupsListScreenTest {
 
         compose.setContent {
             SpliitTheme {
-                GroupsListScreen(container = container, onOpenGroup = {}, onEditGroup = {})
+                GroupsListScreen(
+                    container = container,
+                    onOpenGroup = {},
+                    onEditGroup = {},
+                    onOpenSettings = {},
+                )
             }
         }
 

@@ -1,8 +1,15 @@
 package io.github.emilshain.pank.ui.theme
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -37,13 +44,14 @@ object SpliitDimens {
     /**
      * The two corners a card owns, and the two it shares with the card beside it.
      *
-     * Material's expressive "large increased" corner is 20dp; 22 is that rounded up with the rest
-     * of [SpliitShapes], which keeps a card and the FAB in the same family.
+     * 28 takes Material's expressive "extra large" corner, the one ArchiveTune's settings cards
+     * use, so a card reads as the same object on both apps. The shared corner is a quarter of it:
+     * the join between two cards is a fold, not a cut.
      */
-    val CardCorner = 22.dp
-    val AdjacentCorner = 10.dp
+    val CardCorner = 28.dp
+    val AdjacentCorner = 12.dp
 
-    /** The gap between two cards in a stack. Material's segmented-list gap: 2dp. */
+    /** The gap between two cards in a stack: a hairline fold rather than a space between tiles. */
     val CardGap = Space50
 
     /** The horizontal inset of any card from the screen edge. */
@@ -92,6 +100,87 @@ fun stackedCardShape(first: Boolean, last: Boolean): RoundedCornerShape = Rounde
     bottomStart = if (last) SpliitDimens.CardCorner else SpliitDimens.AdjacentCorner,
     bottomEnd = if (last) SpliitDimens.CardCorner else SpliitDimens.AdjacentCorner,
 )
+
+/**
+ * Any stacked card, pressed: every corner rounds out to the large one while it is held.
+ *
+ * The lists build their cards from [stackedCardShape] and hand the result on to a row that owns
+ * the touch; this reads the corners back out of that shape so the row can round them out itself.
+ */
+@Composable
+fun equalCornersOnPress(shape: Shape, pressed: Boolean): Shape {
+    if (shape !is RoundedCornerShape) return shape
+    val density = LocalDensity.current
+    fun androidx.compose.foundation.shape.CornerSize.dp(): Dp =
+        with(density) {
+            toPx(
+                shapeSize = androidx.compose.ui.geometry.Size.Zero,
+                density = this,
+            ).toDp()
+        }
+
+    val spec: androidx.compose.animation.core.FiniteAnimationSpec<Dp> = SpliitMotion.spatialFast()
+    val topStart = animateDpAsState(
+        targetValue = if (pressed) SpliitDimens.CardCorner else shape.topStart.dp(),
+        animationSpec = spec,
+        label = "card top start",
+    )
+    val topEnd = animateDpAsState(
+        targetValue = if (pressed) SpliitDimens.CardCorner else shape.topEnd.dp(),
+        animationSpec = spec,
+        label = "card top end",
+    )
+    val bottomStart = animateDpAsState(
+        targetValue = if (pressed) SpliitDimens.CardCorner else shape.bottomStart.dp(),
+        animationSpec = spec,
+        label = "card bottom start",
+    )
+    val bottomEnd = animateDpAsState(
+        targetValue = if (pressed) SpliitDimens.CardCorner else shape.bottomEnd.dp(),
+        animationSpec = spec,
+        label = "card bottom end",
+    )
+    return RoundedCornerShape(
+        topStart = topStart.value,
+        topEnd = topEnd.value,
+        bottomStart = bottomStart.value,
+        bottomEnd = bottomEnd.value,
+    )
+}
+
+/**
+ * The same card, picked: every corner rounds out to the large one while the card is pressed.
+ *
+ * This is the move ArchiveTune's settings cards make. In a stack a card shares small corners with
+ * its neighbours, so it reads as part of a group rather than a tile; the moment it is touched it
+ * claims all four corners back, which says "this one" before the screen behind it has changed.
+ * The corners are animated, not snapped, so letting go puts the card back into the stack on the
+ * same spring it left on.
+ */
+@Composable
+fun stackedCardShape(
+    first: Boolean,
+    last: Boolean,
+    pressed: Boolean,
+): RoundedCornerShape {
+    val spec: androidx.compose.animation.core.FiniteAnimationSpec<Dp> = SpliitMotion.spatialFast()
+    val top = animateDpAsState(
+        targetValue = if (pressed || first) SpliitDimens.CardCorner else SpliitDimens.AdjacentCorner,
+        animationSpec = spec,
+        label = "cardTopCorner",
+    )
+    val bottom = animateDpAsState(
+        targetValue = if (pressed || last) SpliitDimens.CardCorner else SpliitDimens.AdjacentCorner,
+        animationSpec = spec,
+        label = "cardBottomCorner",
+    )
+    return RoundedCornerShape(
+        topStart = top.value,
+        topEnd = top.value,
+        bottomStart = bottom.value,
+        bottomEnd = bottom.value,
+    )
+}
 
 /**
  * The outer inset of one card in a vertical stack.

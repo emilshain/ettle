@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +35,7 @@ import io.github.emilshain.pank.data.model.ExpenseListItem
 import io.github.emilshain.pank.domain.ExpenseBalance
 import io.github.emilshain.pank.domain.MoneyFormatter
 import io.github.emilshain.pank.ui.theme.CategoryIcons
+import io.github.emilshain.pank.ui.theme.equalCornersOnPress
 import io.github.emilshain.pank.ui.theme.LocalSpliitColors
 import io.github.emilshain.pank.ui.theme.MonogramPalette
 import io.github.emilshain.pank.ui.theme.Money
@@ -75,6 +78,11 @@ fun ExpenseRow(
     /** Shared with the press animation, so the card dips while it is touched. */
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
+    // Pressed, the card claims all four corners — the stack opens around the one being touched —
+    // and settles back into it on the same spring when the finger leaves.
+    val pressed by interactionSource.collectIsPressedAsState()
+    val cardShape = equalCornersOnPress(shape, pressed)
+
     val balance = activeParticipantId?.let { ExpenseBalance.of(it, expense) }
     val reading = balance?.takeIf { it != 0 }?.let { ExpenseBalance.reading(it, expense) }
 
@@ -188,7 +196,7 @@ fun ExpenseRow(
 
     Surface(
         modifier = container,
-        shape = shape,
+        shape = cardShape,
         // A picked card takes the selection role, not a neighbouring tone of the card's own
         // colour: a stepped surface reads as a slightly different card, a container reads as
         // picked.
@@ -200,7 +208,7 @@ fun ExpenseRow(
     ) {
         Box(
             modifier = Modifier
-                .clip(shape)
+                .clip(cardShape)
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
