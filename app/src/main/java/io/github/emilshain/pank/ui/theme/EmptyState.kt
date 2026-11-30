@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -110,14 +113,63 @@ fun EmptyState(
 @Composable
 private fun Artwork(art: EmptyStateArt) {
     val accent = MaterialTheme.colorScheme.primary
+    val colors = MaterialTheme.colorScheme
 
+    // The illustration is a little composition rather than one disc: a big softened square
+    // turned on its side, a petal of the tertiary tone and a pill of the secondary one, all at
+    // wash strength and overlapping, with the mark on its own disc in front so it never melts
+    // into them. It is the same idea as the reference app's placeholders — shapes in the
+    // page's own colours, not an icon in a circle.
     Box(
-        modifier = Modifier
-            .size(96.dp)
-            .clip(CircleShape)
-            .background(accent.copy(alpha = 0.10f)),
+        modifier = Modifier.size(148.dp),
         contentAlignment = Alignment.Center,
     ) {
+        Box(
+            modifier = Modifier
+                .offset(x = 8.dp, y = 10.dp)
+                .size(104.dp)
+                .graphicsLayer { rotationZ = -14f }
+                .clip(
+                    RoundedCornerShape(
+                        topStart = 52.dp,
+                        topEnd = 18.dp,
+                        bottomStart = 18.dp,
+                        bottomEnd = 52.dp,
+                    ),
+                )
+                .background(colors.primary.copy(alpha = 0.10f)),
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = 48.dp, y = (-38).dp)
+                .size(46.dp)
+                .graphicsLayer { rotationZ = 26f }
+                .clip(
+                    RoundedCornerShape(
+                        topStart = 24.dp,
+                        topEnd = 4.dp,
+                        bottomStart = 4.dp,
+                        bottomEnd = 24.dp,
+                    ),
+                )
+                .background(colors.tertiary.copy(alpha = 0.16f)),
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = (-52).dp, y = 36.dp)
+                .size(width = 44.dp, height = 22.dp)
+                .graphicsLayer { rotationZ = -18f }
+                .clip(RoundedCornerShape(percent = 50))
+                .background(colors.secondary.copy(alpha = 0.18f)),
+        )
+
+        Box(
+            modifier = Modifier
+                .size(88.dp)
+                .clip(CircleShape)
+                .background(colors.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
         when (art) {
             // The brand mark belongs to the app, so it is drawn at full strength and larger
             // than a status glyph: the welcome page is the one place it is the illustration.
@@ -125,15 +177,16 @@ private fun Artwork(art: EmptyStateArt) {
                 painter = painterResource(R.drawable.ic_mark),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(accent),
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(48.dp),
             )
 
             is EmptyStateArt.Icon -> Icon(
                 imageVector = art.vector,
                 contentDescription = null,
-                tint = accent.copy(alpha = 0.55f),
-                modifier = Modifier.size(48.dp),
+                tint = accent.copy(alpha = 0.65f),
+                modifier = Modifier.size(40.dp),
             )
+        }
         }
     }
 }

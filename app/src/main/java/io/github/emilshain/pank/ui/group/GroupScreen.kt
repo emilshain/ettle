@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -91,6 +92,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.LocalContentColor
@@ -476,10 +478,18 @@ fun GroupScreen(
             topBar = {
                 // The bar is part of the header, not a thing floating over the pages: nothing
                 // scrolls under it, so the first card can start where the header ends.
-                Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
+                Column(
+                    modifier = Modifier
+                        // Above the pages in either direction: the bar's buttons are never
+                        // painted over by a card scrolling under them, and the background is
+                        // the page's own in every state — scrolled or not.
+                        .zIndex(1f)
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
                 CenterAlignedTopAppBar(
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
                 ),
                 scrollBehavior = scrollBehavior,
                     title = {
@@ -1070,27 +1080,52 @@ private fun GroupDock(
         // are four equal quarters of one bar rather than four buttons in a box.
         shape = RoundedCornerShape(percent = 50),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 3.dp,
-        // No shadow: the dock is a pill of the page's own surface, not a panel hovering over it.
+        // Flat on the page: no tonal lift and no shadow, in any state.
+        tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            GroupTabs.forEachIndexed { index, tab ->
-                GroupDockItem(
-                    tab = tab,
-                    selected = index == selected,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onSelect(index) },
+            val itemWidth = maxWidth / GroupTabs.size
+            // One indicator, not four: the pill that marks the chosen page travels to it, the
+            // way a segmented control does on iOS. A spring carries it, so a quick pass through
+            // the middle tabs does not stop it there.
+            val travel by animateDpAsState(
+                targetValue = itemWidth * selected,
+                animationSpec = SpliitMotion.spatialDefault(),
+                label = "dock indicator",
+            )
+
+            Box(modifier = Modifier.fillMaxWidth().height(DockItemHeight)) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = travel)
+                        .width(itemWidth)
+                        .fillMaxHeight()
+                        .padding(2.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
                 )
+                Row(modifier = Modifier.fillMaxSize()) {
+                    GroupTabs.forEachIndexed { index, tab ->
+                        GroupDockItem(
+                            tab = tab,
+                            selected = index == selected,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onSelect(index) },
+                        )
+                    }
+                }
             }
         }
     }
 }
+
+/** How tall one page button is: the icon, its name and the room a thumb needs. */
+private val DockItemHeight = 58.dp
 
 @Composable
 private fun GroupDockItem(
@@ -1100,32 +1135,27 @@ private fun GroupDockItem(
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val container by animateColorAsState(
+    // The colour changes as the pill arrives under the item, rather than the item carrying a
+    // pill of its own: there is only ever one indicator on the bar.
+    val content by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
+            MaterialTheme.colorScheme.onSecondaryContainer
         } else {
-            Color.Transparent
+            MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = SpliitMotion.effectsDefault(),
-        label = "dock item",
+        label = "dock item content",
     )
-    val content = if (selected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxHeight()
             .clip(RoundedCornerShape(percent = 50))
-            .background(container)
             // A choice, not a button: it dips under the thumb instead of rippling like glass.
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .pressScale(interaction, pressedScale = 0.94f)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .pressScale(interaction, pressedScale = 0.94f),
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Icon(
             imageVector = tab.icon,

@@ -366,16 +366,19 @@ fun GroupsListScreen(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
+                        // The bar keeps the page's own colour in every state: no tint when it
+                        // is scrolled, no tonal switch when it comes back.
+                        scrolledContainerColor = MaterialTheme.colorScheme.background,
                     ),
                     scrollBehavior = scrollBehavior,
                 )
             }
         },
         floatingActionButton = {
-            // Adding is not one of the things a selection is for, so the button leaves the way
-            // it arrived — downwards, on the spring, rather than vanishing.
+            // Adding is not one of the things a selection is for, and a page being read does
+            // not need it either: the button leaves with the header and comes back with it.
             AnimatedVisibility(
-                visible = !selection.active && !searching,
+                visible = !selection.active && !searching && scrollBehavior.state.heightOffset == 0f,
                 // SwiftUI's `.move(edge: .bottom).combined(with: .opacity)` on `.snappy`: the
                 // button is pushed off the bottom by the selection and springs back when it
                 // ends, with a little scale so it reads as leaving rather than sliding under
