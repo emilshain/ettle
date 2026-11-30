@@ -28,18 +28,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * An action a row offers when it is swiped.
@@ -76,28 +71,16 @@ fun ExpressiveSwipe(
     modifier: Modifier = Modifier,
     startToEnd: SwipeAction? = null,
     endToStart: SwipeAction? = null,
-    /**
-     * Called while a swipe the list has to re-place is on its way to its new section, so the
-     * list can hold its own placement animation back: two animations of the same axis would
-     * cancel each other out rather than add up.
-     */
-    onSlideStart: () -> Unit = {},
-    onSlideEnd: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var offset by remember { mutableFloatStateOf(0f) }
     var width by remember { mutableFloatStateOf(0f) }
     var shrink by remember { mutableFloatStateOf(0f) }
-    // Where this row sits in the window, so its trip to another section can be animated here.
-    var topY by remember { mutableFloatStateOf(0f) }
-    // How far the row still has to travel vertically to reach the place the list gave it.
-    var lift by remember { mutableFloatStateOf(0f) }
-    // Completed by the first layout that moves this row, while a toggle is on its way home.
-    var awaitingMove by remember { mutableStateOf<CompletableDeferred<Float>?>(null) }
-    // How much of the action panel is still there. A delete closes it to nothing; a toggle
-    // leaves it at its width and springs the row back.
-    var panelOpen by remember { mutableFloatStateOf(1f) }
+    // How much of the action panel is still there, as a height: a swipe that is decided takes
+    // the panel out from under the thumb, and it closes top and bottom rather than narrowing,
+    // so the icon it carries shrinks away instead of being squeezed sideways.
+    var panelScale by remember { mutableFloatStateOf(1f) }
     // True from the moment a gesture is decided until the row has finished moving: drags and a
     // second gesture are ignored meanwhile, so nothing can race the animation.
     var settling by remember { mutableStateOf(false) }
@@ -114,19 +97,8 @@ fun ExpressiveSwipe(
     Box(
         modifier = modifier
             .onSizeChanged { width = it.width.toFloat() }
-            .onGloballyPositioned { coordinates ->
-                val y = coordinates.positionInWindow().y
-                val waiting = awaitingMove
-                // Only a real move answers the wait: a relayout that leaves the row where it
-                // was has nothing to animate, and completing on it would animate nothing.
-                if (waiting != null && !waiting.isCompleted && abs(y - topY) > 0.5f) {
-                    waiting.complete(y)
-                }
-                topY = y
-            }
             .graphicsLayer {
                 scaleY = 1f - shrink
-                translationY = lift
                 transformOrigin = TransformOrigin(0.5f, 0.5f)
             },
     ) {
@@ -134,10 +106,10 @@ fun ExpressiveSwipe(
         val leadingReveal = offset.coerceAtLeast(0f)
 
         if (endToStart != null && trailingReveal > 0f) {
-            ActionPanel(endToStart, trailingReveal * panelOpen, Alignment.CenterEnd)
+            ActionPanel(endToStart, trailingReveal, panelScale, Alignment.CenterEnd)
         }
         if (startToEnd != null && leadingReveal > 0f) {
-            ActionPanel(startToEnd, leadingReveal * panelOpen, Alignment.CenterStart)
+            ActionPanel(startToEnd, leadingReveal, panelScale, Alignment.CenterStart)
         }
 
         Box(
@@ -176,23 +148,31 @@ fun ExpressiveSwipe(
                                     return@launch
                                 }
                                 val (chosen, direction) = action
-                                if (chosen.collapses) {
-                                    // One motion, not a glide and then a collapse: the row leaves,
-                                    // the panel closes behind it and the gap it leaves closes too,
-                                    // all on the same spring. Sequencing them made the swipe stop
-                                    // at the edge before the row folded away. The action itself
-                                    // waits until the row has finished leaving the screen: a
-                                    // swipe acts when it has been made, not while it is still
-                                    // being drawn.
-                                    coroutineScope {
+                                // Everything the decision sets off starts here, in the same
+                                // frame, on one spring: the row comes home across, the list
+                                // takes it to its section up or down, and the panel closes top
+                                // and bottom so its icon goes with it. Nothing waits for
+                                // anything else, so there is no seam between the end of the
+                                // gesture and the start of the row's own move, and since the
+                                // axes are on the same spring neither can finish first.
+                                coroutineScope {
+                                    launch {
+                                        val from = panelScale
+                                        animate(
+                                            initialValue = from,
+                                            targetValue = 0f,
+                                            animationSpec = if (chosen.collapses) {
+                                                SpliitMotion.spatialFast()
+                                            } else {
+                                                SpliitMotion.spatialDefault()
+                                            },
+                                        ) { value, _ -> panelScale = value }
+                                    }
+                                    if (chosen.collapses) {
+                                        // A delete takes the row with it: it leaves the screen
+                                        // on the same motion that closes the panel and the gap,
+                                        // and the action lands once it is out of sight.
                                         launch { glideTo(direction * width, SpliitMotion.spatialFast()) }
-                                        launch {
-                                            animate(
-                                                initialValue = 1f,
-                                                targetValue = 0f,
-                                                animationSpec = SpliitMotion.spatialFast(),
-                                            ) { value, _ -> panelOpen = value }
-                                        }
                                         launch {
                                             animate(
                                                 initialValue = 0f,
@@ -200,63 +180,16 @@ fun ExpressiveSwipe(
                                                 animationSpec = SpliitMotion.spatialFast(),
                                             ) { value, _ -> shrink = value }
                                         }
-                                    }
-                                    chosen.onAction()
-                                } else {
-                                    // A toggle leaves the row in the list. Two motions, and both
-                                    // are the person's swipe finishing rather than it stopping
-                                    // where their thumb did.
-                                    //
-                                    // First the row travels the rest of the way to the edge and
-                                    // the panel closes behind it: a swipe that was meant is
-                                    // carried to the end, with the action's icon gone rather
-                                    // than sitting half revealed.
-                                    coroutineScope {
-                                        launch { glideTo(direction * width, SpliitMotion.spatialFast()) }
-                                        launch {
-                                            animate(
-                                                initialValue = 1f,
-                                                targetValue = 0f,
-                                                animationSpec = SpliitMotion.spatialFast(),
-                                            ) { value, _ -> panelOpen = value }
-                                        }
-                                    }
-                                    // Then it comes home while the list moves it to its section.
-                                    // Both axes are animated below, in one coroutine, on one
-                                    // spring: the row cannot arrive sideways first, and the list
-                                    // is asked to leave the vertical to this row, so nothing
-                                    // cancels the other out. The row is past the edge for the
-                                    // wait, so nothing of it is on screen until it comes back.
-                                    val from = topY
-                                    val moved = CompletableDeferred<Float>()
-                                    awaitingMove = moved
-                                    onSlideStart()
-                                    try {
                                         chosen.onAction()
-                                        val to = withTimeoutOrNull(MOVE_WAIT_MS) { moved.await() }
-                                        if (to != null) lift = from - to
-                                        coroutineScope {
-                                            launch { glideTo(0f, SpliitMotion.spatialDefault()) }
-                                            launch {
-                                                animate(
-                                                    initialValue = lift,
-                                                    targetValue = 0f,
-                                                    animationSpec = SpliitMotion.spatialDefault(),
-                                                ) { value, _ -> lift = value }
-                                            }
-                                        }
-                                    } finally {
-                                        awaitingMove = null
-                                        onSlideEnd()
-                                        // The panel is ready for the next swipe again; at rest
-                                        // there is no gap for it to fill, so nothing shows.
-                                        panelOpen = 1f
-                                        lift = 0f
+                                    } else {
+                                        launch { glideTo(0f, SpliitMotion.spatialDefault()) }
+                                        launch { chosen.onAction() }
                                     }
                                 }
                             } finally {
                                 // Never leave the row settled at a half position, whatever happened.
                                 offset = 0f
+                                panelScale = 1f
                                 settling = false
                             }
                         }
@@ -273,6 +206,9 @@ fun ExpressiveSwipe(
 private fun BoxScope.ActionPanel(
     action: SwipeAction,
     reveal: Float,
+    /** 1 while the action is showing, 0 once the swipe has been taken: the panel closes by
+     * shrinking to nothing top and bottom, so it keeps its width and simply goes away. */
+    scale: Float,
     edge: Alignment,
 ) {
     val revealWidth = with(LocalDensity.current) { reveal.toDp() }
@@ -284,6 +220,10 @@ private fun BoxScope.ActionPanel(
             modifier = Modifier
                 .width(revealWidth)
                 .fillMaxHeight()
+                .graphicsLayer {
+                    scaleY = scale.coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                }
                 .clip(PanelShape)
                 .background(action.containerColor),
             contentAlignment = if (edge == Alignment.CenterEnd) {
@@ -301,13 +241,6 @@ private fun BoxScope.ActionPanel(
         }
     }
 }
-
-/**
- * How long a toggle waits for the list to give it its new place before it simply comes home.
- * A read of the groups is a file read, so the answer is usually a frame or two; the wait only
- * runs while the row is past the edge and out of sight.
- */
-private const val MOVE_WAIT_MS = 250L
 
 /** How far a slow drag must travel before it is taken as a swipe: nearly the whole row. */
 private const val COMMIT_FRACTION = 0.8f
