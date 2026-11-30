@@ -7,14 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -102,71 +98,29 @@ fun EmptyState(
 }
 
 /**
- * The mark in its disc, the way the reference app draws an empty page: a big soft circle of the
- * accent colour with the glyph sitting well inside it, at roughly half the disc's height.
+ * The mark in the reference app's background shape: one Material expressive shape — a soft
+ * burst — filled with the accent at wash strength, with the glyph sitting inside it at roughly
+ * half its height. A single shape, not a pile of them: it is the mark's backdrop, and anything
+ * more would compete with the glyph rather than hold it.
  *
  * The wash is stronger than a literal six percent would be on this palette — over a near-black
- * background that wash is invisible, and a circle nobody can see is not an illustration, just a
+ * background that wash is invisible, and a shape nobody can see is not an illustration, just a
  * floating glyph. The glyph stays at just over half strength so the title underneath is still
  * the sentence and the picture is still the mark.
  */
 @Composable
 private fun Artwork(art: EmptyStateArt) {
     val accent = MaterialTheme.colorScheme.primary
-    val colors = MaterialTheme.colorScheme
 
-    // The illustration is a little composition rather than one disc: a big softened square
-    // turned on its side, a petal of the tertiary tone and a pill of the secondary one, all at
-    // wash strength and overlapping, with the mark on its own disc in front so it never melts
-    // into them. It is the same idea as the reference app's placeholders — shapes in the
-    // page's own colours, not an icon in a circle.
     Box(
-        modifier = Modifier.size(148.dp),
+        modifier = Modifier
+            .size(104.dp)
+            .background(
+                accent.copy(alpha = 0.14f),
+                ExpressiveShapes.SoftBurst.toShape(),
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        // The shapes are the reference app's own, from Material's expressive shape set: a soft
-        // burst behind everything, a flower petal of the tertiary tone over it and a sunny
-        // shape of the secondary tone below, each at wash strength.
-        Box(
-            modifier = Modifier
-                .offset(x = 8.dp, y = 10.dp)
-                .size(124.dp)
-                .graphicsLayer { rotationZ = -12f }
-                .background(
-                    colors.primary.copy(alpha = 0.12f),
-                    ExpressiveShapes.SoftBurst.toShape(),
-                ),
-        )
-        Box(
-            modifier = Modifier
-                .offset(x = 50.dp, y = (-40).dp)
-                .size(58.dp)
-                .graphicsLayer { rotationZ = 22f }
-                .background(
-                    colors.tertiary.copy(alpha = 0.18f),
-                    ExpressiveShapes.Flower.toShape(),
-                ),
-        )
-        Box(
-            modifier = Modifier
-                .offset(x = (-52).dp, y = 38.dp)
-                .size(46.dp)
-                .graphicsLayer { rotationZ = -18f }
-                .background(
-                    colors.secondary.copy(alpha = 0.20f),
-                    ExpressiveShapes.Sunny.toShape(),
-                ),
-        )
-
-        Box(
-            modifier = Modifier
-                .size(88.dp)
-                .background(
-                    colors.surfaceContainerHigh,
-                    ExpressiveShapes.Cookie4Sided.toShape(),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
         when (art) {
             // The brand mark belongs to the app, so it is drawn at full strength and larger
             // than a status glyph: the welcome page is the one place it is the illustration.
@@ -183,7 +137,6 @@ private fun Artwork(art: EmptyStateArt) {
                 tint = accent.copy(alpha = 0.65f),
                 modifier = Modifier.size(40.dp),
             )
-        }
         }
     }
 }
