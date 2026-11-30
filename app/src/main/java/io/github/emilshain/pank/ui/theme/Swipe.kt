@@ -92,17 +92,25 @@ fun ExpressiveSwipe(
         enableDismissFromStartToEnd = startToEnd != null,
         enableDismissFromEndToStart = endToStart != null,
         backgroundContent = {
-            SwipeBackground(
-                action = when (state.dismissDirection) {
-                    SwipeToDismissBoxValue.StartToEnd -> startToEnd
-                    SwipeToDismissBoxValue.EndToStart -> endToStart
-                    SwipeToDismissBoxValue.Settled -> null
-                },
-                direction = state.dismissDirection,
-                // How far the card has actually travelled: the action grows behind it, so it is
-                // never wider than the card has uncovered.
-                offset = runCatching { state.requireOffset() }.getOrDefault(0f),
-            )
+            run {
+                // The action is chosen from where the card actually is, not from the box's
+                // target. The box calls itself settled the instant a swipe is released and heads
+                // back — the card is still a card's width away from home at that point — and
+                // reading the target made the pill vanish under the moving card instead of
+                // travelling back with it.
+                val offset = runCatching { state.requireOffset() }.getOrDefault(0f)
+                SwipeBackground(
+                    action = when {
+                        offset > 0f -> startToEnd
+                        offset < 0f -> endToStart
+                        else -> null
+                    },
+                    leading = offset > 0f,
+                    // How far the card has actually travelled: the action grows behind it, so
+                    // it is never wider than the card has uncovered.
+                    offset = offset,
+                )
+            }
         },
         onDismiss = { value ->
             val action = when (value) {
@@ -161,7 +169,7 @@ fun ExpressiveSwipe(
 @Composable
 private fun SwipeBackground(
     action: SwipeAction?,
-    direction: SwipeToDismissBoxValue,
+    leading: Boolean,
     offset: Float,
 ) {
     val container by animateColorAsState(
@@ -169,14 +177,13 @@ private fun SwipeBackground(
         animationSpec = SpliitMotion.effectsDefault(),
         label = "swipe background",
     )
-    val leading = direction == SwipeToDismissBoxValue.StartToEnd
     val revealed = with(LocalDensity.current) { abs(offset).toDp() }
 
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = if (leading) Alignment.CenterStart else Alignment.CenterEnd,
     ) {
-        if (action != null && direction != SwipeToDismissBoxValue.Settled && revealed > 0.dp) {
+        if (action != null && revealed > 0.dp) {
             Box(
                 modifier = Modifier
                     .width(revealed)

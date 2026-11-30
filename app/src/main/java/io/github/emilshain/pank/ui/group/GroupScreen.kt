@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -90,6 +91,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.zIndex
@@ -475,6 +477,16 @@ fun GroupScreen(
             },
         )
     } else {
+        // A pushed page carries its own bar. The group's bar gets out of its way — it fades as
+        // the page rises into the strip it leaves — so a push never stacks one bar over the
+        // arriving page's own.
+        val subPage = page != GroupPage.MAIN
+        val headerAlpha by animateFloatAsState(
+            targetValue = if (subPage) 0f else 1f,
+            animationSpec = SpliitMotion.effectsFast(),
+            label = "group header alpha",
+        )
+
         Scaffold(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
             topBar = {
@@ -482,6 +494,7 @@ fun GroupScreen(
                 // scrolls under it, so the first card can start where the header ends.
                 Column(
                     modifier = Modifier
+                        .graphicsLayer { alpha = headerAlpha }
                         // The bar sits in the Scaffold's own top-bar slot, which already draws
                         // it above the pages. Raising it further put it over the pages while
                         // they slide in and out, so the transition played underneath it.
@@ -696,14 +709,22 @@ fun GroupScreen(
                 }
             },
         ) { padding ->
+            // How far the page has climbed into the bar's strip: none while the tabs are the
+            // page, the bar's whole height while a pushed page is. Animated, so the page rises
+            // into the strip as it slides in rather than appearing to jump.
+            val lift by animateDpAsState(
+                targetValue = if (subPage) padding.calculateTopPadding() else 0.dp,
+                animationSpec = SpliitMotion.spatialDefault(),
+                label = "group header lift",
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
                     .padding(padding)
+                    .offset(y = -lift)
                     // The pages draw over the bar while they slide, not under it: a page push
                     // is one page arriving, and the bar belongs to the page that is leaving.
-                    // At rest nothing overlaps, because the pages start below the bar.
                     .zIndex(1f),
             ) {
                 when {
