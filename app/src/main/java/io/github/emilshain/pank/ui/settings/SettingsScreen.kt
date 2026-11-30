@@ -2,8 +2,6 @@ package io.github.emilshain.pank.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -89,7 +87,12 @@ fun SettingsScreen(
     AnimatedContent(
         targetState = page,
         transitionSpec = {
-            fadeIn(SpliitMotion.effectsDefault()) togetherWith fadeOut(SpliitMotion.effectsFast())
+            // A page of settings is a page, so it pushes in from the edge and the one behind it
+            // leaves the other way, as a stack does. A crossfade read as a flicker: both pages
+            // were half-drawn for the length of the animation, and a list scrolling under a
+            // fading copy of itself looks broken.
+            val forward = targetState != SettingsPage.Root
+            SpliitMotion.pageEnter(forward) togetherWith SpliitMotion.pageExit(forward)
         },
         label = "settings page",
     ) { current ->

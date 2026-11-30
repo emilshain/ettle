@@ -75,7 +75,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -93,6 +94,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -162,21 +164,6 @@ fun GroupsListScreen(
     // The list scrolls itself so the header can follow it: down hides the title and the search,
     // up brings them straight back, which is what gives the cards the whole screen to travel in.
     val listState = rememberLazyListState()
-    var headerVisible by remember { mutableStateOf(true) }
-    LaunchedEffect(listState) {
-        var previous = 0
-        snapshotFlow {
-            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
-        }.collect { (index, offset) ->
-            val position = index * 10_000 + offset
-            when {
-                index == 0 && offset <= 8 -> headerVisible = true
-                position > previous + 8 -> headerVisible = false
-                position < previous - 8 -> headerVisible = true
-            }
-            previous = position
-        }
-    }
     // Long-press selection: while it is open the header holds the actions and a tap picks
     // rather than opens, the way a file list on Drive behaves.
     val selection = remember { SelectionState() }
@@ -238,40 +225,26 @@ fun GroupsListScreen(
         }
     }
 
+    // The header is a Material 3 top bar with a scroll behaviour of its own — the way the
+    // reference app hides its headers: the bar leaves as the list goes down and is back the
+    // moment it goes up, and it is the list's own scroll that decides, so a drag anywhere on
+    // the page moves it.
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            // The app's own name, once: the list below is plainly the groups, and a heading
-            // saying so would be a label on the obvious. The search sits beside it, because a
-            // group you already have is something you look for rather than something you add.
-            androidx.compose.animation.AnimatedVisibility(
-                visible = headerVisible || searching || selection.active,
-                enter = slideInVertically(SpliitMotion.spatialDefault()) { height -> -height } +
-                    fadeIn(SpliitMotion.effectsDefault()),
-                exit = slideOutVertically(SpliitMotion.spatialFast()) { height -> -height } +
-                    fadeOut(SpliitMotion.effectsFast()),
-            ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // Selecting starts at the icon rather than at the page gutter, so the
-                        // close button sits where the thumb reaches and nothing is left blank
-                        // to its left.
-                        .padding(
-                            start = if (selection.active) 4.dp else 20.dp,
-                            end = if (selection.active) 0.dp else 12.dp,
-                            top = 8.dp,
-                            bottom = 4.dp,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (selection.active) {
-                        // The app's name and its settings are not things to do to a group, so
-                        // the selection replaces them with the things that are.
+            if (selection.active) {
+                // The app's name and its settings are not things to do to a group, so the
+                // selection replaces them with the things that are.
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         IconButton(onClick = { selection.clear() }) {
                             Icon(
                                 Icons.Outlined.Close,
@@ -352,12 +325,15 @@ fun GroupsListScreen(
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                         }
-                    } else {
-                        Text(
-                            text = "Pank",
-                            style = SpliitType.Title,
-                            modifier = Modifier.weight(1f),
-                        )
+                    }
+                }
+            } else {
+                // The app's own name, once: the list below is plainly the groups, and a heading
+                // saying so would be a label on the obvious. Search sits beside it, because a
+                // group you already have is something you look for rather than something you add.
+                TopAppBar(
+                    title = { Text(text = "Pank", style = SpliitType.Title) },
+                    actions = {
                         IconButton(
                             onClick = {
                                 searching = !searching
@@ -387,25 +363,12 @@ fun GroupsListScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = searching,
-                    enter = expandVertically(SpliitMotion.spatialDefault()) +
-                        fadeIn(SpliitMotion.effectsDefault()),
-                    exit = shrinkVertically(SpliitMotion.spatialFast()) +
-                        fadeOut(SpliitMotion.effectsFast()),
-                ) {
-                    SearchPill(
-                        query = query,
-                        onQueryChange = { query = it },
-                        placeholder = "Search groups",
-                        requestFocus = true,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
-                    )
-                }
-            }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    scrollBehavior = scrollBehavior,
+                )
             }
         },
         floatingActionButton = {
@@ -431,7 +394,26 @@ fun GroupsListScreen(
             }
         },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            // The search field lives with the content, not in the header: the header leaves as
+            // the list scrolls, and a field that left with it would take the typing target off
+            // the screen mid-search.
+            AnimatedVisibility(
+                visible = searching,
+                enter = expandVertically(SpliitMotion.spatialDefault()) +
+                    fadeIn(SpliitMotion.effectsDefault()),
+                exit = shrinkVertically(SpliitMotion.spatialFast()) +
+                    fadeOut(SpliitMotion.effectsFast()),
+            ) {
+                SearchPill(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "Search groups",
+                    requestFocus = true,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                )
+            }
+            Box(modifier = Modifier.fillMaxSize().weight(1f)) {
             if (!model.hasLoadedGroups) {
                 StartupMark(visible = slowStart)
             } else if (model.groups.isEmpty()) {
@@ -480,6 +462,7 @@ fun GroupsListScreen(
                         onOpenGroup = onOpenGroup,
                     )
                 }
+            }
             }
         }
     }

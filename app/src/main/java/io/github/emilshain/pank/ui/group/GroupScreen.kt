@@ -812,7 +812,7 @@ fun GroupScreen(
                                         destination == GroupDestination.TABS,
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
-                                        .padding(horizontal = 28.dp, vertical = 14.dp),
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
                                     enter = slideInVertically(SpliitMotion.snappy()) { it } +
                                         fadeIn(SpliitMotion.effectsDefault()),
                                     exit = slideOutVertically(SpliitMotion.spatialFast()) { it } +
@@ -1055,21 +1055,25 @@ private fun GroupDock(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(28.dp),
+        modifier = modifier.fillMaxWidth(),
+        // A pill: fully round on every side, and as wide as the page allows, so the four items
+        // are four equal quarters of one bar rather than four buttons in a box.
+        shape = RoundedCornerShape(percent = 50),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 3.dp,
         shadowElevation = 10.dp,
     ) {
         Row(
-            modifier = Modifier.padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             GroupTabs.forEachIndexed { index, tab ->
                 GroupDockItem(
                     tab = tab,
                     selected = index == selected,
+                    modifier = Modifier.weight(1f),
                     onClick = { onSelect(index) },
                 )
             }
@@ -1081,6 +1085,7 @@ private fun GroupDock(
 private fun GroupDockItem(
     tab: GroupTab,
     selected: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -1100,13 +1105,14 @@ private fun GroupDockItem(
     }
 
     Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(22.dp))
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(percent = 50))
             .background(container)
             // A choice, not a button: it dips under the thumb instead of rippling like glass.
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .pressScale(interaction, pressedScale = 0.94f)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {

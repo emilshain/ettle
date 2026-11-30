@@ -48,11 +48,14 @@ object SpliitDimens {
      * use, so a card reads as the same object on both apps. The shared corner is a quarter of it:
      * the join between two cards is a fold, not a cut.
      */
-    val CardCorner = 28.dp
-    val AdjacentCorner = 12.dp
+    val CardCorner = 20.dp
+    val AdjacentCorner = 4.dp
 
-    /** The gap between two cards in a stack: a hairline fold rather than a space between tiles. */
-    val CardGap = Space50
+    /**
+     * The gap between two cards in a stack. Material's segmented list measures it for us: 2dp,
+     * the same hairline every expressive segmented list in the system uses.
+     */
+    val CardGap = 2.dp
 
     /** The horizontal inset of any card from the screen edge. */
     val ScreenGutter = Space200
