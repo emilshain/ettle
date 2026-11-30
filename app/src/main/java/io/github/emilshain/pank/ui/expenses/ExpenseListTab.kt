@@ -61,6 +61,7 @@ import io.github.emilshain.pank.ui.group.GroupScreenModel
 import io.github.emilshain.pank.ui.group.loadNextPage
 import io.github.emilshain.pank.ui.theme.DateBucketHeader
 import io.github.emilshain.pank.ui.theme.EmptyState
+import io.github.emilshain.pank.ui.theme.EmptyArtShape
 import io.github.emilshain.pank.ui.theme.EmptyStateArt
 import io.github.emilshain.pank.ui.theme.ExpressiveMenu
 import io.github.emilshain.pank.ui.theme.ExpressiveMenuItem
@@ -111,7 +112,7 @@ fun ExpenseListTab(
             model.isLoadingExpenses -> ExpenseListSkeleton()
 
             model.didFailToLoad || model.didFailToLoadExpenses -> EmptyState(
-                art = EmptyStateArt.Icon(Icons.Outlined.WifiOff),
+                art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.SoftBurst),
                 title = if (model.didFailToLoad) {
                     "Couldn’t load this group"
                 } else {
@@ -123,7 +124,7 @@ fun ExpenseListTab(
             }
 
             model.expenses.isEmpty() -> EmptyState(
-                art = EmptyStateArt.Icon(Icons.AutoMirrored.Outlined.List),
+                art = EmptyStateArt.Icon(Icons.AutoMirrored.Outlined.List, EmptyArtShape.Cookie4Sided),
                 title = "No expenses yet",
             ) {
                 Button(onClick = onAdd) { Text("Add expense") }

@@ -44,7 +44,13 @@ fun ActiveUserPickerSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        // The page's own colour, so the sheet reads as part of the screen it opened from
+        // rather than as a panel of a different material laid over it.
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = "Who are you?",

@@ -27,13 +27,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.R
 
+/**
+ * The shape the mark sits on, from the reference app's own set.
+ *
+ * One shape per kind of page, so a page with nothing yet, a page that failed and a page asking
+ * a question do not all wear the same backdrop.
+ */
+enum class EmptyArtShape { SoftBurst, Flower, Sunny, Cookie9Sided, Cookie4Sided }
+
 /** The art above an empty state's title. */
 sealed interface EmptyStateArt {
     /** The brand mark, for welcome and first-run — the places where naming the app is the point. */
     data object Logo : EmptyStateArt
 
     /** A glyph for what is missing: a search that matched nothing, a page with no rows. */
-    data class Icon(val vector: ImageVector) : EmptyStateArt
+    data class Icon(
+        val vector: ImageVector,
+        val shape: EmptyArtShape = EmptyArtShape.SoftBurst,
+    ) : EmptyStateArt
 }
 
 /**
@@ -111,14 +122,21 @@ fun EmptyState(
 @Composable
 private fun Artwork(art: EmptyStateArt) {
     val accent = MaterialTheme.colorScheme.primary
+    val shape = when (art) {
+        EmptyStateArt.Logo -> ExpressiveShapes.Flower
+        is EmptyStateArt.Icon -> when (art.shape) {
+            EmptyArtShape.SoftBurst -> ExpressiveShapes.SoftBurst
+            EmptyArtShape.Flower -> ExpressiveShapes.Flower
+            EmptyArtShape.Sunny -> ExpressiveShapes.Sunny
+            EmptyArtShape.Cookie9Sided -> ExpressiveShapes.Cookie9Sided
+            EmptyArtShape.Cookie4Sided -> ExpressiveShapes.Cookie4Sided
+        }
+    }
 
     Box(
         modifier = Modifier
             .size(104.dp)
-            .background(
-                accent.copy(alpha = 0.14f),
-                ExpressiveShapes.SoftBurst.toShape(),
-            ),
+            .background(accent.copy(alpha = 0.14f), shape.toShape()),
         contentAlignment = Alignment.Center,
     ) {
         when (art) {

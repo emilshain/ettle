@@ -55,6 +55,7 @@ import io.github.emilshain.pank.ui.group.GroupScreenModel
 import io.github.emilshain.pank.ui.group.refreshStatsNow
 import io.github.emilshain.pank.ui.theme.CategoryIcons
 import io.github.emilshain.pank.ui.theme.EmptyState
+import io.github.emilshain.pank.ui.theme.EmptyArtShape
 import io.github.emilshain.pank.ui.theme.EmptyStateArt
 import io.github.emilshain.pank.ui.theme.Monogram
 import io.github.emilshain.pank.ui.theme.MonogramPalette
@@ -105,7 +106,7 @@ fun TotalsTab(
 
     when {
         model.statsUnavailable -> EmptyState(
-            art = EmptyStateArt.Icon(Icons.Outlined.BarChart),
+            art = EmptyStateArt.Icon(Icons.Outlined.BarChart, EmptyArtShape.Cookie9Sided),
             title = "No totals on this server",
             description = "This Spliit instance doesn’t offer them.",
         )
@@ -114,7 +115,7 @@ fun TotalsTab(
             TotalsSkeleton()
 
         model.didFailToLoad || model.didFailToLoadStats -> EmptyState(
-            art = EmptyStateArt.Icon(Icons.Outlined.WifiOff),
+            art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.SoftBurst),
             title = if (model.didFailToLoad) {
                 "Couldn’t load this group"
             } else {

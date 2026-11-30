@@ -53,6 +53,7 @@ import io.github.emilshain.pank.data.model.Participant
 import io.github.emilshain.pank.data.model.Reimbursement
 import io.github.emilshain.pank.ui.group.GroupScreenModel
 import io.github.emilshain.pank.ui.theme.EmptyState
+import io.github.emilshain.pank.ui.theme.EmptyArtShape
 import io.github.emilshain.pank.ui.theme.EmptyStateArt
 import io.github.emilshain.pank.ui.theme.ExpandChevron
 import io.github.emilshain.pank.ui.theme.stackedCardPadding
@@ -91,7 +92,7 @@ fun BalancesTab(
         model.isLoadingGroup || model.isLoadingBalances -> BalancesSkeleton()
 
         model.didFailToLoad || model.didFailToLoadBalances -> EmptyState(
-            art = EmptyStateArt.Icon(Icons.Outlined.WifiOff),
+            art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.SoftBurst),
             title = if (model.didFailToLoad) {
                 "Couldn’t load this group"
             } else {

@@ -50,6 +50,7 @@ import io.github.emilshain.pank.domain.ExpenseShares
 import io.github.emilshain.pank.domain.MoneyFormatter
 import io.github.emilshain.pank.ui.theme.CategoryIcons
 import io.github.emilshain.pank.ui.theme.EmptyState
+import io.github.emilshain.pank.ui.theme.EmptyArtShape
 import io.github.emilshain.pank.ui.theme.EmptyStateArt
 import io.github.emilshain.pank.ui.theme.ExpressiveMenu
 import io.github.emilshain.pank.ui.theme.ExpressiveMenuItem
@@ -150,7 +151,7 @@ fun ExpenseDetailScreen(
                 isLoading -> ReceiptSkeleton()
 
                 else -> EmptyState(
-                    art = EmptyStateArt.Icon(Icons.Outlined.Warning),
+                    art = EmptyStateArt.Icon(Icons.Outlined.Warning, EmptyArtShape.Sunny),
                     title = "Couldn’t load the expense",
                     description = failure ?: "The server didn’t respond.",
                 ) {

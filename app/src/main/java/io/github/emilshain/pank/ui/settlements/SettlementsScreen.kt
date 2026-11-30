@@ -36,11 +36,13 @@ import io.github.emilshain.pank.data.model.Participant
 import io.github.emilshain.pank.data.model.Reimbursement
 import io.github.emilshain.pank.ui.group.GroupScreenModel
 import io.github.emilshain.pank.ui.theme.EmptyState
+import io.github.emilshain.pank.ui.theme.EmptyArtShape
 import io.github.emilshain.pank.ui.theme.EmptyStateArt
 import io.github.emilshain.pank.ui.theme.Monogram
 import io.github.emilshain.pank.ui.theme.Money
 import io.github.emilshain.pank.ui.theme.MoneySize
 import io.github.emilshain.pank.ui.theme.SpliitDimens
+import io.github.emilshain.pank.ui.theme.SkeletonCard
 import io.github.emilshain.pank.ui.theme.SpliitType
 
 /**
@@ -55,6 +57,8 @@ import io.github.emilshain.pank.ui.theme.SpliitType
 fun SettlementsScreen(
     model: GroupScreenModel,
     identity: Participant?,
+    /** False until the answers stored on the phone have been read. */
+    identityKnown: Boolean = true,
     onBack: () -> Unit,
     onSettle: (Reimbursement) -> Unit,
 ) {
@@ -92,14 +96,24 @@ fun SettlementsScreen(
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when {
+                // The answer lives on the phone, and reading it takes a moment on a cold start.
+                // Until it is in hand, "say who you are" is a question that may already be
+                // answered, so the page waits rather than asking it again.
+                !identityKnown -> Column(
+                    modifier = Modifier.fillMaxSize().padding(SpliitDimens.ScreenGutter),
+                    verticalArrangement = Arrangement.spacedBy(SpliitDimens.CardSpacing),
+                ) {
+                    repeat(2) { SkeletonCard(height = 88.dp) }
+                }
+
                 identity == null -> EmptyState(
-                    art = EmptyStateArt.Icon(Icons.Outlined.CheckCircle),
+                    art = EmptyStateArt.Icon(Icons.Outlined.CheckCircle, EmptyArtShape.Cookie4Sided),
                     title = "Say who you are",
                     description = "Pick your name on the balances tab.",
                 )
 
                 mine.isEmpty() -> EmptyState(
-                    art = EmptyStateArt.Icon(Icons.Outlined.CheckCircle),
+                    art = EmptyStateArt.Icon(Icons.Outlined.CheckCircle, EmptyArtShape.Flower),
                     title = "You’re settled up",
                     description = "Nothing is left to pay or collect in this group.",
                 )

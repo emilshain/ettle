@@ -61,6 +61,7 @@ import io.github.emilshain.pank.ui.group.loadNextActivityPage
 import io.github.emilshain.pank.ui.group.retryActivities
 import io.github.emilshain.pank.ui.theme.DateBucketHeader
 import io.github.emilshain.pank.ui.theme.EmptyState
+import io.github.emilshain.pank.ui.theme.EmptyArtShape
 import io.github.emilshain.pank.ui.theme.EmptyStateArt
 import io.github.emilshain.pank.ui.theme.SkeletonRow
 import io.github.emilshain.pank.ui.theme.SkeletonSection
@@ -102,7 +103,7 @@ fun ActivityTab(
                 model.isLoadingActivities -> ActivitySkeleton()
 
                 model.didFailToLoad || model.didFailToLoadActivities -> EmptyState(
-                    art = EmptyStateArt.Icon(Icons.Outlined.WifiOff),
+                    art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.Sunny),
                     title = if (model.didFailToLoad) {
                         "Couldn’t load this group"
                     } else {
@@ -120,7 +121,7 @@ fun ActivityTab(
                 // The sections rather than the raw list: a log made entirely of entries this
                 // version cannot describe has nothing to draw.
                 sections.isEmpty() -> EmptyState(
-                    art = EmptyStateArt.Icon(Icons.Outlined.History),
+                    art = EmptyStateArt.Icon(Icons.Outlined.History, EmptyArtShape.Cookie9Sided),
                     title = "No activity yet",
                 )
 

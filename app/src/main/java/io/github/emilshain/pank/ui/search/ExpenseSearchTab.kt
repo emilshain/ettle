@@ -47,6 +47,7 @@ import io.github.emilshain.pank.ui.group.GroupScreenModel
 import io.github.emilshain.pank.ui.group.loadNextSearchPage
 import io.github.emilshain.pank.ui.theme.DateBucketHeader
 import io.github.emilshain.pank.ui.theme.EmptyState
+import io.github.emilshain.pank.ui.theme.EmptyArtShape
 import io.github.emilshain.pank.ui.theme.EmptyStateArt
 import io.github.emilshain.pank.ui.theme.ExpressiveMenu
 import io.github.emilshain.pank.ui.theme.ExpressiveMenuItem
@@ -145,7 +146,7 @@ fun ExpenseSearchTab(
                 // prompt back on screen between characters.
                 when {
                     trimmed.isEmpty() -> EmptyState(
-                        art = EmptyStateArt.Icon(Icons.Outlined.Search),
+                        art = EmptyStateArt.Icon(Icons.Outlined.Search, EmptyArtShape.Flower),
                         title = "Search this group",
                         description = "Type a word from the expense you’re looking for.",
                     )
@@ -153,13 +154,13 @@ fun ExpenseSearchTab(
                     // Only once the answer on screen belongs to the words in the field: during
                     // the debounce the previous query's verdict must not stand in for this one's.
                     model.didFailToSearch && model.filter == trimmed -> EmptyState(
-                        art = EmptyStateArt.Icon(Icons.Outlined.WifiOff),
+                        art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.Sunny),
                         title = "Couldn’t search",
                         description = model.searchFailure ?: "The server didn’t respond.",
                     )
 
                     model.hasNoMatches && model.filter == trimmed -> EmptyState(
-                        art = EmptyStateArt.Icon(Icons.Outlined.Search),
+                        art = EmptyStateArt.Icon(Icons.Outlined.Search, EmptyArtShape.Cookie9Sided),
                         title = "No matching expenses",
                         description = "No expense here matches “${model.filter.orEmpty()}”.",
                     )
@@ -172,7 +173,7 @@ fun ExpenseSearchTab(
                     // The server matched something and the filter took it all away: say which
                     // filter did that, rather than claiming the group has no such expense.
                     filterHidesEverything -> EmptyState(
-                        art = EmptyStateArt.Icon(Icons.Outlined.Search),
+                        art = EmptyStateArt.Icon(Icons.Outlined.Search, EmptyArtShape.Cookie4Sided),
                         title = "No matching expenses",
                         description = "Nothing paid by ${filterName ?: "that person"} matches " +
                             "“${model.filter.orEmpty()}”.",

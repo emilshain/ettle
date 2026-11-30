@@ -113,6 +113,7 @@ import io.github.emilshain.pank.data.remote.SpliitApi
 import io.github.emilshain.pank.domain.Failures
 import io.github.emilshain.pank.domain.ServerInstance
 import io.github.emilshain.pank.ui.theme.EmptyState
+import io.github.emilshain.pank.ui.theme.EmptyArtShape
 import io.github.emilshain.pank.ui.theme.EmptyStateArt
 import io.github.emilshain.pank.ui.theme.ExpressiveSwipe
 import io.github.emilshain.pank.ui.theme.SwipeAction
@@ -446,7 +447,7 @@ fun GroupsListScreen(
                 }
             } else if (matches.isEmpty()) {
                 EmptyState(
-                    art = EmptyStateArt.Icon(Icons.Outlined.Search),
+                    art = EmptyStateArt.Icon(Icons.Outlined.Search, EmptyArtShape.Cookie9Sided),
                     title = "No groups match “${query.trim()}”",
                 ) {
                     Button(onClick = { query = "" }) { Text("Clear search") }

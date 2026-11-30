@@ -30,6 +30,7 @@ import kotlin.math.sin
 object ExpressiveShapes {
 
     private val cornerRound15 = CornerRounding(radius = .15f)
+    private val cornerRound50 = CornerRounding(radius = .5f)
 
     /** A sun with eight soft points. */
     val Sunny: RoundedPolygon by lazy { sunny().normalized() }
@@ -43,11 +44,22 @@ object ExpressiveShapes {
     /** A ten-pointed burst with very small roundings. */
     val SoftBurst: RoundedPolygon by lazy { softBurst().normalized() }
 
+    /** A nine-pointed cookie: a star whose points are rounded until they are almost lobes. */
+    val Cookie9Sided: RoundedPolygon by lazy { cookie9().normalized() }
+
     private fun sunny(): RoundedPolygon {
         return RoundedPolygon.star(
             numVerticesPerRadius = 8,
             innerRadius = .8f,
             rounding = cornerRound15,
+        )
+    }
+
+    private fun cookie9(): RoundedPolygon {
+        return RoundedPolygon.star(
+            numVerticesPerRadius = 9,
+            innerRadius = .8f,
+            rounding = cornerRound50,
         )
     }
 

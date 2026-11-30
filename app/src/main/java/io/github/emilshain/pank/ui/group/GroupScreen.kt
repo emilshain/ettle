@@ -92,6 +92,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.LocalContentColor
@@ -125,6 +126,7 @@ import io.github.emilshain.pank.ui.groups.CurrencyPickerDialog
 import io.github.emilshain.pank.ui.search.ExpenseSearchTab
 import io.github.emilshain.pank.ui.settlements.SettlementsScreen
 import io.github.emilshain.pank.ui.theme.EmptyState
+import io.github.emilshain.pank.ui.theme.EmptyArtShape
 import io.github.emilshain.pank.ui.theme.EmptyStateArt
 import io.github.emilshain.pank.ui.theme.ExpressiveMenu
 import io.github.emilshain.pank.ui.theme.ExpressiveMenuItem
@@ -465,6 +467,7 @@ fun GroupScreen(
         SettlementsScreen(
             model = model,
             identity = identity,
+            identityKnown = stored != null,
             onBack = { destination = GroupDestination.TABS },
             onSettle = { reimbursement ->
                 val current = group
@@ -697,13 +700,17 @@ fun GroupScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
-                    .padding(padding),
+                    .padding(padding)
+                    // The pages draw over the bar while they slide, not under it: a page push
+                    // is one page arriving, and the bar belongs to the page that is leaving.
+                    // At rest nothing overlaps, because the pages start below the bar.
+                    .zIndex(1f),
             ) {
                 when {
                     group == null && model.isLoadingGroup -> GroupPageSkeleton()
 
                     group == null && model.didFailToLoad -> EmptyState(
-                        art = EmptyStateArt.Icon(Icons.Outlined.Warning),
+                        art = EmptyStateArt.Icon(Icons.Outlined.Warning, EmptyArtShape.Sunny),
                         title = "Couldn’t load the group",
                         description = model.loadFailure,
                     ) {
@@ -832,11 +839,9 @@ fun GroupScreen(
                                 AnimatedVisibility(
                                     visible = !selectingExpenses &&
                                         destination == GroupDestination.TABS,
-                                    // Close to the page's own edges: the dock is the page's
-                                    // floor, not a card floating above one.
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
                                     enter = slideInVertically(SpliitMotion.snappy()) { it } +
                                         fadeIn(SpliitMotion.effectsDefault()),
                                     exit = slideOutVertically(SpliitMotion.spatialFast()) { it } +
@@ -1089,9 +1094,11 @@ private fun GroupDock(
         shadowElevation = 0.dp,
     ) {
         BoxWithConstraints(
+            // The bar's own inset: thin, so the pill's edge and the bar's edge are two lines
+            // close enough to read as one bar.
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(6.dp),
+                .padding(4.dp),
         ) {
             val itemWidth = maxWidth / GroupTabs.size
             // One indicator, not four: the pill that marks the chosen page travels to it, the

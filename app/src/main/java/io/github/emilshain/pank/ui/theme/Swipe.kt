@@ -4,8 +4,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -180,7 +180,9 @@ private fun SwipeBackground(
             Box(
                 modifier = Modifier
                     .width(revealed)
-                    .height(SwipeActionHeight)
+                    // The card's own height, whatever the card is: the action is the card's
+                    // other side, not a badge behind it.
+                    .fillMaxHeight()
                     .clip(RoundedCornerShape(percent = 50))
                     .background(container),
                 contentAlignment = Alignment.Center,
@@ -195,9 +197,6 @@ private fun SwipeBackground(
         }
     }
 }
-
-/** How tall the action pill is while it grows: the same height whatever the swipe. */
-private val SwipeActionHeight = 56.dp
 
 /** How far the card travels while it appears or disappears. ArchiveTune's reveal offset. */
 private val RevealOffset = 28.dp
