@@ -23,12 +23,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -36,7 +39,8 @@ import kotlinx.coroutines.launch
  *
  * [collapses] separates the two kinds. An action that takes the row with it — delete, or an
  * archive that leaves the list — needs the card to leave before it lands. A toggle — star,
- * archive to another section — leaves the row in the list, so the card comes back instead.
+ * archive to another section — keeps the row in the list, but not where it was: it leaves the
+ * list by height and grows back in at its new place.
  */
 data class SwipeAction(
     val icon: ImageVector,
@@ -60,9 +64,19 @@ data class SwipeAction(
  *
  * A swipe that is not decided comes back on that spring with nothing else happening. A swipe
  * that is decided first resets the box, so the row is not left parked at an edge, and then the
- * action lands. An action that takes the row animates the card out first, with ArchiveTune's
- * entrance run backwards — it shrinks to 94%, drops a little and fades — and the card comes
- * back with that entrance if the row is still there afterwards.
+ * action lands.
+ *
+ * Two things can follow, and they leave the list differently:
+ *
+ * - An action that takes the row animates the card out first, with ArchiveTune's entrance run
+ *   backwards — it shrinks to 94%, drops a little and fades — and the card comes back with that
+ *   entrance if the row is still there afterwards.
+ * - An action that keeps the row still moves it, to another section of the same list. By the
+ *   time the swipe is decided the card is already out of the frame, so it is not carried across
+ *   the screen to its new place: the row gives up its height instead, and only its height, so
+ *   the list closes the space it leaves, and it comes back where the action put it by growing
+ *   from nothing. What the swipe uncovered — the pill with the action's icon — is inside the
+ *   row, so it goes out with it rather than being left standing on its own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,9 +100,15 @@ fun ExpressiveSwipe(
     val reveal = remember { Animatable(1f) }
     val revealOffset = with(LocalDensity.current) { RevealOffset.toPx() }
 
+    // 1 while the row holds its full height, 0 while a swipe has taken it out of the list, and
+    // back to 1 as it arrives wherever the action put it. The row leaves by height and only by
+    // height: nothing about it is scaled or faded, it occupies less of the list, and the list
+    // closes up behind it as it goes.
+    val height = remember { Animatable(1f) }
+
     SwipeToDismissBox(
         state = state,
-        modifier = modifier,
+        modifier = modifier.heightFraction { height.value },
         enableDismissFromStartToEnd = startToEnd != null,
         enableDismissFromEndToStart = endToStart != null,
         backgroundContent = {
@@ -128,14 +148,22 @@ fun ExpressiveSwipe(
                     // Out first: the card leaves before the list is told it is gone, so the
                     // change behind it never happens under a card that is still visible.
                     reveal.animateTo(0f, SpliitMotion.spatialDefault())
-                }
-                action.onAction()
-                // Back to the resting position before anything else: the box remembers the
-                // edge it was dragged to, and the next frame must not start from there.
-                state.reset()
-                if (action.collapses) {
+                    action.onAction()
+                    // Back to the resting position before anything else: the box remembers the
+                    // edge it was dragged to, and the next frame must not start from there.
+                    state.reset()
                     reveal.snapTo(0f)
                     reveal.animateTo(1f, SpliitMotion.spatialDefault())
+                } else {
+                    // A swipe that keeps the row still takes it out of where it was, and by now
+                    // the card is already out of the frame — so the row leaves where it stands,
+                    // by height, with the pill it uncovered going out with it. Only then is the
+                    // list told: the row is moved while it has no height, so the move itself is
+                    // never on screen, and it grows back at whatever place the action gave it.
+                    height.animateTo(0f, SpliitMotion.spatialFast())
+                    action.onAction()
+                    state.reset()
+                    height.animateTo(1f, SpliitMotion.spatialFast())
                 }
             }
         },
@@ -155,6 +183,21 @@ fun ExpressiveSwipe(
         }
     }
 }
+
+/**
+ * A row at [fraction] of its own height, clipped from the bottom.
+ *
+ * The content is measured at its real height and keeps it — nothing inside is squashed, scaled
+ * or faded — and only the space the row takes in the list changes, so a row on its way out takes
+ * the list's gap with it and the rows below close up smoothly instead of jumping.
+ */
+private fun Modifier.heightFraction(fraction: () -> Float): Modifier = this
+    .clipToBounds()
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val height = (placeable.height * fraction()).roundToInt()
+        layout(placeable.width, height) { placeable.place(0, 0) }
+    }
 
 /**
  * What a swipe uncovers: one pill of the action's colour that grows out from the edge the card
