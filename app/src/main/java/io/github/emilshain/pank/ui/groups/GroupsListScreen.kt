@@ -132,6 +132,7 @@ import io.github.emilshain.pank.ui.theme.SpliitMotion
 import io.github.emilshain.pank.ui.theme.SpliitPalette
 import io.github.emilshain.pank.ui.theme.SpliitTranslucency
 import io.github.emilshain.pank.ui.theme.SpliitType
+import io.github.emilshain.pank.ui.theme.topBarExit
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.CancellationException
@@ -232,6 +233,9 @@ fun GroupsListScreen(
     // moment it goes up, and it is the list's own scroll that decides, so a drag anywhere on
     // the page moves it.
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // The bar's contents leave through its top edge as it collapses, rather than being cut off by
+    // its bottom edge: see [topBarExit].
+    val leavingTheBar = Modifier.topBarExit { scrollBehavior.state.heightOffset }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -335,9 +339,12 @@ fun GroupsListScreen(
                 // saying so would be a label on the obvious. Search sits beside it, because a
                 // group you already have is something you look for rather than something you add.
                 TopAppBar(
-                    title = { Text(text = "Pank", style = SpliitType.Title) },
+                    title = {
+                        Text(text = "Pank", style = SpliitType.Title, modifier = leavingTheBar)
+                    },
                     actions = {
                         IconButton(
+                            modifier = leavingTheBar,
                             onClick = {
                                 searching = !searching
                                 if (!searching) query = ""
@@ -359,7 +366,10 @@ fun GroupsListScreen(
                         }
                         // Settings lives beside search, both being things about the app
                         // rather than about a group.
-                        IconButton(onClick = onOpenSettings) {
+                        IconButton(
+                            modifier = leavingTheBar,
+                            onClick = onOpenSettings,
+                        ) {
                             Icon(
                                 imageVector = Icons.Outlined.Settings,
                                 contentDescription = "Settings",

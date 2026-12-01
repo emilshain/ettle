@@ -84,7 +84,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,14 +94,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.AppContainer
 import io.github.emilshain.pank.data.local.ActiveParticipant
@@ -146,8 +143,8 @@ import io.github.emilshain.pank.ui.theme.SpliitMotion
 import io.github.emilshain.pank.ui.theme.pressScale
 import io.github.emilshain.pank.ui.theme.SelectionState
 import io.github.emilshain.pank.ui.theme.SpliitType
+import io.github.emilshain.pank.ui.theme.topBarExit
 import io.github.emilshain.pank.ui.totals.TotalsTab
-import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -504,6 +501,10 @@ fun GroupScreen(
                         // they slide in and out, so the transition played underneath it.
                         .background(MaterialTheme.colorScheme.background),
                 ) {
+                // The bar's slots all leave the same way: the back arrow, the name and its
+                // subtitle, and the actions ride up and out through the bar's top edge as it
+                // collapses, instead of its bottom edge cutting them off one by one.
+                val leavingTheBar = Modifier.topBarExit { scrollBehavior.state.heightOffset }
                 CenterAlignedTopAppBar(
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -511,22 +512,7 @@ fun GroupScreen(
                 ),
                 scrollBehavior = scrollBehavior,
                     title = {
-                        // Hung from the bar's bottom edge, never its middle. M3 centres the title
-                        // slot in the bar, so the slot is nudged down by the half-slack the bar
-                        // has: the name and its subtitle then ride the bar's bottom edge and
-                        // leave through the top as it collapses. Centred, the bar clipped the
-                        // subtitle from below instead and the two lines converged.
-                        var titleHeight by remember { mutableIntStateOf(0) }
-                        Column(
-                            modifier =
-                                Modifier.onSizeChanged { titleHeight = it.height }.offset {
-                                    val slack =
-                                        TopAppBarDefaults.TopAppBarExpandedHeight.toPx() +
-                                            scrollBehavior.state.heightOffset -
-                                            titleHeight
-                                    IntOffset(0, (slack / 2f).roundToInt())
-                                },
-                        ) {
+                        Column(modifier = leavingTheBar) {
                         if (selectingExpenses) {
                             // Left, like the home page's: the count is what the bar is saying, and
                             // the actions it applies to are on the right. Unbolded and in the
@@ -574,6 +560,7 @@ fun GroupScreen(
                     },
                     navigationIcon = {
                         IconButton(
+                            modifier = leavingTheBar,
                             onClick = {
                                 when {
                                     selectingExpenses -> expenseSelection.clear()
@@ -611,6 +598,7 @@ fun GroupScreen(
                             // Edit is a one-at-a-time action, so it is only there for one row.
                             if (expenseSelection.count == 1) {
                                 IconButton(
+                                    modifier = leavingTheBar,
                                     onClick = { expenseSelection.ids.firstOrNull()?.let(::editExpense) },
                                 ) {
                                     Icon(
@@ -621,6 +609,7 @@ fun GroupScreen(
                                 }
                             }
                             IconButton(
+                                modifier = leavingTheBar,
                                 onClick = {
                                     if (expenseSelection.containsAll(visibleExpenseIds)) {
                                         expenseSelection.clear()
@@ -635,7 +624,10 @@ fun GroupScreen(
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                            IconButton(onClick = { confirmDeleteExpenses = true }) {
+                            IconButton(
+                                modifier = leavingTheBar,
+                                onClick = { confirmDeleteExpenses = true },
+                            ) {
                                 Icon(
                                     Icons.Outlined.Delete,
                                     contentDescription = "Delete expenses",
@@ -646,7 +638,10 @@ fun GroupScreen(
                             // The search bar scrolls under the header, so the header carries a
                             // small search of its own once it does.
                             if (searchCollapsed && pagerState.currentPage == 0) {
-                                IconButton(onClick = { destination = GroupDestination.SEARCH }) {
+                                IconButton(
+                                    modifier = leavingTheBar,
+                                    onClick = { destination = GroupDestination.SEARCH },
+                                ) {
                                     Icon(
                                         Icons.Outlined.Search,
                                         contentDescription = "Search expenses",
@@ -656,7 +651,7 @@ fun GroupScreen(
                             // Everything done to the group rather than inside it, in one menu:
                             // handing it on, changing what it is, moving its expenses in and out,
                             // and getting rid of it.
-                            Box {
+                            Box(modifier = leavingTheBar) {
                                 IconButton(onClick = { groupMenuOpen = true }) {
                                     Icon(
                                         Icons.Outlined.MoreVert,
