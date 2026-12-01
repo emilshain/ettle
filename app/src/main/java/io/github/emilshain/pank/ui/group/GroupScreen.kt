@@ -432,6 +432,7 @@ fun GroupScreen(
     ) { page ->
     if (page == GroupPage.SETTINGS) {
         EditGroupScreen(
+            modifier = Modifier.zIndex(1f),
             group = group,
             model = model,
             stored = stored,
@@ -440,6 +441,7 @@ fun GroupScreen(
         )
     } else if (page == GroupPage.DETAIL) {
         ExpenseDetailScreen(
+            modifier = Modifier.zIndex(1f),
             expense = detail,
             isLoading = isLoadingDetail,
             failure = detailFailure,
@@ -468,6 +470,7 @@ fun GroupScreen(
         )
     } else if (page == GroupPage.SETTLEMENTS) {
         SettlementsScreen(
+            modifier = Modifier.zIndex(1f),
             model = model,
             identity = identity,
             identityKnown = stored != null,
@@ -484,7 +487,7 @@ fun GroupScreen(
         val subPage = page != GroupPage.MAIN
         val headerAlpha by animateFloatAsState(
             targetValue = if (subPage) 0f else 1f,
-            animationSpec = SpliitMotion.effectsFast(),
+            animationSpec = SpliitMotion.effectsDefault(),
             label = "group header alpha",
         )
 
@@ -723,10 +726,13 @@ fun GroupScreen(
         ) { padding ->
             // How far the page has climbed into the bar's strip: none while the tabs are the
             // page, the bar's whole height while a pushed page is. Animated, so the page rises
-            // into the strip as it slides in rather than appearing to jump.
+            // into the strip as it slides in rather than appearing to jump — on the push's own
+            // spring, not a looser one: a page that rises on a curve of its own arrives at the
+            // strip at a different moment from the slide it belongs to, and a bouncy spring on
+            // top of that carries the page past the top of the screen and back.
             val lift by animateDpAsState(
                 targetValue = if (subPage) padding.calculateTopPadding() else 0.dp,
-                animationSpec = SpliitMotion.spatialDefault(),
+                animationSpec = SpliitMotion.pageSlide(),
                 label = "group header lift",
             )
             Box(
@@ -1304,6 +1310,7 @@ private fun identityOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditGroupScreen(
+    modifier: Modifier = Modifier,
     group: Group?,
     model: GroupScreenModel,
     stored: RecentGroup?,
@@ -1311,6 +1318,7 @@ private fun EditGroupScreen(
     onIdentify: () -> Unit,
 ) {
     Scaffold(
+        modifier = modifier,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(

@@ -79,22 +79,29 @@ object SpliitMotion {
     const val LONG_MILLIS = 400
 
     /**
-     * The spring a whole page moves on.
+     * The spring a whole page moves on: SwiftUI's `.smooth`.
      *
-     * It is a spring rather than a duration on purpose, and it is critically damped:
+     * `.smooth` is the preset Apple uses for a screen arriving, and it is what a push should
+     * feel like — a page that takes about a third of a second to land, rather than the 700
+     * stiffness this used to be, which snapped the page home while the eye was still following
+     * it. Every page transition in the app uses this one spring, including the parts of a push
+     * that are not the slide itself (the group page rising into its header's strip), so nothing
+     * in one transition can arrive on a different curve from the rest of it.
      *
+     * It stays critically damped, and a spring rather than a duration, on purpose:
+     *
+     * - Damping 1 removes the overshoot [spatialSlow] has. Overshoot is what makes a card land;
+     *   on a whole screen it is a page that travels past its edge, shows a strip of background,
+     *   and comes back — a bounce, not a push, and with a second page moving at the same time it
+     *   reads as the two depths flickering.
      * - A spring animates from the frame clock, so it runs the same whether or not the system
      *   animation scale is touched; a timed tween is the first thing to disappear when it is,
      *   and a push that does not move at all reads as broken rather than fast.
-     * - Damping 1 removes the overshoot [spatialSlow] has. Overshoot is what makes a card land;
-     *   on a whole screen it is a page that travels past its edge, shows a strip of background,
-     *   and comes back.
      *
-     * 700 stiffness settles in about a third of a second: the page is in place by the time the
-     * eye has followed it, and the outgoing page — a quarter of the distance — finishes first.
+     * The outgoing page travels a quarter of the distance, so it settles first and the page
+     * arriving is the one that lands.
      */
-    fun <T> pageSlide(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 700f)
+    fun <T> pageSlide(): FiniteAnimationSpec<T> = smooth()
 
     /** The incoming page of a push (or of a pop, mirrored). */
     fun pageEnter(forward: Boolean): EnterTransition = slideInHorizontally(
