@@ -84,6 +84,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,12 +95,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.AppContainer
 import io.github.emilshain.pank.data.local.ActiveParticipant
@@ -144,6 +147,7 @@ import io.github.emilshain.pank.ui.theme.pressScale
 import io.github.emilshain.pank.ui.theme.SelectionState
 import io.github.emilshain.pank.ui.theme.SpliitType
 import io.github.emilshain.pank.ui.totals.TotalsTab
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -507,9 +511,22 @@ fun GroupScreen(
                 ),
                 scrollBehavior = scrollBehavior,
                     title = {
-                        // Bottom-aligned inside the bar rather than floating in its middle:
-                        // the bar's bottom edge is the line the page starts from.
-                        Column(modifier = Modifier.padding(top = 16.dp)) {
+                        // Hung from the bar's bottom edge, never its middle. M3 centres the title
+                        // slot in the bar, so the slot is nudged down by the half-slack the bar
+                        // has: the name and its subtitle then ride the bar's bottom edge and
+                        // leave through the top as it collapses. Centred, the bar clipped the
+                        // subtitle from below instead and the two lines converged.
+                        var titleHeight by remember { mutableIntStateOf(0) }
+                        Column(
+                            modifier =
+                                Modifier.onSizeChanged { titleHeight = it.height }.offset {
+                                    val slack =
+                                        TopAppBarDefaults.TopAppBarExpandedHeight.toPx() +
+                                            scrollBehavior.state.heightOffset -
+                                            titleHeight
+                                    IntOffset(0, (slack / 2f).roundToInt())
+                                },
+                        ) {
                         if (selectingExpenses) {
                             // Left, like the home page's: the count is what the bar is saying, and
                             // the actions it applies to are on the right. Unbolded and in the
