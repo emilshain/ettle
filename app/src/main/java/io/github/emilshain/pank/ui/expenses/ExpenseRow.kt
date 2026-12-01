@@ -86,6 +86,14 @@ fun ExpenseRow(
     val balance = activeParticipantId?.let { ExpenseBalance.of(it, expense) }
     val reading = balance?.takeIf { it != 0 }?.let { ExpenseBalance.reading(it, expense) }
 
+    // A picked card is drawn in the accent's container, so its secondary ink has to be that
+    // container's on-colour; `onSurfaceVariant` is measured against the page, not against it.
+    val secondaryInk = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
     val body: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth().padding(
@@ -119,7 +127,7 @@ fun ExpenseRow(
                     Text(
                         text = "${expense.paidBy.name} paid ${formatter.string(expense.amount)}",
                         style = SpliitType.Secondary,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = secondaryInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -128,7 +136,7 @@ fun ExpenseRow(
                             Icons.Outlined.Receipt,
                             contentDescription = "${expense.documentCount} receipts attached",
                             modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = secondaryInk,
                         )
                     }
                 }
@@ -144,12 +152,12 @@ fun ExpenseRow(
                             Icons.Outlined.CloudUpload,
                             contentDescription = null,
                             modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = if (selected) secondaryInk else MaterialTheme.colorScheme.primary,
                         )
                         Text(
                             text = "Waiting to send",
                             style = SpliitType.Secondary,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = if (selected) secondaryInk else MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -163,13 +171,20 @@ fun ExpenseRow(
                     Text(
                         text = readingLabel(reading),
                         style = SpliitType.Secondary,
-                        color = if (balance > 0) {
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else if (balance > 0) {
                             LocalSpliitColors.current.moneyPositive
                         } else {
                             LocalSpliitColors.current.moneyNegative
                         },
                     )
-                    Money(value = formatter.string(abs(balance)))
+                    // Picked, the card's container owns the ink: the money tints are measured
+                    // against the page, not against the accent.
+                    Money(
+                        value = formatter.string(abs(balance)),
+                        tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else null,
+                    )
                 }
             }
 
@@ -197,11 +212,11 @@ fun ExpenseRow(
     Surface(
         modifier = container,
         shape = cardShape,
-        // A picked card takes the selection role, not a neighbouring tone of the card's own
-        // colour: a stepped surface reads as a slightly different card, a container reads as
-        // picked.
+        // A picked card takes the accent's container, not a neighbouring tone of the card's own
+        // colour: a stepped surface reads as a slightly different card, and the selection has to
+        // be a colour the page's surfaces never use.
         color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
+            MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },

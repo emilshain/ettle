@@ -86,12 +86,12 @@ class SelectionState {
  */
 @Composable
 fun SelectionCircle(selected: Boolean, modifier: Modifier = Modifier) {
-    // A tone of the card's own highlight rather than a colour from outside it: the pick belongs
-    // to the row it sits in, so it reads as that row being chosen rather than as a control that
-    // happens to be nearby.
+    // The pick is drawn in the accent's own container pair, not in a surface tone: the one thing
+    // on the page that is not a card, a background or a divider is the thing that was picked, so
+    // the mark has to be that one thing's colour.
     val fill by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
+            MaterialTheme.colorScheme.onPrimaryContainer
         } else {
             Color.Transparent
         },
@@ -100,7 +100,7 @@ fun SelectionCircle(selected: Boolean, modifier: Modifier = Modifier) {
     )
     val edge by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
+            MaterialTheme.colorScheme.onPrimaryContainer
         } else {
             MaterialTheme.colorScheme.outline
         },
@@ -123,7 +123,7 @@ fun SelectionCircle(selected: Boolean, modifier: Modifier = Modifier) {
                 Icons.Filled.Check,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.secondaryContainer,
+                tint = MaterialTheme.colorScheme.primaryContainer,
             )
         }
     }

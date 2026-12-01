@@ -524,7 +524,7 @@ fun GroupScreen(
                                     },
                                     style = SpliitType.RowTitle,
                                     fontWeight = FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -582,7 +582,7 @@ fun GroupScreen(
                                     else -> "Back"
                                 },
                                 tint = if (selectingExpenses) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                    MaterialTheme.colorScheme.onPrimaryContainer
                                 } else {
                                     LocalContentColor.current
                                 },
@@ -599,7 +599,7 @@ fun GroupScreen(
                                     Icon(
                                         Icons.Outlined.Edit,
                                         contentDescription = "Edit expense",
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     )
                                 }
                             }
@@ -615,14 +615,14 @@ fun GroupScreen(
                                 Icon(
                                     Icons.Outlined.SelectAll,
                                     contentDescription = "Select all",
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                             }
                             IconButton(onClick = { confirmDeleteExpenses = true }) {
                                 Icon(
                                     Icons.Outlined.Delete,
                                     contentDescription = "Delete expenses",
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                             }
                         } else if (destination == GroupDestination.TABS && group != null) {

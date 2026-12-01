@@ -177,6 +177,11 @@ class PaletteTemplatesTest {
         pair("$mode primary on surface", scheme.primary, scheme.surface)
         pair("$mode onPrimary on primary", scheme.onPrimary, scheme.primary)
         pair("$mode onSecondaryContainer", scheme.onSecondaryContainer, scheme.secondaryContainer)
+        // A selection: the header states the count in the accent container's ink on the page's
+        // own colour, and a picked card is drawn in that container with its own on-colour as
+        // the row's ink.
+        pair("$mode selection count on background", scheme.onPrimaryContainer, scheme.background)
+        pair("$mode selection row ink", scheme.onPrimaryContainer, scheme.primaryContainer)
         pair("$mode inverseOnSurface", scheme.inverseOnSurface, scheme.inverseSurface)
     }
 
