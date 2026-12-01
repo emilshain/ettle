@@ -225,16 +225,16 @@ fun ExpenseRow(
 @Composable
 private fun CategoryGlyph(expense: ExpenseListItem, payerPosition: Int) {
     // The tile is tinted with the colour of whoever paid: the row is about them, and the dot that
-    // used to say so beside the line is now this. The ink, not the fill — deep on a light card,
-    // light on a dark one — so the glyph stays legible in both modes.
-    val tint = LocalSpliitColors.current.monogramInk(
-        MonogramPalette.indexAtPosition(payerPosition),
-    )
+    // used to say so beside the line is now this. The tile takes the person's container role and
+    // the glyph its own `on-` colour, so the two are one colour at two depths from the scheme
+    // itself; the card behind stays the card's own tone.
+    val index = MonogramPalette.indexAtPosition(payerPosition)
+    val tile = LocalSpliitColors.current.monogramFill(index)
     Box(
         modifier = Modifier
             .size(42.dp)
             .background(
-                MaterialTheme.colorScheme.surfaceContainerHighest,
+                tile,
                 RoundedCornerShape(SpliitDimens.TileCorner),
             ),
         contentAlignment = Alignment.Center,
@@ -243,7 +243,7 @@ private fun CategoryGlyph(expense: ExpenseListItem, payerPosition: Int) {
             CategoryIcons.icon(expense.category),
             contentDescription = expense.category?.name,
             modifier = Modifier.size(21.dp),
-            tint = tint,
+            tint = LocalSpliitColors.current.monogramOn(index),
         )
     }
 }
