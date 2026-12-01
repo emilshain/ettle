@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,9 +53,9 @@ sealed interface EmptyStateArt {
  * the page rather than a picture placed on it. The title follows the same idea — a medium-weight
  * line in the muted text colour, not the page's heading.
  *
- * Centred when it fits, scrollable when it doesn't: at the largest text sizes a title, a
- * description and a stack of buttons are taller than the screen, and an empty state whose only
- * action has fallen off the bottom is worse than no empty state at all.
+ * The page does not scroll. An empty page is a page with nothing to move through, and a drag
+ * that shifted it made the screen look like a list that had failed to load; it stays still, with
+ * the art, the sentence and the one action centred where they landed.
  */
 @Composable
 fun EmptyState(
@@ -69,10 +67,6 @@ fun EmptyState(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            // Scrolls only when the page is taller than the screen — at the largest text sizes,
-            // with a description and a stack of buttons. The scroll carries no overscroll effect,
-            // so a page that fits does not stretch under a drag: nothing here is a list.
-            .verticalScroll(rememberScrollState(), overscrollEffect = null)
             .padding(horizontal = 24.dp, vertical = 48.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
