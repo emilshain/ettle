@@ -83,6 +83,12 @@ class PaletteTemplatesTest {
             pair("$mode empty-state icon on its tile", colors.brandOnAccentSoft, colors.brandAccentSoft)
             for (index in colors.monogramFills.indices) {
                 pair("$mode monogram $index", colors.monogramOn(index), colors.monogramFill(index))
+                // What the chip actually draws: the initials' ink on a tone of that ink.
+                pair(
+                    "$mode monogram $index on its tile",
+                    colors.monogramInk(index),
+                    SpliitShades.tile(colors.monogramInk(index)),
+                )
             }
 
             // Money keeps its direction: green for owed, red for owing. Neither borrows a brand
