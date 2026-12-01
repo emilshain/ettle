@@ -86,12 +86,11 @@ class SelectionState {
  */
 @Composable
 fun SelectionCircle(selected: Boolean, modifier: Modifier = Modifier) {
-    // The pick is drawn in the accent's own container pair, not in a surface tone: the one thing
-    // on the page that is not a card, a background or a divider is the thing that was picked, so
-    // the mark has to be that one thing's colour.
+    // The pick is the accent, filled, with its own on-colour as the tick: the one mark on the
+    // page that is not a card, a background or a divider is the one that says what was picked.
     val fill by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
+            MaterialTheme.colorScheme.primary
         } else {
             Color.Transparent
         },
@@ -100,7 +99,7 @@ fun SelectionCircle(selected: Boolean, modifier: Modifier = Modifier) {
     )
     val edge by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
+            MaterialTheme.colorScheme.primary
         } else {
             MaterialTheme.colorScheme.outline
         },
@@ -123,7 +122,7 @@ fun SelectionCircle(selected: Boolean, modifier: Modifier = Modifier) {
                 Icons.Filled.Check,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.primaryContainer,
+                tint = MaterialTheme.colorScheme.onPrimary,
             )
         }
     }

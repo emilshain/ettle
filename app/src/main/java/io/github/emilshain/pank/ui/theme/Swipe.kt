@@ -1,11 +1,11 @@
 package io.github.emilshain.pank.ui.theme
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -163,8 +163,12 @@ fun ExpressiveSwipe(
  * a panel the card slides over. Only the icon is in it: the gesture is already saying what it
  * does, and a word arriving halfway through a swipe is noise.
  *
- * At rest there is nothing: the pill has no width, and its colour fades out with it, so the list
- * keeps its own background until a row is actually being moved.
+ * At rest there is nothing: the pill has no width, and it is drawn only while a row is actually
+ * being moved — no fade, so the first pixel of the swipe is already the action's own colour.
+ *
+ * The icon does not grow with the pill. It keeps [SwipeIconInset] from the edge the swipe comes
+ * from, so it is either clear of that edge or wholly under the card, and only once the strip is
+ * wide enough for the centre to be further in than that inset does it settle into the middle.
  */
 @Composable
 private fun SwipeBackground(
@@ -172,38 +176,43 @@ private fun SwipeBackground(
     leading: Boolean,
     offset: Float,
 ) {
-    val container by animateColorAsState(
-        targetValue = action?.containerColor ?: Color.Transparent,
-        animationSpec = SpliitMotion.effectsDefault(),
-        label = "swipe background",
-    )
     val revealed = with(LocalDensity.current) { abs(offset).toDp() }
+    if (action == null || revealed <= 0.dp) return
+
+    // The icon's distance from the swiped edge: the strip's own centre, but never closer to the
+    // edge than the inset. Squeezed from either end, it is clamped rather than shrunk.
+    val centred = (revealed - SwipeIconSize) / 2
+    val inset = centred.coerceAtLeast(SwipeIconInset)
 
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = if (leading) Alignment.CenterStart else Alignment.CenterEnd,
     ) {
-        if (action != null && revealed > 0.dp) {
-            Box(
-                modifier = Modifier
-                    .width(revealed)
-                    // The card's own height, whatever the card is: the action is the card's
-                    // other side, not a badge behind it.
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(container),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = action.icon,
-                    contentDescription = action.label,
-                    tint = action.contentColor,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
+        Box(
+            modifier = Modifier
+                .width(revealed)
+                // The card's own height, whatever the card is: the action is the card's other
+                // side, not a badge behind it.
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(percent = 50))
+                .background(action.containerColor),
+        )
+        Icon(
+            imageVector = action.icon,
+            contentDescription = action.label,
+            tint = action.contentColor,
+            modifier = Modifier
+                .size(SwipeIconSize)
+                .offset(x = if (leading) inset else -inset),
+        )
     }
 }
+
+/** The glyph the action shows: one size, at rest and mid-swipe alike. */
+private val SwipeIconSize = 22.dp
+
+/** How far the glyph stays from the edge it comes in from, until the strip centres it. */
+private val SwipeIconInset = 20.dp
 
 /** How far the card travels while it appears or disappears. ArchiveTune's reveal offset. */
 private val RevealOffset = 28.dp

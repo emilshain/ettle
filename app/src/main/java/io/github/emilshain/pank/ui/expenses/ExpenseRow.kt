@@ -42,6 +42,7 @@ import io.github.emilshain.pank.ui.theme.Money
 import io.github.emilshain.pank.ui.theme.pressScale
 import io.github.emilshain.pank.ui.theme.SelectionCircleSlot
 import io.github.emilshain.pank.ui.theme.SpliitDimens
+import io.github.emilshain.pank.ui.theme.SpliitTranslucency
 import io.github.emilshain.pank.ui.theme.SpliitType
 import kotlin.math.abs
 
@@ -86,14 +87,6 @@ fun ExpenseRow(
     val balance = activeParticipantId?.let { ExpenseBalance.of(it, expense) }
     val reading = balance?.takeIf { it != 0 }?.let { ExpenseBalance.reading(it, expense) }
 
-    // A picked card is drawn in the accent's container, so its secondary ink has to be that
-    // container's on-colour; `onSurfaceVariant` is measured against the page, not against it.
-    val secondaryInk = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
     val body: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth().padding(
@@ -127,7 +120,7 @@ fun ExpenseRow(
                     Text(
                         text = "${expense.paidBy.name} paid ${formatter.string(expense.amount)}",
                         style = SpliitType.Secondary,
-                        color = secondaryInk,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -136,7 +129,7 @@ fun ExpenseRow(
                             Icons.Outlined.Receipt,
                             contentDescription = "${expense.documentCount} receipts attached",
                             modifier = Modifier.size(12.dp),
-                            tint = secondaryInk,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -152,12 +145,12 @@ fun ExpenseRow(
                             Icons.Outlined.CloudUpload,
                             contentDescription = null,
                             modifier = Modifier.size(12.dp),
-                            tint = if (selected) secondaryInk else MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
                             text = "Waiting to send",
                             style = SpliitType.Secondary,
-                            color = if (selected) secondaryInk else MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -171,20 +164,13 @@ fun ExpenseRow(
                     Text(
                         text = readingLabel(reading),
                         style = SpliitType.Secondary,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else if (balance > 0) {
+                        color = if (balance > 0) {
                             LocalSpliitColors.current.moneyPositive
                         } else {
                             LocalSpliitColors.current.moneyNegative
                         },
                     )
-                    // Picked, the card's container owns the ink: the money tints are measured
-                    // against the page, not against the accent.
-                    Money(
-                        value = formatter.string(abs(balance)),
-                        tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else null,
-                    )
+                    Money(value = formatter.string(abs(balance)))
                 }
             }
 
@@ -212,11 +198,10 @@ fun ExpenseRow(
     Surface(
         modifier = container,
         shape = cardShape,
-        // A picked card takes the accent's container, not a neighbouring tone of the card's own
-        // colour: a stepped surface reads as a slightly different card, and the selection has to
-        // be a colour the page's surfaces never use.
+        // A picked card is the accent laid thinly over the card's own tone — translucent, so the
+        // card still reads as a card and its ink stays the ink it was measured with.
         color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
+            MaterialTheme.colorScheme.primary.copy(alpha = SpliitTranslucency.Selection)
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
@@ -240,16 +225,17 @@ fun ExpenseRow(
 @Composable
 private fun CategoryGlyph(expense: ExpenseListItem, payerPosition: Int) {
     // The tile is tinted with the colour of whoever paid: the row is about them, and the dot that
-    // used to say so beside the line is now this. The tile takes the person's container role and
-    // the glyph its own `on-` colour, so the two are one colour at two depths from the scheme
-    // itself; the card behind stays the card's own tone.
-    val index = MonogramPalette.indexAtPosition(payerPosition)
-    val tile = LocalSpliitColors.current.monogramFill(index)
+    // used to say so beside the line is now this. It is that colour at low strength rather than
+    // an opaque container, so the glyph and its tile are one colour at two depths and the card
+    // behind stays the card's own tone.
+    val ink = LocalSpliitColors.current.monogramInk(
+        MonogramPalette.indexAtPosition(payerPosition),
+    )
     Box(
         modifier = Modifier
             .size(42.dp)
             .background(
-                tile,
+                ink.copy(alpha = SpliitTranslucency.IconTile),
                 RoundedCornerShape(SpliitDimens.TileCorner),
             ),
         contentAlignment = Alignment.Center,
@@ -258,7 +244,7 @@ private fun CategoryGlyph(expense: ExpenseListItem, payerPosition: Int) {
             CategoryIcons.icon(expense.category),
             contentDescription = expense.category?.name,
             modifier = Modifier.size(21.dp),
-            tint = LocalSpliitColors.current.monogramOn(index),
+            tint = ink,
         )
     }
 }

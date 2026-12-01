@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.junit4.createComposeRule
 import io.github.emilshain.pank.data.local.AppearancePalette
@@ -83,6 +84,11 @@ class PaletteTemplatesTest {
             pair("$mode empty-state icon on its tile", colors.brandOnAccentSoft, colors.brandAccentSoft)
             for (index in colors.monogramFills.indices) {
                 pair("$mode monogram $index", colors.monogramOn(index), colors.monogramFill(index))
+                // The expense list's tile: the payer's ink on a translucent wash of that ink,
+                // over the card.
+                val tile = colors.monogramInk(index).copy(alpha = SpliitTranslucency.IconTile)
+                    .compositeOver(scheme.surfaceContainerLow)
+                pair("$mode category glyph $index on its tile", colors.monogramInk(index), tile)
             }
 
             // Money keeps its direction: green for owed, red for owing. Neither borrows a brand
@@ -177,11 +183,12 @@ class PaletteTemplatesTest {
         pair("$mode primary on surface", scheme.primary, scheme.surface)
         pair("$mode onPrimary on primary", scheme.onPrimary, scheme.primary)
         pair("$mode onSecondaryContainer", scheme.onSecondaryContainer, scheme.secondaryContainer)
-        // A selection: the header states the count in the accent container's ink on the page's
-        // own colour, and a picked card is drawn in that container with its own on-colour as
-        // the row's ink.
-        pair("$mode selection count on background", scheme.onPrimaryContainer, scheme.background)
-        pair("$mode selection row ink", scheme.onPrimaryContainer, scheme.primaryContainer)
+        // A picked card is the accent at [SpliitTranslucency.Selection] over the card's own
+        // tone, so its text is measured against that composite, not against the page.
+        val picked = scheme.primary.copy(alpha = SpliitTranslucency.Selection)
+            .compositeOver(scheme.surfaceContainerLow)
+        pair("$mode onSurface on a picked card", scheme.onSurface, picked)
+        pair("$mode onSurfaceVariant on a picked card", scheme.onSurfaceVariant, picked)
         pair("$mode inverseOnSurface", scheme.inverseOnSurface, scheme.inverseSurface)
     }
 

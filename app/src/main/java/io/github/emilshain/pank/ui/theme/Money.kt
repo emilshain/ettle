@@ -46,14 +46,9 @@ fun Money(
     size: MoneySize = MoneySize.ROW,
     sign: MoneySign = MoneySign.NEUTRAL,
     modifier: Modifier = Modifier,
-    /**
-     * The ink to draw the amount in when the surface under it owns the colour — a picked card is
-     * drawn in a container of its own, and the money tints are measured against the page.
-     */
-    tint: Color? = null,
 ) {
     val colors = LocalSpliitColors.current
-    val ink = tint ?: when (sign) {
+    val tint = when (sign) {
         MoneySign.POSITIVE -> colors.moneyPositive
         MoneySign.NEGATIVE -> colors.moneyNegative
         MoneySign.NEUTRAL -> MaterialTheme.colorScheme.onSurface
@@ -62,7 +57,7 @@ fun Money(
     Text(
         text = value,
         style = moneyStyle(size),
-        color = ink,
+        color = tint,
         modifier = modifier,
     )
 }

@@ -130,6 +130,7 @@ import io.github.emilshain.pank.ui.theme.SpliitDimens
 import io.github.emilshain.pank.ui.theme.SpliitElevation
 import io.github.emilshain.pank.ui.theme.SpliitMotion
 import io.github.emilshain.pank.ui.theme.SpliitPalette
+import io.github.emilshain.pank.ui.theme.SpliitTranslucency
 import io.github.emilshain.pank.ui.theme.SpliitType
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -251,7 +252,7 @@ fun GroupsListScreen(
                             Icon(
                                 Icons.Outlined.Close,
                                 contentDescription = "Stop selecting",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                tint = MaterialTheme.colorScheme.primary,
                             )
                         }
                         // Row-sized rather than the page title's size: the bar has to hold the
@@ -266,7 +267,7 @@ fun GroupsListScreen(
                             // The count is a label, not a heading: unbolded, in the highlight's
                             // own tone, so the bar states the selection instead of shouting it.
                             fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -283,7 +284,7 @@ fun GroupsListScreen(
                                 Icon(
                                     Icons.Outlined.Edit,
                                     contentDescription = "Edit group",
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    tint = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
@@ -300,21 +301,21 @@ fun GroupsListScreen(
                             Icon(
                                 Icons.Outlined.SelectAll,
                                 contentDescription = "Select all",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                tint = MaterialTheme.colorScheme.primary,
                             )
                         }
                         IconButton(onClick = { starSelection() }) {
                             Icon(
                                 Icons.Outlined.Star,
                                 contentDescription = "Star or unstar",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                tint = MaterialTheme.colorScheme.primary,
                             )
                         }
                         IconButton(onClick = { archiveSelection() }) {
                             Icon(
                                 Icons.Outlined.Archive,
                                 contentDescription = "Archive or unarchive",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                tint = MaterialTheme.colorScheme.primary,
                             )
                         }
                         // Removing only forgets this device's copy, which is why it is not in
@@ -324,7 +325,7 @@ fun GroupsListScreen(
                             Icon(
                                 Icons.Outlined.PlaylistRemove,
                                 contentDescription = "Remove from this phone",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                tint = MaterialTheme.colorScheme.primary,
                             )
                         }
                     }
@@ -890,11 +891,11 @@ private fun GroupRow(
                     .fillMaxWidth()
                     .pressScale(interaction, pressedScale = 0.96f),
                 shape = shape,
-                // A picked card takes the accent's container, not a neighbouring tone of the
-                // card's own colour: a stepped surface reads as a slightly different card, and
-                // the selection has to be a colour the page's surfaces never use.
+                // A picked card is the accent laid thinly over the card's own tone — translucent,
+                // so the card still reads as a card and its ink stays the ink it was measured
+                // with.
                 color = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
+                    MaterialTheme.colorScheme.primary.copy(alpha = SpliitTranslucency.Selection)
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerLow
                 },
@@ -935,16 +936,7 @@ private fun GroupRow(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        // Picked, the card is drawn in the accent's container, so the line
-                        // underneath the name follows that container's own ink.
-                        GroupMeta(
-                            summary = summary,
-                            ink = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
+                        GroupMeta(summary)
                     }
 
                     // The trailing slot says what a tap would do: open the group, or pick it.
@@ -983,7 +975,7 @@ private fun GroupRow(
  * once keeps saying how many people are in it instead of losing the line to an apology.
  */
 @Composable
-private fun GroupMeta(summary: GroupSummary?, ink: Color) {
+private fun GroupMeta(summary: GroupSummary?) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -991,24 +983,24 @@ private fun GroupMeta(summary: GroupSummary?, ink: Color) {
         Text(
             text = summary?.let { dateLabel(it.createdAt) } ?: "…",
             style = SpliitType.Secondary,
-            color = ink,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
         Text(
             text = "·",
             style = SpliitType.Secondary,
-            color = ink,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Icon(
             Icons.Outlined.People,
             contentDescription = "Participants",
             modifier = Modifier.size(12.dp),
-            tint = ink,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = summary?.participantCount?.toString() ?: "…",
             style = SpliitType.Secondary,
-            color = ink,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
     }
