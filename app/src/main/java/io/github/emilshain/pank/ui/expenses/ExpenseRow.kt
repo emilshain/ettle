@@ -42,7 +42,6 @@ import io.github.emilshain.pank.ui.theme.Money
 import io.github.emilshain.pank.ui.theme.pressScale
 import io.github.emilshain.pank.ui.theme.SelectionCircleSlot
 import io.github.emilshain.pank.ui.theme.SpliitDimens
-import io.github.emilshain.pank.ui.theme.SpliitShades
 import io.github.emilshain.pank.ui.theme.SpliitType
 import kotlin.math.abs
 
@@ -226,8 +225,8 @@ fun ExpenseRow(
 @Composable
 private fun CategoryGlyph(expense: ExpenseListItem, payerPosition: Int) {
     // The tile is tinted with the colour of whoever paid: the row is about them, and the dot that
-    // used to say so beside the line is now this. The tile is a tone of that same ink, so glyph
-    // and tile are two shades of one colour; the card behind stays the card's own tone.
+    // used to say so beside the line is now this. The ink, not the fill — deep on a light card,
+    // light on a dark one — so the glyph stays legible in both modes.
     val tint = LocalSpliitColors.current.monogramInk(
         MonogramPalette.indexAtPosition(payerPosition),
     )
@@ -235,7 +234,7 @@ private fun CategoryGlyph(expense: ExpenseListItem, payerPosition: Int) {
         modifier = Modifier
             .size(42.dp)
             .background(
-                SpliitShades.tile(tint),
+                MaterialTheme.colorScheme.surfaceContainerHighest,
                 RoundedCornerShape(SpliitDimens.TileCorner),
             ),
         contentAlignment = Alignment.Center,

@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.sp
  * A monogram gives the eye something to find: the same person is the same colour in the
  * balances, in the expense list and in a suggested payment, on every device. The colours come
  * from [LocalSpliitColors], so a template re-colours people along with everything else while
- * keeping each person's index. The initials are drawn in the person's ink on a tone of that
- * same ink, so the letters and the chip behind them are two shades of one colour.
+ * keeping each person's index — and their initials always sit on an `on-` colour measured
+ * against their fill.
  *
  * Growing with the text keeps the chip in proportion with the name beside it. The cap is what
  * stops it becoming the row: at the largest accessibility size an uncapped circle is wider than
@@ -37,18 +37,17 @@ fun Monogram(
 ) {
     val fontScale = LocalDensity.current.fontScale
     val side = size * fontScale.coerceAtMost(1.6f)
-    val ink = LocalSpliitColors.current.monogramInk(colorIndex)
 
     Box(
         modifier = Modifier
             .size(side)
             .clip(CircleShape)
-            .background(SpliitShades.tile(ink)),
+            .background(LocalSpliitColors.current.monogramFill(colorIndex)),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = MonogramPalette.initials(name),
-            color = ink,
+            color = LocalSpliitColors.current.monogramOn(colorIndex),
             fontSize = (side.value * 0.42f).sp,
             fontWeight = FontWeight.SemiBold,
         )

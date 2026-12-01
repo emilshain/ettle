@@ -140,7 +140,6 @@ import io.github.emilshain.pank.ui.theme.SkeletonRow
 import io.github.emilshain.pank.ui.theme.SkeletonSection
 import io.github.emilshain.pank.ui.theme.SpliitDimens
 import io.github.emilshain.pank.ui.theme.SpliitMotion
-import io.github.emilshain.pank.ui.theme.SpliitShades
 import io.github.emilshain.pank.ui.theme.pressScale
 import io.github.emilshain.pank.ui.theme.SelectionState
 import io.github.emilshain.pank.ui.theme.SpliitType
@@ -1110,9 +1109,7 @@ private fun GroupDock(
         // A pill: fully round on every side, and as wide as the page allows, so the four items
         // are four equal quarters of one bar rather than four buttons in a box.
         shape = RoundedCornerShape(percent = 50),
-        // A shade of the card's own colour, not a neighbouring role: the dock and the cards are
-        // two tones of the one surface the app is drawn on.
-        color = SpliitShades.raised(MaterialTheme.colorScheme.surfaceContainerLow),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         // Flat on the page: no tonal lift and no shadow, in any state.
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
