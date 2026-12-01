@@ -13,8 +13,12 @@ package io.github.emilshain.pank.ui.theme
  */
 object SpliitTranslucency {
 
-    /** A picked card in the groups list or the expenses list. */
-    const val Selection = 0.14f
+    /**
+     * A picked card in the groups list or the expenses list. Deeper than a state layer's 0.16 so
+     * a picked row carries its accent at a glance, still translucent so the card keeps its tone
+     * and its ink stays legible.
+     */
+    const val Selection = 0.18f
 
     /** The tile an icon sits in, in the expense list. */
     const val IconTile = 0.14f
