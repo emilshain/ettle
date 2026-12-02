@@ -116,6 +116,7 @@ import io.github.emilshain.pank.ui.theme.EmptyState
 import io.github.emilshain.pank.ui.theme.EmptyArtShape
 import io.github.emilshain.pank.ui.theme.EmptyStateArt
 import io.github.emilshain.pank.ui.theme.ExpressiveSwipe
+import io.github.emilshain.pank.ui.theme.SwipeSide
 import io.github.emilshain.pank.ui.theme.SwipeAction
 import io.github.emilshain.pank.ui.theme.Monogram
 import io.github.emilshain.pank.ui.theme.MonogramPalette
@@ -706,6 +707,8 @@ private data class Handover(
     val index: Int,
     val first: Boolean,
     val last: Boolean,
+    /** The edge it was swiped from, so the copy can hold the panel that swipe uncovered. */
+    val side: SwipeSide,
 )
 
 /** One line of the list: a section header, a group, or the copy of a group on its way out. */
@@ -760,7 +763,14 @@ private fun GroupsList(
         handoverProgress.snapTo(1f)
     }
 
-    fun leaving(group: RecentGroup, section: Section, index: Int, first: Boolean, last: Boolean) {
+    fun leaving(
+        group: RecentGroup,
+        section: Section,
+        index: Int,
+        first: Boolean,
+        last: Boolean,
+        side: SwipeSide,
+    ) {
         handover = Handover(
             token = (handover?.token ?: 0L) + 1L,
             group = group,
@@ -768,6 +778,7 @@ private fun GroupsList(
             index = index,
             first = first,
             last = last,
+            side = side,
         )
     }
 
@@ -845,8 +856,9 @@ private fun GroupsList(
             when (row) {
                 is ListRow.Header -> SectionHeader(row.text)
 
-                // A copy of the row that is leaving: the same card, in the same place, with no
-                // touch of its own — it is a picture of the row, not the row.
+                // A copy of the row that is leaving, drawn as the swipe left it: the card is
+                // already out of the frame, so what gives up its height here is the panel the
+                // action uncovered.
                 is ListRow.Leaving -> GroupRow(
                     group = row.handover.group,
                     summary = model.summaries[row.handover.group.groupId],
@@ -855,6 +867,7 @@ private fun GroupsList(
                     selectionActive = false,
                     selected = false,
                     interactive = false,
+                    leavingSide = row.handover.side,
                     presence = handoverProgress.value,
                     onClick = {},
                     onToggle = {},
@@ -892,13 +905,27 @@ private fun GroupsList(
                     // A toggle keeps the row, so the list is told where it is leaving from before
                     // the action moves it: that is the place the copy is drawn in.
                     onStar = {
-                        leaving(row.group, row.section, row.index, row.first, row.last)
+                        leaving(
+                            row.group,
+                            row.section,
+                            row.index,
+                            row.first,
+                            row.last,
+                            SwipeSide.StartToEnd,
+                        )
                         scope.launch {
                             container.recentGroups.setStarred(!row.group.isStarred, row.group.groupId)
                         }
                     },
                     onArchive = {
-                        leaving(row.group, row.section, row.index, row.first, row.last)
+                        leaving(
+                            row.group,
+                            row.section,
+                            row.index,
+                            row.first,
+                            row.last,
+                            SwipeSide.EndToStart,
+                        )
                         scope.launch {
                             container.recentGroups.setArchived(!row.group.isArchived, row.group.groupId)
                         }
@@ -954,6 +981,8 @@ private fun GroupRow(
     presence: Float = 1f,
     /** False for the copy a handover draws: it is a picture of the row, not the row. */
     interactive: Boolean = true,
+    /** The side a swipe came from, for that copy: it is drawn as the panel left behind. */
+    leavingSide: SwipeSide? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -977,28 +1006,21 @@ private fun GroupRow(
         ExpressiveSwipe(
             modifier = Modifier.fillMaxWidth(),
             presence = presence,
-            startToEnd = if (interactive) {
-                SwipeAction(
-                    icon = Icons.Outlined.Star,
-                    label = if (group.isStarred) "Unstar" else "Star",
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onAction = onStar,
-                )
-            } else {
-                null
-            },
-            endToStart = if (interactive) {
-                SwipeAction(
-                    icon = Icons.Outlined.Archive,
-                    label = if (group.isArchived) "Unarchive" else "Archive",
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    onAction = onArchive,
-                )
-            } else {
-                null
-            },
+            panelOnly = leavingSide,
+            startToEnd = SwipeAction(
+                icon = Icons.Outlined.Star,
+                label = if (group.isStarred) "Unstar" else "Star",
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                onAction = onStar,
+            ),
+            endToStart = SwipeAction(
+                icon = Icons.Outlined.Archive,
+                label = if (group.isArchived) "Unarchive" else "Archive",
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                onAction = onArchive,
+            ),
         ) {
             // A card rather than a bare row: the list is a set of things, and each one is
             // something you open.

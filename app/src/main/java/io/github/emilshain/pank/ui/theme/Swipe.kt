@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
@@ -52,6 +51,9 @@ data class SwipeAction(
     val onAction: () -> Unit,
 )
 
+/** Which edge a row was swiped from: the side the action it left behind sits on. */
+enum class SwipeSide { StartToEnd, EndToStart }
+
 /**
  * A row you can swipe either way, in the shape Gmail's list has: one edge is an action that
  * keeps the row, the other is an action that takes it.
@@ -72,13 +74,13 @@ data class SwipeAction(
  * - An action that takes the row animates the card out first, with ArchiveTune's entrance run
  *   backwards — it shrinks to 94%, drops a little and fades — and the card comes back with that
  *   entrance if the row is still there afterwards.
- * - An action that keeps the row still moves it, to another section of the same list. A row
- *   cannot be in two places at once, so the list draws two of it for the length of the move: the
- *   copy it left behind, shrinking away where it stood, and the row itself, growing in where the
- *   action put it. That is the list's business, not this one's — a row is told its [presence],
- *   from 1 while it is at home in the list to 0 while it is not in it at all, and it draws itself
- *   at exactly that size. What the swipe uncovered — the pill with the action's icon — is inside
- *   the row, so it goes out with it rather than being left standing on its own.
+ * - An action that keeps the row still moves it, to another section of the same list. By the
+ *   time the gesture is decided the card is already out of the frame, and what is left of the row
+ *   is the panel the action uncovered. The list draws two rows for the length of the move: a copy
+ *   holding that panel, where the row stood, giving up its height, and the row itself at its new
+ *   place, growing back as a card. Neither is scaled — a row changes height and only height, at
+ *   the width it already had. That is the list's business, not this one's: a row is told its
+ *   [presence], from 1 while it is at home in the list to 0 while it is not in it at all.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,10 +88,27 @@ fun ExpressiveSwipe(
     modifier: Modifier = Modifier,
     /** 1 while the row is at home in the list, 0 while it is not in it at all. */
     presence: Float = 1f,
+    /**
+     * The side a swipe came from, for the copy a handover draws of a row whose card has already
+     * left the frame: it is drawn as the panel that swipe uncovered, and nothing else.
+     */
+    panelOnly: SwipeSide? = null,
     startToEnd: SwipeAction? = null,
     endToStart: SwipeAction? = null,
     content: @Composable () -> Unit,
 ) {
+    val panelSide = panelOnly
+    if (panelSide != null) {
+        // A row whose card has already left the frame. What is left of it is the panel the action
+        // uncovered, holding the row open; the card is still composed, because it is what gives
+        // the row its height, but there is nothing to see of it.
+        Box(modifier = modifier.heightFraction { presence }) {
+            SwipePanel(action = if (panelSide == SwipeSide.StartToEnd) startToEnd else endToStart)
+            Box(modifier = Modifier.graphicsLayer { alpha = 0f }) { content() }
+        }
+        return
+    }
+
     val scope = rememberCoroutineScope()
     val state = rememberSwipeToDismissBoxState(
         // The sample's threshold, not a fraction of our own: the distance a swipe has to travel
@@ -153,28 +172,21 @@ fun ExpressiveSwipe(
                     reveal.snapTo(0f)
                     reveal.animateTo(1f, SpliitMotion.spatialDefault())
                 } else {
-                    // A swipe that keeps the row hands it over. The card is brought back into the
-                    // list first — it was flung out of the frame, and a row that jumps home from
-                    // off the edge reads as a glitch — and then the list is told. It draws the
-                    // copy that is leaving while this row grows in where it landed; see
-                    // [presence].
-                    state.reset()
+                    // A swipe that keeps the row hands it over. Nothing about the card is
+                    // animated: it is already out of the frame, and what is on screen is the panel
+                    // the action uncovered. The list is told straight away — it puts a copy of
+                    // this row, panel and all, where the row stood, and the row itself, now
+                    // hidden, at its new place — and the box is put back to rest while no part of
+                    // it can be seen, so the row arrives as a card and not as a card still hanging
+                    // off the edge.
                     action.onAction()
+                    state.snapTo(SwipeToDismissBoxValue.Settled)
                 }
             }
         },
     ) {
         Box(
             modifier = Modifier.graphicsLayer {
-                // A row leaves and arrives by shrinking as a card, not by being cut off from the
-                // bottom: at every moment it is drawn at exactly the height the row is given, so
-                // nothing is masked, and it shrinks towards its own top edge where the list is
-                // closing up.
-                val size = presence.coerceIn(0f, 1f)
-                scaleX = size
-                scaleY = size
-                transformOrigin = TransformOrigin(0.5f, 0f)
-
                 val value = reveal.value.coerceIn(0f, 1f)
                 alpha = value
                 val scale = RevealStartScale + (1f - RevealStartScale) * value
@@ -190,12 +202,12 @@ fun ExpressiveSwipe(
 }
 
 /**
- * A row at [fraction] of its own height.
+ * A row at [fraction] of its own height, at the width it already had.
  *
- * The content is measured at its real height and keeps it, and only the space the row takes in
- * the list changes, so a row on its way out takes the list's gap with it and the rows below close
- * up smoothly instead of jumping. The card drawn inside is scaled to the same fraction, so what
- * is in that space is the whole card shrunk, not the top of a card with the rest cut away.
+ * The content is measured at its real height and keeps it, and the row is cut to the height the
+ * list is giving it: a row leaving gives its height up and the rows below close the space as it
+ * goes, and a row arriving is revealed as its height comes back. Nothing is ever scaled — a card
+ * that shrinks is a smaller card, and that is not what a row does here.
  */
 private fun Modifier.heightFraction(fraction: () -> Float): Modifier = this
     .clipToBounds()
@@ -206,6 +218,29 @@ private fun Modifier.heightFraction(fraction: () -> Float): Modifier = this
         val height = (placeable.height * fraction().coerceIn(0f, 1f)).roundToInt()
         layout(placeable.width, height) { placeable.place(0, 0) }
     }
+
+/**
+ * The panel a completed swipe leaves: the action's tone across the whole row, its glyph in the
+ * middle — the row as it stands with its card gone off the edge.
+ */
+@Composable
+private fun SwipePanel(action: SwipeAction?) {
+    if (action == null) return
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(percent = 50))
+                .background(action.containerColor),
+        )
+        Icon(
+            imageVector = action.icon,
+            contentDescription = action.label,
+            tint = action.contentColor,
+            modifier = Modifier.size(SwipeIconSize),
+        )
+    }
+}
 
 /**
  * What a swipe uncovers: one pill of the action's colour that grows out from the edge the card
