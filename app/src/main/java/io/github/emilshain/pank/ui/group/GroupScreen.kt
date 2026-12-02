@@ -5,11 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
@@ -44,17 +41,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Balance
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.People
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
@@ -149,15 +142,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** The four pages, each with the icon spliit.web gives it in its tab bar. */
-private data class GroupTab(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
-
-private val GroupTabs = listOf(
-    GroupTab("Expenses", Icons.Outlined.ReceiptLong),
-    GroupTab("Balances", Icons.Outlined.Balance),
-    GroupTab("Totals", Icons.Outlined.BarChart),
-    GroupTab("Activity", Icons.Outlined.History),
-)
+private val GroupTabs = listOf("Expenses", "Balances", "Totals", "Activity")
 
 /** Where the group screen is, when it isn't showing a tab. */
 private enum class GroupDestination { TABS, SEARCH, SETTINGS, DETAIL, SETTLEMENTS }
@@ -721,6 +706,31 @@ fun GroupScreen(
                         }
                     },
                 )
+                // The four pages, in the header and under the name: the same pill the group had
+                // before the dock. It is a row of the header, not part of the bar — the bar is
+                // the group's name and it leaves when the page is read, while the tabs are how
+                // the page is chosen and stay where the thumb left them.
+                AnimatedVisibility(
+                    // The tabs are for moving between pages; a selection is about the page it
+                    // was started on.
+                    visible = !selectingExpenses && destination == GroupDestination.TABS,
+                    // Grown and shrunk rather than added and removed: opening search must not
+                    // move everything below the header in a single frame.
+                    enter = expandVertically(SpliitMotion.spatialDefault()) +
+                        fadeIn(SpliitMotion.effectsDefault()),
+                    exit = shrinkVertically(SpliitMotion.spatialFast()) +
+                        fadeOut(SpliitMotion.effectsFast()),
+                ) {
+                    GroupPillTabs(
+                        selected = pagerState.currentPage,
+                        // The pill rides the page as it is dragged, instead of waiting for it to
+                        // settle and then catching up.
+                        position = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+                        onSelect = { page ->
+                            scope.launch { pagerState.animateScrollToPage(page) }
+                        },
+                    )
+                }
                 }
             },
         ) { padding ->
@@ -869,29 +879,6 @@ fun GroupScreen(
                                             onEdit = openExpense,
                                         )
                                     }
-                                }
-
-                                // The dock is the pages' own control, so it floats over them:
-                                // the cards travel underneath the pill and can still be seen
-                                // below it, which is what makes the four pages read as one
-                                // screen rather than four stacked panels.
-                                AnimatedVisibility(
-                                    visible = !selectingExpenses &&
-                                        destination == GroupDestination.TABS,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    enter = slideInVertically(SpliitMotion.snappy()) { it } +
-                                        fadeIn(SpliitMotion.effectsDefault()),
-                                    exit = slideOutVertically(SpliitMotion.spatialFast()) { it } +
-                                        fadeOut(SpliitMotion.effectsFast()),
-                                ) {
-                                    GroupDock(
-                                        selected = pagerState.currentPage,
-                                        onSelect = { page ->
-                                            scope.launch { pagerState.animateScrollToPage(page) }
-                                        },
-                                    )
                                 }
                             }
                         }
@@ -1110,116 +1097,76 @@ fun GroupScreen(
 }
 
 /**
- * The group's four pages as a dock: a floating pill at the bottom with an icon over each name.
+ * The tabs as one pill, with the selection riding inside it.
  *
- * It lives below the pages rather than above them. The header is about the group — its name, who
- * is in it, what can be done to it — while moving between Expenses, Balances, Totals and Activity
- * is what a thumb reaches for without looking, and a bottom bar is where that thumb already is.
+ * A stock TabRow draws the selection as an underline, which reads as "page". A pill in a track
+ * reads as "choice", and the change of page is something the thumb sees before the content lands.
  */
 @Composable
-private fun GroupDock(
+private fun GroupPillTabs(
     selected: Int,
+    position: Float,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        // A pill: fully round on every side, and as wide as the page allows, so the four items
-        // are four equal quarters of one bar rather than four buttons in a box.
-        shape = RoundedCornerShape(percent = 50),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        // Flat on the page: no tonal lift and no shadow, in any state.
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        BoxWithConstraints(
-            // The bar's own inset: thin, so the pill's edge and the bar's edge are two lines
-            // close enough to read as one bar.
+    // No scrim and no fade: the bar sits on its own row of the header, with nothing passing
+    // behind it to hide.
+    Column(modifier = modifier.fillMaxWidth()) {
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            val itemWidth = maxWidth / GroupTabs.size
-            // One indicator, not four: the pill that marks the chosen page travels to it, the
-            // way a segmented control does on iOS. A spring carries it, so a quick pass through
-            // the middle tabs does not stop it there.
-            val travel by animateDpAsState(
-                targetValue = itemWidth * selected,
-                animationSpec = SpliitMotion.spatialDefault(),
-                label = "dock indicator",
-            )
-
-            Box(modifier = Modifier.fillMaxWidth().height(DockItemHeight)) {
+            // 48dp: a tab is a touch target before it is a pill.
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                val itemWidth = maxWidth / GroupTabs.size
                 Box(
                     modifier = Modifier
-                        .offset(x = travel)
+                        .offset(x = itemWidth * position)
                         .width(itemWidth)
                         .fillMaxHeight()
-                        .padding(2.dp)
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                        .padding(4.dp)
+                        .background(
+                            MaterialTheme.colorScheme.secondaryContainer,
+                            RoundedCornerShape(50),
+                        ),
                 )
                 Row(modifier = Modifier.fillMaxSize()) {
-                    GroupTabs.forEachIndexed { index, tab ->
-                        GroupDockItem(
-                            tab = tab,
-                            selected = index == selected,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onSelect(index) },
-                        )
+                    GroupTabs.forEachIndexed { index, title ->
+                        // A tab is a choice in a contained track, not a button: the ripple
+                        // washing over the pill read as a press on glass. It dips instead.
+                        val interaction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(50))
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                ) { onSelect(index) }
+                                .pressScale(interaction, pressedScale = 0.94f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (index == selected) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
         }
-    }
-}
-
-/** How tall one page button is: the icon, its name and the room a thumb needs. */
-private val DockItemHeight = 58.dp
-
-@Composable
-private fun GroupDockItem(
-    tab: GroupTab,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    // The colour changes as the pill arrives under the item, rather than the item carrying a
-    // pill of its own: there is only ever one indicator on the bar.
-    val content by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = SpliitMotion.effectsDefault(),
-        label = "dock item content",
-    )
-
-    Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(percent = 50))
-            // A choice, not a button: it dips under the thumb instead of rippling like glass.
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .pressScale(interaction, pressedScale = 0.94f),
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(
-            imageVector = tab.icon,
-            contentDescription = null,
-            tint = content,
-            modifier = Modifier.size(22.dp),
-        )
-        Text(
-            text = tab.title,
-            style = MaterialTheme.typography.labelMedium,
-            color = content,
-            maxLines = 1,
-            softWrap = false,
-        )
+        Spacer(Modifier.height(SpliitDimens.TabBarGap))
     }
 }
 
