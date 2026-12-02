@@ -409,15 +409,14 @@ fun GroupScreen(
         transitionSpec = {
             val forward = targetState != GroupPage.MAIN
             // Slides only, the way SwiftUI pushes: nothing fades, so no frame shows the page
-            // behind through a half-transparent screen. Timed, not sprung: a page-sized spring
-            // overshoots its own edge, which reads as a bounce rather than a push.
-            SpliitMotion.pageEnter(forward) togetherWith SpliitMotion.pageExit(forward)
+            // behind through a half-transparent screen — and the transform carries which of the
+            // two is in front, which on the way back is the page being left.
+            SpliitMotion.pageTransform(forward)
         },
         label = "group page",
     ) { page ->
     if (page == GroupPage.SETTINGS) {
         EditGroupScreen(
-            modifier = Modifier.zIndex(1f),
             group = group,
             model = model,
             stored = stored,
@@ -426,7 +425,6 @@ fun GroupScreen(
         )
     } else if (page == GroupPage.DETAIL) {
         ExpenseDetailScreen(
-            modifier = Modifier.zIndex(1f),
             expense = detail,
             isLoading = isLoadingDetail,
             failure = detailFailure,
@@ -455,7 +453,6 @@ fun GroupScreen(
         )
     } else if (page == GroupPage.SETTLEMENTS) {
         SettlementsScreen(
-            modifier = Modifier.zIndex(1f),
             model = model,
             identity = identity,
             identityKnown = stored != null,
@@ -1257,7 +1254,6 @@ private fun identityOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditGroupScreen(
-    modifier: Modifier = Modifier,
     group: Group?,
     model: GroupScreenModel,
     stored: RecentGroup?,
@@ -1265,7 +1261,6 @@ private fun EditGroupScreen(
     onIdentify: () -> Unit,
 ) {
     Scaffold(
-        modifier = modifier,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(

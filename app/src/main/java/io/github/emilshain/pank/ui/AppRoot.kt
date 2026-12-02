@@ -4,7 +4,6 @@ import android.app.Activity
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -13,7 +12,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
@@ -67,54 +65,50 @@ fun SpliitApp(container: AppContainer) {
 
         // A push is a push: the new screen slides in from the trailing edge while the one behind
         // it shifts a quarter of the way. Nothing fades, so no frame ever shows the window
-        // between the two screens. Which of the two is drawn on top is a depth, set per
-        // destination below, and never the order the transitions happen to be composed in: with
-        // rapid pushes and pops that order is not stable, and the screens trade places mid-slide.
+        // between the two screens.
+        //
+        // A pop is two pages sliding past each other, edge to edge: a nav host transition cannot
+        // say which page is on top, and its default puts the arriving one there, which on the way
+        // back is the screen being uncovered. Tiling them means neither is ever over the other.
         NavHost(
             navController = navController,
             startDestination = GROUPS,
             modifier = Modifier.fillMaxSize().background(background),
             enterTransition = { SpliitMotion.pageEnter(forward = true) },
             exitTransition = { SpliitMotion.pageExit(forward = true) },
-            popEnterTransition = { SpliitMotion.pageEnter(forward = false) },
+            popEnterTransition = { SpliitMotion.hostPopEnter() },
             popExitTransition = { SpliitMotion.pageExit(forward = false) },
         ) {
             composable(GROUPS) {
-                // The home list is the floor of the stack.
-                Box(modifier = Modifier.fillMaxSize().zIndex(0f)) {
-                    GroupsListScreen(
-                        container = container,
-                        onOpenGroup = { groupId ->
-                            // The standard push, deliberately: the group screen is deeper in, not
-                            // an expansion of the row. `launchSingleTop` because a group tapped
-                            // twice before the first push has landed used to put the same screen
-                            // on the stack twice, and back then only peeled one of them off.
-                            navController.navigate("group/${Uri.encode(groupId)}") {
-                                launchSingleTop = true
-                            }
-                        },
-                        // Editing a group from the home list opens the group on its settings
-                        // page: what a group is gets changed where the rest of it lives.
-                        onEditGroup = { groupId ->
-                            navController.navigate("group/${Uri.encode(groupId)}?settings=true") {
-                                launchSingleTop = true
-                            }
-                        },
-                        onOpenSettings = {
-                            navController.navigate(SETTINGS) { launchSingleTop = true }
-                        },
-                    )
-                }
+                GroupsListScreen(
+                    container = container,
+                    onOpenGroup = { groupId ->
+                        // The standard push, deliberately: the group screen is deeper in, not an
+                        // expansion of the row. `launchSingleTop` because a group tapped twice
+                        // before the first push has landed used to put the same screen on the
+                        // stack twice, and back then only peeled one of them off.
+                        navController.navigate("group/${Uri.encode(groupId)}") {
+                            launchSingleTop = true
+                        }
+                    },
+                    // Editing a group from the home list opens the group on its settings page:
+                    // what a group is gets changed where the rest of it lives.
+                    onEditGroup = { groupId ->
+                        navController.navigate("group/${Uri.encode(groupId)}?settings=true") {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenSettings = {
+                        navController.navigate(SETTINGS) { launchSingleTop = true }
+                    },
+                )
             }
 
             composable(SETTINGS) {
-                // One layer above the list it was opened from, whether it is arriving or leaving.
-                Box(modifier = Modifier.fillMaxSize().zIndex(1f)) {
-                    SettingsScreen(
-                        container = container,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
+                SettingsScreen(
+                    container = container,
+                    onBack = { navController.popBackStack() },
+                )
             }
 
             composable(
@@ -127,14 +121,12 @@ fun SpliitApp(container: AppContainer) {
                     },
                 ),
             ) { entry ->
-                Box(modifier = Modifier.fillMaxSize().zIndex(1f)) {
-                    GroupScreen(
-                        container = container,
-                        groupId = entry.arguments?.getString("groupId").orEmpty(),
-                        openSettings = entry.arguments?.getBoolean("settings") == true,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
+                GroupScreen(
+                    container = container,
+                    groupId = entry.arguments?.getString("groupId").orEmpty(),
+                    openSettings = entry.arguments?.getBoolean("settings") == true,
+                    onBack = { navController.popBackStack() },
+                )
             }
         }
     }

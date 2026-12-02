@@ -2,7 +2,6 @@ package io.github.emilshain.pank.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -50,7 +49,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -99,38 +97,28 @@ fun SettingsScreen(
             // were half-drawn for the length of the animation, and a list scrolling under a
             // fading copy of itself looks broken.
             val forward = targetState != SettingsPage.Root
-            SpliitMotion.pageEnter(forward) togetherWith SpliitMotion.pageExit(forward)
+            SpliitMotion.pageTransform(forward)
         },
         label = "settings page",
     ) { current ->
-        // Depth, not arrival order, decides what is on top. AnimatedContent draws whichever page
-        // entered last above the one it replaced, so on the way out the page being left would
-        // lie *under* the page it is uncovering: its bar and its cards slid out from behind the
-        // screen they belong to, and a push interrupted by a pop swapped the two over.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(if (current == SettingsPage.Root) 0f else 1f),
-        ) {
-            when (current) {
-                SettingsPage.Root -> SettingsPage(
-                    title = "Settings",
-                    onBack = onBack,
-                    onOpenAppearance = { page = SettingsPage.Appearance },
-                    onOpenServer = { page = SettingsPage.Server },
-                    container = container,
-                )
+        when (current) {
+            SettingsPage.Root -> SettingsPage(
+                title = "Settings",
+                onBack = onBack,
+                onOpenAppearance = { page = SettingsPage.Appearance },
+                onOpenServer = { page = SettingsPage.Server },
+                container = container,
+            )
 
-                SettingsPage.Appearance -> AppearancePage(
-                    container = container,
-                    onBack = { page = SettingsPage.Root },
-                )
+            SettingsPage.Appearance -> AppearancePage(
+                container = container,
+                onBack = { page = SettingsPage.Root },
+            )
 
-                SettingsPage.Server -> ServerPage(
-                    container = container,
-                    onBack = { page = SettingsPage.Root },
-                )
-            }
+            SettingsPage.Server -> ServerPage(
+                container = container,
+                onBack = { page = SettingsPage.Root },
+            )
         }
     }
 }

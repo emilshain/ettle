@@ -61,8 +61,6 @@ fun SettlementsScreen(
     identityKnown: Boolean = true,
     onBack: () -> Unit,
     onSettle: (Reimbursement) -> Unit,
-    /** The layer this page is drawn on, so a push is ordered by depth rather than by arrival. */
-    modifier: Modifier = Modifier,
 ) {
     val mine = if (identity == null) {
         emptyList()
@@ -71,7 +69,6 @@ fun SettlementsScreen(
     }
 
     Scaffold(
-        modifier = modifier,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(

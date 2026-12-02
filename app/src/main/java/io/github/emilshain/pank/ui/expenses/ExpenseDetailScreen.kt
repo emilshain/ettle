@@ -75,7 +75,6 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpenseDetailScreen(
-    modifier: Modifier = Modifier,
     expense: ExpenseDetails?,
     isLoading: Boolean,
     failure: String?,
@@ -90,7 +89,6 @@ fun ExpenseDetailScreen(
     var menuOpen by remember { mutableStateOf(false) }
 
     Scaffold(
-        modifier = modifier,
         topBar = {
             CenterAlignedTopAppBar(
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(

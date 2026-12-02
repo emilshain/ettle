@@ -1,5 +1,6 @@
 package io.github.emilshain.pank.ui.theme
 
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInHorizontally
@@ -118,6 +119,39 @@ object SpliitMotion {
     fun pageEnter(forward: Boolean): EnterTransition = slideInHorizontally(
         animationSpec = pageSlide(),
     ) { width -> if (forward) width else -width / 4 }
+
+    /**
+     * A whole push or pop, as one transition, with the two pages in the right order.
+     *
+     * [ContentTransform.targetContentZIndex] is the only thing that can order them: AnimatedContent
+     * wraps every page in a layer of its own and sets the stacking there, so a `Modifier.zIndex`
+     * written inside a page is a child of that layer and has nothing beside it to be ordered
+     * against. What it does by default is put the *target* on top, whichever page that is — and
+     * on a pop the target is the page being uncovered, so the page you are leaving slips behind
+     * the one it should be sliding over.
+     *
+     * A push therefore lifts the arriving page; a pop drops it, leaving the page being dismissed
+     * where it belongs, on top.
+     */
+    fun pageTransform(forward: Boolean): ContentTransform = ContentTransform(
+        targetContentEnter = pageEnter(forward),
+        initialContentExit = pageExit(forward),
+        targetContentZIndex = if (forward) 1f else -1f,
+    )
+
+    /**
+     * The nav host's own pop.
+     *
+     * A nav host transition is an [EnterTransition] and an [ExitTransition], not a
+     * [ContentTransform], so it cannot say which of the two pages is on top — and its default is
+     * the same wrong one. Its pages therefore must not overlap: the page being left travels the
+     * full width while the page below travels the same distance the other way, so the two edges
+     * meet on every frame and neither is ever drawn over the other. A push keeps the parallax,
+     * where the page arriving is the one that should be on top anyway.
+     */
+    fun hostPopEnter(): EnterTransition = slideInHorizontally(
+        animationSpec = pageSlide(),
+    ) { width -> -width }
 
     /**
      * The page being left behind. It moves a quarter of the way, so the two pages keep their
