@@ -39,6 +39,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
@@ -89,13 +90,17 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -1001,6 +1006,18 @@ private fun GroupRow(
         presence = presence,
     )
 
+    // The card's own height, so a row arriving or leaving can be a genuinely shorter card — its
+    // corners and its bottom edge moving with it. What the card holds is not resized to match:
+    // the row keeps the layout it was given and the card's shape cuts it off, so nothing in it is
+    // squeezed thinner on the way out.
+    var cardHeight by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
+    val height = if (presence < 1f && cardHeight > 0) {
+        with(density) { (cardHeight * presence.coerceIn(0f, 1f)).toDp() }
+    } else {
+        null
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -1033,6 +1050,17 @@ private fun GroupRow(
                 // itself sitting still while its text shrank.
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(if (height != null) Modifier.height(height) else Modifier)
+                    // The card's edge, not the row's: the row is laid out at its own height and
+                    // whatever of it a short card cannot hold is cut off at the card's edge. A
+                    // canvas clip rather than a layer, so the row's own layer is clipped too.
+                    .drawWithContent {
+                        clipRect { this@drawWithContent.drawContent() }
+                    }
+                    // While the row is shrinking this is the height the card is being told to
+                    // have; whole, or measured for the first time on arrival, it is the
+                    // height the row wants.
+                    .onSizeChanged { if (presence >= 1f || cardHeight == 0) cardHeight = it.height }
                     .pressScale(interaction, pressedScale = 0.96f),
                 shape = shape,
                 // A picked card is the accent laid thinly over the card's own tone — translucent,
@@ -1047,6 +1075,11 @@ private fun GroupRow(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        // Measured at its own height whatever the card is doing, and from its
+                        // own top: a short card shows the top of the row and cuts the rest off,
+                        // rather than pressing the avatar and the two lines of text into the
+                        // space it has left or squeezing them into the middle of it.
+                        .wrapContentHeight(align = Alignment.Top, unbounded = true)
                         // Clipped to the card before it is made clickable, so the ripple is
                         // the card's rather than a rectangle across the row.
                         .clip(shape)

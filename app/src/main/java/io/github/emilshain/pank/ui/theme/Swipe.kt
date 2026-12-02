@@ -23,15 +23,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -101,10 +100,15 @@ fun ExpressiveSwipe(
     if (panelSide != null) {
         // A row whose card has already left the frame. What is left of it is the panel the action
         // uncovered, holding the row open; the card is still composed, because it is what gives
-        // the row its height, but there is nothing to see of it.
-        Box(modifier = modifier.heightFraction { presence }) {
-            SwipePanel(action = if (panelSide == SwipeSide.StartToEnd) startToEnd else endToStart)
+        // the row its height, but there is nothing to see of it. The panel takes the row's own
+        // size rather than the largest size it is offered — it is the back of this card, no
+        // taller and no wider.
+        Box(modifier = modifier) {
             Box(modifier = Modifier.graphicsLayer { alpha = 0f }) { content() }
+            SwipePanel(
+                action = if (panelSide == SwipeSide.StartToEnd) startToEnd else endToStart,
+                modifier = Modifier.matchParentSize(),
+            )
         }
         return
     }
@@ -125,7 +129,7 @@ fun ExpressiveSwipe(
 
     SwipeToDismissBox(
         state = state,
-        modifier = modifier.heightFraction { presence },
+        modifier = modifier,
         enableDismissFromStartToEnd = startToEnd != null,
         enableDismissFromEndToStart = endToStart != null,
         backgroundContent = {
@@ -176,9 +180,13 @@ fun ExpressiveSwipe(
                     // animated: it is already out of the frame, and what is on screen is the panel
                     // the action uncovered. The list is told straight away — it puts a copy of
                     // this row, panel and all, where the row stood, and the row itself, now
-                    // hidden, at its new place — and the box is put back to rest while no part of
-                    // it can be seen, so the row arrives as a card and not as a card still hanging
-                    // off the edge.
+                    // hidden, at its new place.
+                    //
+                    // The card is taken off the row first and the box put back to rest second:
+                    // putting the box back drags its card to the middle of the row, and for the
+                    // frame or two before the list takes this row away that is a whole card
+                    // landing on top of the panel.
+                    reveal.snapTo(0f)
                     action.onAction()
                     state.snapTo(SwipeToDismissBoxValue.Settled)
                 }
@@ -202,31 +210,20 @@ fun ExpressiveSwipe(
 }
 
 /**
- * A row at [fraction] of its own height, at the width it already had.
- *
- * The content is measured at its real height and keeps it, and the row is cut to the height the
- * list is giving it: a row leaving gives its height up and the rows below close the space as it
- * goes, and a row arriving is revealed as its height comes back. Nothing is ever scaled — a card
- * that shrinks is a smaller card, and that is not what a row does here.
- */
-private fun Modifier.heightFraction(fraction: () -> Float): Modifier = this
-    .clipToBounds()
-    .layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints)
-        // A height has a floor, whatever the animation is doing: a row is never less than gone,
-        // and never taller than itself.
-        val height = (placeable.height * fraction().coerceIn(0f, 1f)).roundToInt()
-        layout(placeable.width, height) { placeable.place(0, 0) }
-    }
-
-/**
  * The panel a completed swipe leaves: the action's tone across the whole row, its glyph in the
  * middle — the row as it stands with its card gone off the edge.
  */
 @Composable
-private fun SwipePanel(action: SwipeAction?) {
+private fun SwipePanel(action: SwipeAction?, modifier: Modifier = Modifier) {
     if (action == null) return
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // The panel is a shape, not a window: when the row it holds open shrinks, the glyph is cut
+    // off by the panel's edge rather than hanging out of it.
+    Box(
+        modifier = modifier.drawWithContent {
+            clipRect { this@drawWithContent.drawContent() }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
