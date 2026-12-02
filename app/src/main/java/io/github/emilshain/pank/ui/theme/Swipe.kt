@@ -160,10 +160,10 @@ fun ExpressiveSwipe(
                     // by height, with the pill it uncovered going out with it. Only then is the
                     // list told: the row is moved while it has no height, so the move itself is
                     // never on screen, and it grows back at whatever place the action gave it.
-                    height.animateTo(0f, SpliitMotion.spatialFast())
+                    height.animateTo(0f, SpliitMotion.resize())
                     action.onAction()
                     state.reset()
-                    height.animateTo(1f, SpliitMotion.spatialFast())
+                    height.animateTo(1f, SpliitMotion.resize())
                 }
             }
         },
@@ -195,7 +195,9 @@ private fun Modifier.heightFraction(fraction: () -> Float): Modifier = this
     .clipToBounds()
     .layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
-        val height = (placeable.height * fraction()).roundToInt()
+        // A height has a floor, whatever the animation is doing: a row is never less than gone,
+        // and never taller than itself.
+        val height = (placeable.height * fraction().coerceIn(0f, 1f)).roundToInt()
         layout(placeable.width, height) { placeable.place(0, 0) }
     }
 

@@ -53,6 +53,17 @@ object SpliitMotion {
     fun <T> spatialFast(): FiniteAnimationSpec<T> =
         spring(dampingRatio = 0.80f, stiffness = 900f)
 
+    /**
+     * A size changing — a row's height as it leaves or arrives.
+     *
+     * [spatialFast]'s speed, critically damped, because a size has a floor. A spring at 0.8
+     * damping undershoots the target it is heading for, and a height heading for nothing goes
+     * *below* nothing: Compose throws on a negative size, so a row shrinking out on
+     * [spatialFast] could take the app down with it. Growing back, the same overshoot makes a row
+     * briefly taller than its own content. Damping 1 is the only ratio a length may use.
+     */
+    fun <T> resize(): FiniteAnimationSpec<T> = swiftSpring(response = 0.26f, dampingRatio = 1f)
+
     /** Whole screens arriving or leaving. Slower, and a touch more bounce is visible on the way. */
     fun <T> spatialSlow(): FiniteAnimationSpec<T> =
         spring(dampingRatio = 0.74f, stiffness = 260f)
