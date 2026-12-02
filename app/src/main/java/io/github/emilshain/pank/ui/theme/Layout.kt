@@ -165,6 +165,7 @@ fun stackedCardShape(
     first: Boolean,
     last: Boolean,
     pressed: Boolean,
+    presence: Float = 1f,
 ): RoundedCornerShape {
     val spec: androidx.compose.animation.core.FiniteAnimationSpec<Dp> = SpliitMotion.spatialFast()
     val top = animateDpAsState(
@@ -177,11 +178,15 @@ fun stackedCardShape(
         animationSpec = spec,
         label = "cardBottomCorner",
     )
+    // A card that is leaving or arriving gives its corners up as it goes: at half its size it
+    // is not a small card, it is a card that is nearly gone, and rounded corners at that size
+    // read as a badge rather than a card.
+    val corners = presence.coerceIn(0f, 1f)
     return RoundedCornerShape(
-        topStart = top.value,
-        topEnd = top.value,
-        bottomStart = bottom.value,
-        bottomEnd = bottom.value,
+        topStart = top.value * corners,
+        topEnd = top.value * corners,
+        bottomStart = bottom.value * corners,
+        bottomEnd = bottom.value * corners,
     )
 }
 

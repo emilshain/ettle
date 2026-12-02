@@ -40,7 +40,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -689,6 +689,48 @@ private data class FabAction(
     val onClick: () -> Unit,
 )
 
+/** The three places a group can sit in the list. */
+private enum class Section { Starred, Recent, Archived }
+
+/**
+ * A row a swipe has taken out of one section and is putting into another.
+ *
+ * Where the row *was* is remembered — its section, its index, its corners — because the list goes
+ * on drawing a copy of it there for the length of the handover, while the row itself is already
+ * wherever the action put it.
+ */
+private data class Handover(
+    val token: Long,
+    val group: RecentGroup,
+    val section: Section,
+    val index: Int,
+    val first: Boolean,
+    val last: Boolean,
+)
+
+/** One line of the list: a section header, a group, or the copy of a group on its way out. */
+private sealed interface ListRow {
+    val key: Any
+
+    data class Header(val text: String) : ListRow {
+        override val key: Any get() = "header:$text"
+    }
+
+    data class Entry(
+        val group: RecentGroup,
+        val section: Section,
+        val index: Int,
+        val first: Boolean,
+        val last: Boolean,
+    ) : ListRow {
+        override val key: Any get() = group.groupId
+    }
+
+    data class Leaving(val handover: Handover) : ListRow {
+        override val key: Any get() = "leaving:${handover.token}"
+    }
+}
+
 @Composable
 private fun GroupsList(
     model: GroupsListModel,
@@ -702,6 +744,74 @@ private fun GroupsList(
     val recent = groups.filter { !it.isStarred && !it.isArchived }
     val archived = groups.filter { it.isArchived }
     val container = model.container
+
+    // The row a swipe has just moved. One row cannot be in two places at once, so the list draws
+    // two of it for the length of the move: the copy it left behind, still where it stood, and
+    // the row itself, now where the action put it. A single progress drives both — the copy
+    // shrinks away at exactly the rate the row grows in — so the place it leaves closes as fast
+    // as the place it lands opens, rather than the two taking turns with the list.
+    var handover by remember { mutableStateOf<Handover?>(null) }
+    val handoverProgress = remember { Animatable(1f) }
+
+    LaunchedEffect(handover) {
+        if (handover == null) return@LaunchedEffect
+        handoverProgress.animateTo(0f, SpliitMotion.resize())
+        handover = null
+        handoverProgress.snapTo(1f)
+    }
+
+    fun leaving(group: RecentGroup, section: Section, index: Int, first: Boolean, last: Boolean) {
+        handover = Handover(
+            token = (handover?.token ?: 0L) + 1L,
+            group = group,
+            section = section,
+            index = index,
+            first = first,
+            last = last,
+        )
+    }
+
+    // The list, in one place: three sections, each absent until it has something in it, so a list
+    // with nothing starred or archived looks exactly as it did before either existed.
+    val rows = buildList {
+        fun section(title: String, section: Section, members: List<RecentGroup>) {
+            val leavingHere = handover?.takeIf { it.section == section }
+            if (members.isEmpty() && leavingHere == null) return
+            add(ListRow.Header(title))
+
+            // The copy takes the slot of the row it came from. Once the action has moved that row
+            // out of this section, the slot is taken from the index it used to have, clamped to
+            // what is left of the section.
+            val rowStillHere = leavingHere != null && members.any { it.groupId == leavingHere.group.groupId }
+            var placed = false
+
+            members.forEachIndexed { index, group ->
+                if (leavingHere != null && !rowStillHere && !placed && index >= leavingHere.index) {
+                    add(ListRow.Leaving(leavingHere))
+                    placed = true
+                }
+                if (leavingHere?.group?.groupId == group.groupId) {
+                    add(ListRow.Leaving(leavingHere))
+                    placed = true
+                } else {
+                    add(
+                        ListRow.Entry(
+                            group = group,
+                            section = section,
+                            index = index,
+                            first = index == 0,
+                            last = index == members.lastIndex,
+                        ),
+                    )
+                }
+            }
+            if (leavingHere != null && !placed) add(ListRow.Leaving(leavingHere))
+        }
+
+        section("Starred", Section.Starred, starred)
+        section("Recent groups", Section.Recent, recent)
+        section("Archived", Section.Archived, archived)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -731,88 +841,69 @@ private fun GroupsList(
             }
         }
 
-        // Three sections, each absent until it has something in it — so a list with nothing
-        // starred or archived looks exactly as it did before either existed.
-        if (starred.isNotEmpty()) {
-            item(key = "starred") { SectionHeader("Starred") }
-            itemsIndexed(starred, key = { _, group -> group.groupId }) { index, group ->
-                GroupRow(
-                    modifier = Modifier.animateItem(
-                        placementSpec = SpliitMotion.spatialDefault<IntOffset>(),
-                        fadeInSpec = SpliitMotion.effectsDefault(),
-                        fadeOutSpec = SpliitMotion.effectsFast(),
-                    ),
-                    group = group,
-                    summary = model.summaries[group.groupId],
-                    first = index == 0,
-                    last = index == starred.lastIndex,
-                    selectionActive = selection.active,
-                    selected = group.groupId in selection,
-                    onClick = {
-                        if (selection.active) selection.toggle(group.groupId)
-                        else onOpenGroup(group.groupId)
-                    },
-                    onToggle = { selection.toggle(group.groupId) },
-                    onLongPress = { selection.start(group.groupId) },
-                    onStar = { scope.launch { container.recentGroups.setStarred(!group.isStarred, group.groupId) } },
-                    onArchive = { scope.launch { container.recentGroups.setArchived(!group.isArchived, group.groupId) } },
-                    onRemove = { scope.launch { container.recentGroups.forget(group.groupId) } },
-                )
-            }
-        }
+        items(rows, key = { it.key }) { row ->
+            when (row) {
+                is ListRow.Header -> SectionHeader(row.text)
 
-        if (recent.isNotEmpty()) {
-            item(key = "recent") { SectionHeader("Recent groups") }
-            itemsIndexed(recent, key = { _, group -> group.groupId }) { index, group ->
-                GroupRow(
-                    modifier = Modifier.animateItem(
-                        placementSpec = SpliitMotion.spatialDefault<IntOffset>(),
-                        fadeInSpec = SpliitMotion.effectsDefault(),
-                        fadeOutSpec = SpliitMotion.effectsFast(),
-                    ),
-                    group = group,
-                    summary = model.summaries[group.groupId],
-                    first = index == 0,
-                    last = index == recent.lastIndex,
-                    selectionActive = selection.active,
-                    selected = group.groupId in selection,
-                    onClick = {
-                        if (selection.active) selection.toggle(group.groupId)
-                        else onOpenGroup(group.groupId)
-                    },
-                    onToggle = { selection.toggle(group.groupId) },
-                    onLongPress = { selection.start(group.groupId) },
-                    onStar = { scope.launch { container.recentGroups.setStarred(!group.isStarred, group.groupId) } },
-                    onArchive = { scope.launch { container.recentGroups.setArchived(!group.isArchived, group.groupId) } },
-                    onRemove = { scope.launch { container.recentGroups.forget(group.groupId) } },
+                // A copy of the row that is leaving: the same card, in the same place, with no
+                // touch of its own — it is a picture of the row, not the row.
+                is ListRow.Leaving -> GroupRow(
+                    group = row.handover.group,
+                    summary = model.summaries[row.handover.group.groupId],
+                    first = row.handover.first,
+                    last = row.handover.last,
+                    selectionActive = false,
+                    selected = false,
+                    interactive = false,
+                    presence = handoverProgress.value,
+                    onClick = {},
+                    onToggle = {},
+                    onLongPress = {},
+                    onStar = {},
+                    onArchive = {},
+                    onRemove = {},
                 )
-            }
-        }
 
-        if (archived.isNotEmpty()) {
-            item(key = "archived") { SectionHeader("Archived") }
-            itemsIndexed(archived, key = { _, group -> group.groupId }) { index, group ->
-                GroupRow(
+                is ListRow.Entry -> GroupRow(
                     modifier = Modifier.animateItem(
                         placementSpec = SpliitMotion.spatialDefault<IntOffset>(),
                         fadeInSpec = SpliitMotion.effectsDefault(),
                         fadeOutSpec = SpliitMotion.effectsFast(),
                     ),
-                    group = group,
-                    summary = model.summaries[group.groupId],
-                    first = index == 0,
-                    last = index == archived.lastIndex,
+                    group = row.group,
+                    summary = model.summaries[row.group.groupId],
+                    first = row.first,
+                    last = row.last,
                     selectionActive = selection.active,
-                    selected = group.groupId in selection,
-                    onClick = {
-                        if (selection.active) selection.toggle(group.groupId)
-                        else onOpenGroup(group.groupId)
+                    selected = row.group.groupId in selection,
+                    // The row that has just landed is drawn from the same progress as the copy
+                    // that is leaving: as that one shrinks away, this one grows in.
+                    presence = if (handover?.group?.groupId == row.group.groupId) {
+                        1f - handoverProgress.value
+                    } else {
+                        1f
                     },
-                    onToggle = { selection.toggle(group.groupId) },
-                    onLongPress = { selection.start(group.groupId) },
-                    onStar = { scope.launch { container.recentGroups.setStarred(!group.isStarred, group.groupId) } },
-                    onArchive = { scope.launch { container.recentGroups.setArchived(!group.isArchived, group.groupId) } },
-                    onRemove = { scope.launch { container.recentGroups.forget(group.groupId) } },
+                    onClick = {
+                        if (selection.active) selection.toggle(row.group.groupId)
+                        else onOpenGroup(row.group.groupId)
+                    },
+                    onToggle = { selection.toggle(row.group.groupId) },
+                    onLongPress = { selection.start(row.group.groupId) },
+                    // A toggle keeps the row, so the list is told where it is leaving from before
+                    // the action moves it: that is the place the copy is drawn in.
+                    onStar = {
+                        leaving(row.group, row.section, row.index, row.first, row.last)
+                        scope.launch {
+                            container.recentGroups.setStarred(!row.group.isStarred, row.group.groupId)
+                        }
+                    },
+                    onArchive = {
+                        leaving(row.group, row.section, row.index, row.first, row.last)
+                        scope.launch {
+                            container.recentGroups.setArchived(!row.group.isArchived, row.group.groupId)
+                        }
+                    },
+                    onRemove = { scope.launch { container.recentGroups.forget(row.group.groupId) } },
                 )
             }
         }
@@ -859,6 +950,10 @@ private fun GroupRow(
     onArchive: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 1 while the row is at home in the list, 0 while it is not in it at all. */
+    presence: Float = 1f,
+    /** False for the copy a handover draws: it is a picture of the row, not the row. */
+    interactive: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -867,7 +962,12 @@ private fun GroupRow(
     // facing air keep the large one, so a section reads as a stack rather than a pile of tiles.
     // Pressed, the card claims all four corners — the group opens up around the one being
     // touched — and settles back into the stack when the finger leaves.
-    val shape = stackedCardShape(first = first, last = last, pressed = pressed)
+    val shape = stackedCardShape(
+        first = first,
+        last = last,
+        pressed = pressed && interactive,
+        presence = presence,
+    )
 
     Box(
         modifier = modifier
@@ -876,20 +976,29 @@ private fun GroupRow(
     ) {
         ExpressiveSwipe(
             modifier = Modifier.fillMaxWidth(),
-            startToEnd = SwipeAction(
-                icon = Icons.Outlined.Star,
-                label = if (group.isStarred) "Unstar" else "Star",
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                onAction = onStar,
-            ),
-            endToStart = SwipeAction(
-                icon = Icons.Outlined.Archive,
-                label = if (group.isArchived) "Unarchive" else "Archive",
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                onAction = onArchive,
-            ),
+            presence = presence,
+            startToEnd = if (interactive) {
+                SwipeAction(
+                    icon = Icons.Outlined.Star,
+                    label = if (group.isStarred) "Unstar" else "Star",
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onAction = onStar,
+                )
+            } else {
+                null
+            },
+            endToStart = if (interactive) {
+                SwipeAction(
+                    icon = Icons.Outlined.Archive,
+                    label = if (group.isArchived) "Unarchive" else "Archive",
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onAction = onArchive,
+                )
+            } else {
+                null
+            },
         ) {
             // A card rather than a bare row: the list is a set of things, and each one is
             // something you open.
@@ -916,11 +1025,17 @@ private fun GroupRow(
                         // Clipped to the card before it is made clickable, so the ripple is
                         // the card's rather than a rectangle across the row.
                         .clip(shape)
-                        .combinedClickable(
-                            interactionSource = interaction,
-                            indication = LocalIndication.current,
-                            onClick = { if (selectionActive) onToggle() else onClick() },
-                            onLongClick = onLongPress,
+                        .then(
+                            if (interactive) {
+                                Modifier.combinedClickable(
+                                    interactionSource = interaction,
+                                    indication = LocalIndication.current,
+                                    onClick = { if (selectionActive) onToggle() else onClick() },
+                                    onLongClick = onLongPress,
+                                )
+                            } else {
+                                Modifier
+                            },
                         )
                         .padding(
                             horizontal = SpliitDimens.RowPaddingHorizontal,
