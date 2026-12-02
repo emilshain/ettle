@@ -393,16 +393,17 @@ fun GroupsListScreen(
             // not need it either: the button leaves with the header and comes back with it.
             AnimatedVisibility(
                 visible = !selection.active && !searching && scrollBehavior.state.heightOffset == 0f,
-                // SwiftUI's `.move(edge: .bottom).combined(with: .opacity)` on `.snappy`: the
-                // button is pushed off the bottom by the selection and springs back when it
-                // ends, with a little scale so it reads as leaving rather than sliding under
-                // something.
-                enter = slideInVertically(SpliitMotion.snappy()) { height -> height } +
-                    fadeIn(SpliitMotion.snappy()) +
-                    scaleIn(SpliitMotion.snappy(), initialScale = 0.9f),
-                exit = slideOutVertically(SpliitMotion.snappy()) { height -> height } +
-                    fadeOut(SpliitMotion.snappy()) +
-                    scaleOut(SpliitMotion.snappy(), targetScale = 0.9f),
+                // SwiftUI's `.move(edge: .bottom).combined(with: .opacity)`: the button is
+                // pushed off the bottom by the selection and springs back when it ends, with a
+                // little scale so it reads as leaving rather than sliding under something. The
+                // move is spatial and the opacity an effect, so they run on their own specs
+                // rather than one spring doing both at the speed of the slower kind.
+                enter = slideInVertically(SpliitMotion.spatialDefault()) { height -> height } +
+                    scaleIn(SpliitMotion.spatialDefault(), initialScale = 0.9f) +
+                    fadeIn(SpliitMotion.effectsDefault()),
+                exit = slideOutVertically(SpliitMotion.spatialFast()) { height -> height } +
+                    scaleOut(SpliitMotion.spatialFast(), targetScale = 0.9f) +
+                    fadeOut(SpliitMotion.effectsFast()),
             ) {
                 AddGroupButton(
                     onCreate = { sheet = GroupsSheet.Create },
@@ -565,15 +566,16 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
 
     val rotation by animateFloatAsState(
         targetValue = if (open) 45f else 0f,
-        animationSpec = SpliitMotion.snappy(),
+        animationSpec = SpliitMotion.spatialDefault(),
         label = "add button rotation",
     )
     // The plus folds into a close by turning, and the button comes with it: the squarish FAB
     // rounds out to a circle while it is open, so the X sits in a shape that says "close" rather
     // than a rotated plus in a square. 56dp tall, so half of it is a circle.
+    // The same spring as the turn and the pills, so the button's own morph is one movement.
     val corner by animateDpAsState(
         targetValue = if (open) 28.dp else SpliitDimens.FabCorner,
-        animationSpec = SpliitMotion.spatialFast(),
+        animationSpec = SpliitMotion.spatialDefault(),
         label = "add button corner",
     )
     val containerColor by animateColorAsState(
@@ -582,7 +584,7 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
         } else {
             MaterialTheme.colorScheme.primary
         },
-        animationSpec = SpliitMotion.smooth(),
+        animationSpec = SpliitMotion.effectsDefault(),
         label = "add button container",
     )
     val contentColor by animateColorAsState(
@@ -591,7 +593,7 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
         } else {
             MaterialTheme.colorScheme.onPrimary
         },
-        animationSpec = SpliitMotion.smooth(),
+        animationSpec = SpliitMotion.effectsDefault(),
         label = "add button content",
     )
 
@@ -603,8 +605,9 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
             AnimatedVisibility(
                 visible = index in revealed,
                 // Only the fade and the appear/disappear are the transition's: the pill scales
-                // and casts its shadow on one layer of its own, see [FabActionPill].
-                enter = fadeIn(SpliitMotion.smooth()),
+                // and casts its shadow on one layer of its own, see [FabActionPill]. A fade is an
+                // effect, so it does not wait for the pill's spring to come round.
+                enter = fadeIn(SpliitMotion.effectsDefault()),
                 exit = fadeOut(SpliitMotion.effectsFast()),
             ) {
                 FabActionPill(
@@ -653,7 +656,7 @@ private fun FabActionPill(
 ) {
     val shape = RoundedCornerShape(50)
     val scale = remember { Animatable(0.86f) }
-    LaunchedEffect(Unit) { scale.animateTo(1f, SpliitMotion.snappy()) }
+    LaunchedEffect(Unit) { scale.animateTo(1f, SpliitMotion.spatialDefault()) }
 
     Surface(
         onClick = onClick,

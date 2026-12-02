@@ -109,14 +109,17 @@ fun ExpressiveMenu(
         // same `graphicsLayer` as the scale is drawn in the same pass, so the two cannot separate.
         val opened = remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { opened.value = true }
+        // A menu is a small thing opened on purpose: it has to be there by the time the eye
+        // arrives, which is not a page's half-second spring. The scale is spatial, the fade is an
+        // effect, and each runs on the spec that belongs to its kind.
         val scale by animateFloatAsState(
             targetValue = if (opened.value) 1f else 0.9f,
-            animationSpec = SpliitMotion.snappy(),
+            animationSpec = SpliitMotion.spatialFast(),
             label = "menu scale",
         )
         val alpha by animateFloatAsState(
             targetValue = if (opened.value) 1f else 0f,
-            animationSpec = SpliitMotion.smooth(),
+            animationSpec = SpliitMotion.effectsDefault(),
             label = "menu fade",
         )
         // Grows from the corner nearest the anchor.
@@ -173,7 +176,9 @@ fun ExpressiveMenuItem(
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
         targetValue = if (selected) colors.secondaryContainer else Color.Transparent,
-        animationSpec = SpliitMotion.smooth(),
+        // A tint is an effect. On a spatial spring it took a quarter of a second to say the row
+        // was picked, which reads as the menu catching up with the touch.
+        animationSpec = SpliitMotion.effectsDefault(),
         label = "menu item container",
     )
     val contentColor = when {
@@ -243,7 +248,9 @@ fun ExpandChevron(
 ) {
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = SpliitMotion.snappy(),
+        // A chevron is a glyph turning, not a card landing: it should be done before the row it
+        // belongs to has finished opening.
+        animationSpec = SpliitMotion.spatialFast(),
         label = "chevron rotation",
     )
     Icon(

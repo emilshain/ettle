@@ -89,7 +89,7 @@ fun ExpenseSearchTab(
     // The backdrop leads, the contents follow: 0 to 1 for the page, and nothing below the field
     // until the page is more than half there.
     val reveal = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { reveal.animateTo(1f, SpliitMotion.effectsDefault()) }
+    LaunchedEffect(Unit) { reveal.animateTo(1f, SpliitMotion.reveal()) }
     val bodyAlpha = ((reveal.value - 0.4f) / 0.6f).coerceIn(0f, 1f)
 
     val visibleSections = filteredSearchSections(model.searchSections, payerFilter)

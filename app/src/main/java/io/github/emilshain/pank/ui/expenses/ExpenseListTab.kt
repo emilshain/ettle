@@ -308,15 +308,16 @@ fun ExpenseListTab(
         // rather than appearing and disappearing between frames.
         AnimatedVisibility(
             visible = !selection.active && !headerCollapsed,
-            // SwiftUI's `.move(edge: .bottom).combined(with: .opacity)` on `.snappy`, with a touch
-            // of scale: the button is pushed off the bottom when a selection opens and springs
-            // back when it ends.
-            enter = slideInVertically(SpliitMotion.snappy()) { height -> height } +
-                fadeIn(SpliitMotion.snappy()) +
-                scaleIn(SpliitMotion.snappy(), initialScale = 0.9f),
-            exit = slideOutVertically(SpliitMotion.snappy()) { height -> height } +
-                fadeOut(SpliitMotion.snappy()) +
-                scaleOut(SpliitMotion.snappy(), targetScale = 0.9f),
+            // SwiftUI's `.move(edge: .bottom).combined(with: .opacity)`, with a touch of scale:
+            // the button is pushed off the bottom when a selection opens and springs back when it
+            // ends. The move is spatial and the opacity an effect, so they run on their own specs
+            // rather than one spring doing both at the speed of the slower kind.
+            enter = slideInVertically(SpliitMotion.spatialDefault()) { height -> height } +
+                scaleIn(SpliitMotion.spatialDefault(), initialScale = 0.9f) +
+                fadeIn(SpliitMotion.effectsDefault()),
+            exit = slideOutVertically(SpliitMotion.spatialFast()) { height -> height } +
+                scaleOut(SpliitMotion.spatialFast(), targetScale = 0.9f) +
+                fadeOut(SpliitMotion.effectsFast()),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 // Clear of the dock without drifting away from it: a thumb's gap, no more.

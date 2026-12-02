@@ -69,6 +69,25 @@ object SpliitMotion {
     fun <T> spatialSlow(): FiniteAnimationSpec<T> =
         spring(dampingRatio = 0.74f, stiffness = 260f)
 
+    /**
+     * A control answering a finger: the dip of a card or a button under a press.
+     *
+     * A half-second response — the SwiftUI presets below — settles too late to be believed as a
+     * press: a finger is down for a fraction of that, and a control that dips after it was let go
+     * reads as lag. 0.2s to look settled, and felt rather than watched.
+     */
+    fun <T> press(): FiniteAnimationSpec<T> = swiftSpring(response = 0.2f, dampingRatio = 0.9f)
+
+    /**
+     * A whole surface fading in: the search page arriving over the group.
+     *
+     * [effectsDefault] is the spec for a chip's tint or a line of text appearing, and on a page it
+     * is over before the eye has registered it — the screen looks like it was always there rather
+     * than arriving. This is the same critically damped curve with a 0.36s response behind it, so
+     * a page takes about as long to come up as one takes to slide in.
+     */
+    fun <T> reveal(): FiniteAnimationSpec<T> = swiftSpring(response = 0.36f, dampingRatio = 1f)
+
     /** Colour and opacity. No overshoot: a fading surface that bounces looks like a glitch. */
     fun <T> effectsDefault(): FiniteAnimationSpec<T> =
         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1600f)
@@ -186,9 +205,10 @@ object SpliitMotion {
 }
 
 /**
- * SwiftUI's `.scaleEffect(isPressed ? 0.96 : 1)` on a `.snappy` animation, which Compose has no
- * button style for. Keeping the press on a spring means releasing halfway still springs back
- * smoothly instead of snapping to a keyframe.
+ * SwiftUI's `.scaleEffect(isPressed ? 0.96 : 1)`, which Compose has no button style for, on the
+ * press spring rather than the menu one: a control has to answer the finger while it is still
+ * down. Keeping it on a spring means releasing halfway springs back smoothly instead of snapping
+ * to a keyframe.
  */
 @Composable
 fun Modifier.pressScale(
@@ -198,7 +218,7 @@ fun Modifier.pressScale(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = SpliitMotion.snappy(),
+        animationSpec = SpliitMotion.press(),
         label = "press scale",
     )
     return graphicsLayer {
