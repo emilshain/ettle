@@ -18,6 +18,7 @@ import androidx.compose.material3.SwipeToDismissBoxDefaults
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -127,6 +128,15 @@ fun ExpressiveSwipe(
     // run on the row's own layer, without the list taking a new measurement between them.
     val reveal = remember { Animatable(1f) }
     val revealOffset = with(LocalDensity.current) { RevealOffset.toPx() }
+
+    // A swipe that keeps the row takes the card off it so the panel can show, and hands the row
+    // to the list, which draws it by height at its new place. That copy is this same row — it
+    // keeps its key on the way, and with it this state — so the card has to be put back as soon
+    // as the list says the row is arriving; otherwise it stayed at nothing and left a card-sized
+    // hole where it landed.
+    LaunchedEffect(presence) {
+        if (presence < 1f && reveal.value < 1f) reveal.snapTo(1f)
+    }
 
     SwipeToDismissBox(
         state = state,
