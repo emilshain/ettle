@@ -2,6 +2,7 @@ package io.github.emilshain.pank.ui.theme
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -167,7 +168,12 @@ fun stackedCardShape(
     pressed: Boolean,
     presence: Float = 1f,
 ): RoundedCornerShape {
-    val spec: androidx.compose.animation.core.FiniteAnimationSpec<Dp> = SpliitMotion.spatialFast()
+    // A row that is arriving or leaving is already moving as a whole, and the corners it will
+    // end up with are the ones it has while it does: a spring of their own here would be a second
+    // animation of the same row, the radius settling while the height was still opening. It takes
+    // its corners at once, and its height gives them up or takes them on as it grows.
+    val spec: androidx.compose.animation.core.FiniteAnimationSpec<Dp> =
+        if (presence >= 1f) SpliitMotion.spatialFast() else snap()
     val top = animateDpAsState(
         targetValue = if (pressed || first) SpliitDimens.CardCorner else SpliitDimens.AdjacentCorner,
         animationSpec = spec,

@@ -147,6 +147,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 
 /**
  * The home screen: the groups this device remembers, with participant counts and dates fetched
@@ -701,6 +703,13 @@ private data class FabAction(
 /** The three places a group can sit in the list. */
 private enum class Section { Starred, Recent, Archived }
 
+/** The section a remembered group belongs in, as the list sorts it. */
+private fun RecentGroup.section(): Section = when {
+    isArchived -> Section.Archived
+    isStarred -> Section.Starred
+    else -> Section.Recent
+}
+
 /**
  * A row a swipe has taken out of one section and is putting into another.
  *
@@ -765,7 +774,17 @@ private fun GroupsList(
     val handoverProgress = remember { Animatable(1f) }
 
     LaunchedEffect(handover) {
-        if (handover == null) return@LaunchedEffect
+        val moving = handover ?: return@LaunchedEffect
+        // The action is a write to the store, and the row only moves when the list reads it back.
+        // The handover's clock waits for that: started at the swipe, the copy would be a third of
+        // the way gone by the time the row arrived, and the card would come in at its new place
+        // already part-grown and finish growing there — two movements where there should be one.
+        // Until the row moves, the copy simply holds the panel where the row stood.
+        withTimeoutOrNull(2000) {
+            snapshotFlow { model.groups }.first { groups ->
+                groups.none { it.groupId == moving.group.groupId && it.section() == moving.section }
+            }
+        }
         handoverProgress.animateTo(0f, SpliitMotion.resize())
         handover = null
         handoverProgress.snapTo(1f)
@@ -886,11 +905,13 @@ private fun GroupsList(
                 )
 
                 is ListRow.Entry -> GroupRow(
-                    // A card that is growing in is not also placed. A placement animation draws
-                    // the item travelling from the slot it left, so the card would slide across
-                    // the list while its height opened at the new place; it is left where the
-                    // list puts it, and grows there. Every other row still settles by placement.
-                    modifier = if (handover?.group?.groupId == row.group.groupId) {
+                    // Nothing is placed while a handover is running. A placement animation draws
+                    // an item travelling from the slot it left, and the two ends of the handover
+                    // are already moving: the card would slide while its height opened, and the
+                    // rows under it would chase the shrinking copy a spring behind it — the same
+                    // movement, drawn twice. With the handover left to the layout, everything
+                    // that moves moves together, and the card only grows where it lands.
+                    modifier = if (handover != null) {
                         Modifier
                     } else {
                         Modifier.animateItem(
@@ -1058,6 +1079,10 @@ private fun GroupRow(
                 // itself sitting still while its text shrank.
                 modifier = Modifier
                     .fillMaxWidth()
+                    // A card that is arriving or leaving is genuinely shorter: the height is the
+                    // card's own, so its corners and its bottom edge move with it and the list
+                    // below it moves with those. The height is the one the card measured at rest
+                    // scaled by how much of the row is there.
                     .then(if (height != null) Modifier.height(height) else Modifier)
                     // The card's edge, not the row's: the row is laid out at its own height and
                     // whatever of it a short card cannot hold is cut off at the card's edge. A
@@ -1065,9 +1090,8 @@ private fun GroupRow(
                     .drawWithContent {
                         clipRect { this@drawWithContent.drawContent() }
                     }
-                    // While the row is shrinking this is the height the card is being told to
-                    // have; whole, or measured for the first time on arrival, it is the
-                    // height the row wants.
+                    // Whole, or measured for the first time on arrival, this is the height the
+                    // card wants; while it is being given one, this is the height it has.
                     .onSizeChanged { if (presence >= 1f || cardHeight == 0) cardHeight = it.height }
                     .pressScale(interaction, pressedScale = 0.96f),
                 shape = shape,
