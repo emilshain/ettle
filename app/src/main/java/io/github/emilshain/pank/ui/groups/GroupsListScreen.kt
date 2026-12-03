@@ -25,7 +25,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,10 +39,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,6 +77,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -105,7 +102,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.AppContainer
 import io.github.emilshain.pank.domain.dateLabel
@@ -174,7 +170,7 @@ fun GroupsListScreen(
     var query by remember { mutableStateOf("") }
     // The list scrolls itself so the header can follow it: down hides the title and the search,
     // up brings them straight back, which is what gives the cards the whole screen to travel in.
-    val listState = rememberLazyListState()
+    val listState = rememberScrollState()
     // Long-press selection: while it is open the header holds the actions and a tap picks
     // rather than opens, the way a file list on Drive behaves.
     val selection = remember { SelectionState() }
@@ -732,7 +728,7 @@ private data class Handover(
 private sealed interface ListRow {
     val key: Any
 
-    data class Header(val text: String) : ListRow {
+    data class Header(val text: String, val presence: Float = 1f) : ListRow {
         override val key: Any get() = "header:$text"
     }
 
@@ -756,7 +752,7 @@ private fun GroupsList(
     model: GroupsListModel,
     groups: List<RecentGroup>,
     selection: SelectionState,
-    listState: LazyListState,
+    listState: ScrollState,
     onOpenGroup: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -772,9 +768,19 @@ private fun GroupsList(
     // as the place it lands opens, rather than the two taking turns with the list.
     var handover by remember { mutableStateOf<Handover?>(null) }
     val handoverProgress = remember { Animatable(1f) }
+    // How tall a card is at rest, as the list last measured one. Both rows of a handover are
+    // given a height from the first frame — the copy at its own, the card arriving at none — so
+    // neither is drawn whole for the frame it takes to find out how tall it is. Without this the
+    // card that had just moved was a full card for a frame and then nothing, which read as the
+    // whole page bouncing before the handover had even started.
+    var restHeight by remember { mutableStateOf(0) }
+    // The same for a section header, which takes up room a handover has to give back too.
+    var headerHeight by remember { mutableStateOf(0) }
 
     LaunchedEffect(handover) {
         val moving = handover ?: return@LaunchedEffect
+        // Whatever the last handover left the progress at, this one starts from a whole row.
+        handoverProgress.snapTo(1f)
         // The action is a write to the store, and the row only moves when the list reads it back.
         // The handover's clock waits for that: started at the swipe, the copy would be a third of
         // the way gone by the time the row arrived, and the card would come in at its new place
@@ -815,7 +821,21 @@ private fun GroupsList(
         fun section(title: String, section: Section, members: List<RecentGroup>) {
             val leavingHere = handover?.takeIf { it.section == section }
             if (members.isEmpty() && leavingHere == null) return
-            add(ListRow.Header(title))
+            // A header is part of the room its section takes up, so it moves with the rows: the
+            // one above the section the row has just left closes as the panel closes, and the one
+            // above the section it has arrived in opens as the card does. The two are the same
+            // height, so the list below them does not move at all while the handover runs.
+            //
+            // Left until the handover had ended, the first was taken away in one go and
+            // everything below it sprang up to fill the gap: the page moving after the animation
+            // had finished.
+            val headerPresence = when {
+                leavingHere != null && members.isEmpty() -> handoverProgress.value
+                leavingHere == null && members.size == 1 &&
+                    members[0].groupId == handover?.group?.groupId -> 1f - handoverProgress.value
+                else -> 1f
+            }
+            add(ListRow.Header(title, headerPresence))
 
             // The copy takes the slot of the row it came from. Once the action has moved that row
             // out of this section, the slot is taken from the index it used to have, clamped to
@@ -851,143 +871,194 @@ private fun GroupsList(
         section("Archived", Section.Archived, archived)
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        state = listState,
-        // Room for the add button to float over the last card rather than cut it off.
-        contentPadding = PaddingValues(bottom = 96.dp),
+    // The sections are laid out as a column rather than as a lazy list. A lazy list keeps the row
+    // you are looking at still, and the way it does that is to move the scroll itself whenever
+    // something above that row changes height — so a handover, which changes the height of the
+    // row that left and the row that arrived, sent the whole page moving. In a column a row is
+    // simply shorter, and everything below it moves with it, exactly once and by exactly that
+    // much.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(listState),
     ) {
         model.errorMessage?.let { message ->
-            item(key = "error") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Outlined.Warning,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Outlined.Warning,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = message,
+                    style = SpliitType.Secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        rows.forEach { row ->
+            // Keyed, so a row's state — its swipe, its measured height, its press —
+            // follows the row rather than the place it happens to sit in.
+            key(row.key) {
+                when (row) {
+                    is ListRow.Header -> SectionHeader(
+                        text = row.text,
+                        presence = row.presence,
+                        restHeight = headerHeight,
+                        onMeasured = { headerHeight = it },
                     )
-                    Text(
-                        text = message,
-                        style = SpliitType.Secondary,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+                    // A copy of the row that is leaving, drawn as the swipe left it: the
+                    // card is already out of the frame, so what gives up its height here
+                    // is the panel the action uncovered.
+                    is ListRow.Leaving -> GroupRow(
+                        group = row.handover.group,
+                        summary = model.summaries[row.handover.group.groupId],
+                        first = row.handover.first,
+                        last = row.handover.last,
+                        selectionActive = false,
+                        selected = false,
+                        interactive = false,
+                        leavingSide = row.handover.side,
+                        presence = handoverProgress.value,
+                        restHeight = restHeight,
+                        onClick = {},
+                        onToggle = {},
+                        onLongPress = {},
+                        onStar = {},
+                        onArchive = {},
+                        onRemove = {},
+                    )
+
+                    is ListRow.Entry -> GroupRow(
+                        group = row.group,
+                        summary = model.summaries[row.group.groupId],
+                        first = row.first,
+                        last = row.last,
+                        selectionActive = selection.active,
+                        selected = row.group.groupId in selection,
+                        // The row that has just landed is drawn from the same progress as
+                        // the copy that is leaving: as that one shrinks away, this one
+                        // grows in.
+                        presence = if (handover?.group?.groupId == row.group.groupId) {
+                            1f - handoverProgress.value
+                        } else {
+                            1f
+                        },
+                        restHeight = restHeight,
+                        // The height the list hands to a row that is moving.
+                        onMeasured = { if (it > 0) restHeight = it },
+                        onClick = {
+                            if (selection.active) selection.toggle(row.group.groupId)
+                            else onOpenGroup(row.group.groupId)
+                        },
+                        onToggle = { selection.toggle(row.group.groupId) },
+                        onLongPress = { selection.start(row.group.groupId) },
+                        // A toggle keeps the row, so the list is told where it is
+                        // leaving from before the action moves it: that is the place the
+                        // copy is drawn in.
+                        onStar = {
+                            leaving(
+                                row.group,
+                                row.section,
+                                row.index,
+                                row.first,
+                                row.last,
+                                SwipeSide.StartToEnd,
+                            )
+                            scope.launch {
+                                container.recentGroups.setStarred(
+                                    !row.group.isStarred,
+                                    row.group.groupId,
+                                )
+                            }
+                        },
+                        onArchive = {
+                            leaving(
+                                row.group,
+                                row.section,
+                                row.index,
+                                row.first,
+                                row.last,
+                                SwipeSide.EndToStart,
+                            )
+                            scope.launch {
+                                container.recentGroups.setArchived(
+                                    !row.group.isArchived,
+                                    row.group.groupId,
+                                )
+                            }
+                        },
+                        onRemove = {
+                            scope.launch {
+                                container.recentGroups.forget(row.group.groupId)
+                            }
+                        },
                     )
                 }
             }
         }
-
-        items(rows, key = { it.key }) { row ->
-            when (row) {
-                is ListRow.Header -> SectionHeader(row.text)
-
-                // A copy of the row that is leaving, drawn as the swipe left it: the card is
-                // already out of the frame, so what gives up its height here is the panel the
-                // action uncovered.
-                is ListRow.Leaving -> GroupRow(
-                    group = row.handover.group,
-                    summary = model.summaries[row.handover.group.groupId],
-                    first = row.handover.first,
-                    last = row.handover.last,
-                    selectionActive = false,
-                    selected = false,
-                    interactive = false,
-                    leavingSide = row.handover.side,
-                    presence = handoverProgress.value,
-                    onClick = {},
-                    onToggle = {},
-                    onLongPress = {},
-                    onStar = {},
-                    onArchive = {},
-                    onRemove = {},
-                )
-
-                is ListRow.Entry -> GroupRow(
-                    // Nothing is placed while a handover is running. A placement animation draws
-                    // an item travelling from the slot it left, and the two ends of the handover
-                    // are already moving: the card would slide while its height opened, and the
-                    // rows under it would chase the shrinking copy a spring behind it — the same
-                    // movement, drawn twice. With the handover left to the layout, everything
-                    // that moves moves together, and the card only grows where it lands.
-                    modifier = if (handover != null) {
-                        Modifier
-                    } else {
-                        Modifier.animateItem(
-                            placementSpec = SpliitMotion.spatialDefault<IntOffset>(),
-                            fadeInSpec = SpliitMotion.effectsDefault(),
-                            fadeOutSpec = SpliitMotion.effectsFast(),
-                        )
-                    },
-                    group = row.group,
-                    summary = model.summaries[row.group.groupId],
-                    first = row.first,
-                    last = row.last,
-                    selectionActive = selection.active,
-                    selected = row.group.groupId in selection,
-                    // The row that has just landed is drawn from the same progress as the copy
-                    // that is leaving: as that one shrinks away, this one grows in.
-                    presence = if (handover?.group?.groupId == row.group.groupId) {
-                        1f - handoverProgress.value
-                    } else {
-                        1f
-                    },
-                    onClick = {
-                        if (selection.active) selection.toggle(row.group.groupId)
-                        else onOpenGroup(row.group.groupId)
-                    },
-                    onToggle = { selection.toggle(row.group.groupId) },
-                    onLongPress = { selection.start(row.group.groupId) },
-                    // A toggle keeps the row, so the list is told where it is leaving from before
-                    // the action moves it: that is the place the copy is drawn in.
-                    onStar = {
-                        leaving(
-                            row.group,
-                            row.section,
-                            row.index,
-                            row.first,
-                            row.last,
-                            SwipeSide.StartToEnd,
-                        )
-                        scope.launch {
-                            container.recentGroups.setStarred(!row.group.isStarred, row.group.groupId)
-                        }
-                    },
-                    onArchive = {
-                        leaving(
-                            row.group,
-                            row.section,
-                            row.index,
-                            row.first,
-                            row.last,
-                            SwipeSide.EndToStart,
-                        )
-                        scope.launch {
-                            container.recentGroups.setArchived(!row.group.isArchived, row.group.groupId)
-                        }
-                    },
-                    onRemove = { scope.launch { container.recentGroups.forget(row.group.groupId) } },
-                )
-            }
-        }
-
+    // Room for the add button to float over the last card rather than cut it off.
+    Spacer(modifier = Modifier.height(96.dp))
     }
 }
 
+/**
+ * A section's title, and the room it takes up above its rows.
+ *
+ * [presence] is for a header on its way out or in with a handover: it is given a height the way a
+ * row is, measured whole and cut off at its edge, so the section it belongs to opens or closes as
+ * one run of pixels rather than the title being taken away from under the rows.
+ */
 @Composable
-private fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        style = SpliitType.SectionHeader,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(
-            start = SpliitDimens.SectionLabelStart,
-            end = SpliitDimens.SectionLabelStart,
-            top = SpliitDimens.SectionLabelTop,
-            bottom = SpliitDimens.RowPaddingVertical,
-        ),
-    )
+private fun SectionHeader(
+    text: String,
+    presence: Float = 1f,
+    /** The height of a header at rest, for one that is being given a height; 0 while unknown. */
+    restHeight: Int = 0,
+    onMeasured: (Int) -> Unit = {},
+) {
+    var ownHeight by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
+    val countedHeight = if (restHeight > 0) restHeight else ownHeight
+    val height = if (presence < 1f && countedHeight > 0) {
+        with(density) { (countedHeight * presence.coerceIn(0f, 1f)).toDp() }
+    } else {
+        null
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (height != null) Modifier.height(height) else Modifier)
+            .drawWithContent { clipRect { this@drawWithContent.drawContent() } }
+            .onSizeChanged {
+                if (presence >= 1f) {
+                    ownHeight = it.height
+                    onMeasured(it.height)
+                }
+            },
+    ) {
+        Text(
+            text = text,
+            style = SpliitType.SectionHeader,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(
+                start = SpliitDimens.SectionLabelStart,
+                end = SpliitDimens.SectionLabelStart,
+                top = SpliitDimens.SectionLabelTop,
+                bottom = SpliitDimens.RowPaddingVertical,
+            ),
+        )
+    }
 }
 
 /**
@@ -1016,6 +1087,10 @@ private fun GroupRow(
     modifier: Modifier = Modifier,
     /** 1 while the row is at home in the list, 0 while it is not in it at all. */
     presence: Float = 1f,
+    /** The height of a card at rest, for a row that is being given one; 0 while none is known. */
+    restHeight: Int = 0,
+    /** Told this row's height at rest, so the list can give it to a row that is moving. */
+    onMeasured: (Int) -> Unit = {},
     /** False for the copy a handover draws: it is a picture of the row, not the row. */
     interactive: Boolean = true,
     /** The side a swipe came from, for that copy: it is drawn as the panel left behind. */
@@ -1041,8 +1116,12 @@ private fun GroupRow(
     // squeezed thinner on the way out.
     var cardHeight by remember { mutableStateOf(0) }
     val density = LocalDensity.current
-    val height = if (presence < 1f && cardHeight > 0) {
-        with(density) { (cardHeight * presence.coerceIn(0f, 1f)).toDp() }
+    // The height to count from: this row's own while it is at rest, or the height the list last
+    // saw a card at rest. A row that has just moved has no height of its own yet, and being given
+    // none of it is what drew it whole for a frame before the handover began.
+    val countedHeight = if (restHeight > 0) restHeight else cardHeight
+    val height = if (presence < 1f) {
+        with(density) { (countedHeight * presence.coerceIn(0f, 1f)).toDp() }
     } else {
         null
     }
@@ -1050,7 +1129,9 @@ private fun GroupRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .stackedCardPadding(first),
+            // The gap above the card goes with it: a row that is leaving gives up the whole of
+            // the space it held, so nothing in the list has to move once it is gone.
+            .stackedCardPadding(first, presence),
     ) {
         ExpressiveSwipe(
             modifier = Modifier.fillMaxWidth(),
@@ -1090,9 +1171,15 @@ private fun GroupRow(
                     .drawWithContent {
                         clipRect { this@drawWithContent.drawContent() }
                     }
-                    // Whole, or measured for the first time on arrival, this is the height the
-                    // card wants; while it is being given one, this is the height it has.
-                    .onSizeChanged { if (presence >= 1f || cardHeight == 0) cardHeight = it.height }
+                    // Only a card at rest measures itself: one that is being given a height would
+                    // keep measuring the height it is being given and never grow back. This is
+                    // the height a handover's other half counts from.
+                    .onSizeChanged {
+                        if (presence >= 1f) {
+                            cardHeight = it.height
+                            onMeasured(it.height)
+                        }
+                    }
                     .pressScale(interaction, pressedScale = 0.96f),
                 shape = shape,
                 // A picked card is the accent laid thinly over the card's own tone — translucent,

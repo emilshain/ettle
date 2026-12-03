@@ -202,7 +202,17 @@ fun stackedCardShape(
  * The screen gutter on both sides, and exactly [SpliitDimens.CardGap] between this card and the
  * one above it — no card in a stack pads its own bottom, so the gap is the same number however
  * many cards the stack has, on every page.
+ *
+ * [presence] is for a row that is arriving or leaving: the gap it holds above itself closes and
+ * opens with the row's own height, so the list closes up at the rate the card shrinks and the
+ * space is gone, rather than the gap being left behind for a frame when the row is taken away.
  */
-fun Modifier.stackedCardPadding(first: Boolean): Modifier = this
+fun Modifier.stackedCardPadding(first: Boolean, presence: Float = 1f): Modifier = this
     .padding(horizontal = SpliitDimens.ScreenGutter)
-    .padding(top = if (first) SpliitDimens.Space0 else SpliitDimens.CardGap)
+    .padding(
+        top = if (first) {
+            SpliitDimens.Space0
+        } else {
+            SpliitDimens.CardGap * presence.coerceIn(0f, 1f)
+        },
+    )
