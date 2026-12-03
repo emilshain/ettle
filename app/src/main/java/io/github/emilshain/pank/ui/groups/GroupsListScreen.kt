@@ -886,11 +886,19 @@ private fun GroupsList(
                 )
 
                 is ListRow.Entry -> GroupRow(
-                    modifier = Modifier.animateItem(
-                        placementSpec = SpliitMotion.spatialDefault<IntOffset>(),
-                        fadeInSpec = SpliitMotion.effectsDefault(),
-                        fadeOutSpec = SpliitMotion.effectsFast(),
-                    ),
+                    // A card that is growing in is not also placed. A placement animation draws
+                    // the item travelling from the slot it left, so the card would slide across
+                    // the list while its height opened at the new place; it is left where the
+                    // list puts it, and grows there. Every other row still settles by placement.
+                    modifier = if (handover?.group?.groupId == row.group.groupId) {
+                        Modifier
+                    } else {
+                        Modifier.animateItem(
+                            placementSpec = SpliitMotion.spatialDefault<IntOffset>(),
+                            fadeInSpec = SpliitMotion.effectsDefault(),
+                            fadeOutSpec = SpliitMotion.effectsFast(),
+                        )
+                    },
                     group = row.group,
                     summary = model.summaries[row.group.groupId],
                     first = row.first,
