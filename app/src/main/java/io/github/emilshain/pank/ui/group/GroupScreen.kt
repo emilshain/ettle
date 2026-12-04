@@ -203,6 +203,13 @@ fun GroupScreen(
     val selectingExpenses =
         expenseSelection.active && destination == GroupDestination.TABS && pagerState.currentPage == 0
 
+    // Picking rows is about the header's actions, so the header must not leave: a scroll while
+    // selecting brings it back and keeps it there, and the bar stops following the list until
+    // the selection ends.
+    LaunchedEffect(selectingExpenses) {
+        if (selectingExpenses) scrollBehavior.state.heightOffset = 0f
+    }
+
     /** The expenses the list is showing, so "select all" picks what is actually there. */
     var visibleExpenseIds by remember { mutableStateOf<List<String>>(emptyList()) }
 
@@ -495,7 +502,9 @@ fun GroupScreen(
                     containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.background,
                 ),
-                scrollBehavior = scrollBehavior,
+                // A selection holds the bar open: its actions are the whole point of it, and
+                // scrolling the list must not take them off the screen.
+                scrollBehavior = if (selectingExpenses) null else scrollBehavior,
                     title = {
                         Column(modifier = leavingTheBar) {
                         if (selectingExpenses) {
@@ -708,9 +717,10 @@ fun GroupScreen(
                 // the group's name and it leaves when the page is read, while the tabs are how
                 // the page is chosen and stay where the thumb left them.
                 AnimatedVisibility(
-                    // The tabs are for moving between pages; a selection is about the page it
-                    // was started on.
-                    visible = !selectingExpenses && destination == GroupDestination.TABS,
+                    // The tabs stay for every page this one pushes — an expense, the settlements,
+                    // the group's settings — and leave only for a selection, which is about the
+                    // page it was started on, and for search, which grows over the page.
+                    visible = !selectingExpenses && destination != GroupDestination.SEARCH,
                     // Grown and shrunk rather than added and removed: opening search must not
                     // move everything below the header in a single frame.
                     enter = expandVertically(SpliitMotion.spatialDefault()) +
@@ -840,9 +850,6 @@ fun GroupScreen(
                                                 destination = GroupDestination.SEARCH
                                             },
                                             onSearchCollapsed = { searchCollapsed = it },
-                                            // The add button leaves with the header and comes
-                                            // back with it: a page being read needs neither.
-                                            headerCollapsed = scrollBehavior.state.heightOffset < 0f,
                                         )
 
                                         1 -> BalancesTab(

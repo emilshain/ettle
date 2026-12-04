@@ -119,15 +119,27 @@ fun EmptyState(
 @Composable
 private fun Artwork(art: EmptyStateArt) {
     val accent = MaterialTheme.colorScheme.primary
-    val shape = when (art) {
-        EmptyStateArt.Logo -> ExpressiveShapes.Flower
-        is EmptyStateArt.Icon -> when (art.shape) {
-            EmptyArtShape.SoftBurst -> ExpressiveShapes.SoftBurst
-            EmptyArtShape.Flower -> ExpressiveShapes.Flower
-            EmptyArtShape.Sunny -> ExpressiveShapes.Sunny
-            EmptyArtShape.Cookie9Sided -> ExpressiveShapes.Cookie9Sided
-            EmptyArtShape.Cookie4Sided -> ExpressiveShapes.Cookie4Sided
-        }
+    // The brand mark is the app's own icon, so it is drawn as itself: no backdrop shape. The
+    // glyphs that stand for something missing keep theirs, since it is the shape that says
+    // which kind of page this is.
+    if (art is EmptyStateArt.Logo) {
+        Image(
+            painter = painterResource(R.drawable.ic_mark),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(accent),
+            modifier = Modifier.size(96.dp),
+        )
+        return
+    }
+
+    // Only a glyph reaches this point, so its shape and its mark are all there is to draw.
+    art as EmptyStateArt.Icon
+    val shape = when (art.shape) {
+        EmptyArtShape.SoftBurst -> ExpressiveShapes.SoftBurst
+        EmptyArtShape.Flower -> ExpressiveShapes.Flower
+        EmptyArtShape.Sunny -> ExpressiveShapes.Sunny
+        EmptyArtShape.Cookie9Sided -> ExpressiveShapes.Cookie9Sided
+        EmptyArtShape.Cookie4Sided -> ExpressiveShapes.Cookie4Sided
     }
 
     Box(
@@ -136,22 +148,11 @@ private fun Artwork(art: EmptyStateArt) {
             .background(accent.copy(alpha = 0.14f), shape.toShape()),
         contentAlignment = Alignment.Center,
     ) {
-        when (art) {
-            // The brand mark belongs to the app, so it is drawn at full strength and larger
-            // than a status glyph: the welcome page is the one place it is the illustration.
-            EmptyStateArt.Logo -> Image(
-                painter = painterResource(R.drawable.ic_mark),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(accent),
-                modifier = Modifier.size(48.dp),
-            )
-
-            is EmptyStateArt.Icon -> Icon(
-                imageVector = art.vector,
-                contentDescription = null,
-                tint = accent.copy(alpha = 0.65f),
-                modifier = Modifier.size(40.dp),
-            )
-        }
+        Icon(
+            imageVector = art.vector,
+            contentDescription = null,
+            tint = accent.copy(alpha = 0.65f),
+            modifier = Modifier.size(40.dp),
+        )
     }
 }

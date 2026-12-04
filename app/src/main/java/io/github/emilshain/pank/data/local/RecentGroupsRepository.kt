@@ -63,6 +63,21 @@ class RecentGroupsRepository(
         edit { current -> RecentGroupsLogic.forget(current, groupId) }
     }
 
+    /**
+     * Puts removed rows back, exactly as they were.
+     *
+     * They are appended rather than re-stamped: the list is ordered by when each group was last
+     * opened, so a row that kept its own time returns to the place it had. A row already back —
+     * restored twice, or re-added in the meantime — is left alone.
+     */
+    suspend fun restore(groups: List<RecentGroup>) {
+        if (groups.isEmpty()) return
+        edit { current ->
+            val known = current.mapTo(HashSet()) { it.groupId }
+            current + groups.filterNot { it.groupId in known }
+        }
+    }
+
     suspend fun setStarred(isStarred: Boolean, groupId: String) {
         edit { current -> RecentGroupsLogic.setStarred(current, groupId, isStarred, now()) }
     }

@@ -44,6 +44,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Check
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Button
@@ -69,6 +71,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -171,6 +177,9 @@ fun GroupsListScreen(
     // The list scrolls itself so the header can follow it: down hides the title and the search,
     // up brings them straight back, which is what gives the cards the whole screen to travel in.
     val listState = rememberScrollState()
+    // Removing a group is only a forgetting, so it is offered back for a moment: the row is put
+    // back by the same store change that took it away.
+    val undoHost = remember { SnackbarHostState() }
     // Long-press selection: while it is open the header holds the actions and a tap picks
     // rather than opens, the way a file list on Drive behaves.
     val selection = remember { SelectionState() }
@@ -208,8 +217,26 @@ fun GroupsListScreen(
 
     fun removeSelection() {
         val chosen = model.groups.filter { it.groupId in selection.ids }
+        if (chosen.isEmpty()) return
         selection.clear()
-        scope.launch { chosen.forEach { container.recentGroups.forget(it.groupId) } }
+        scope.launch {
+            chosen.forEach { container.recentGroups.forget(it.groupId) }
+            val label = if (chosen.size == 1) {
+                "“${chosen.first().groupName}” removed"
+            } else {
+                "${chosen.size} groups removed"
+            }
+            // The bar belongs to this removal alone: a second one replaces it, and the first
+            // list is then simply gone, which is what the window ran out on saying.
+            val result = undoHost.showSnackbar(
+                message = label,
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                container.recentGroups.restore(chosen)
+            }
+        }
     }
 
     // A start with nothing on disk reads in a frame or two, and drawing a splash for it would be
@@ -243,6 +270,7 @@ fun GroupsListScreen(
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(undoHost) },
         topBar = {
             if (selection.active) {
                 // The app's name and its settings are not things to do to a group, so the
@@ -392,10 +420,10 @@ fun GroupsListScreen(
             }
         },
         floatingActionButton = {
-            // Adding is not one of the things a selection is for, and a page being read does
-            // not need it either: the button leaves with the header and comes back with it.
+            // Adding is not one of the things a selection is for. Everything else keeps it: it
+            // belongs to the list, not to the header it happens to share the screen with.
             AnimatedVisibility(
-                visible = !selection.active && !searching && scrollBehavior.state.heightOffset == 0f,
+                visible = !selection.active && !searching,
                 // SwiftUI's `.move(edge: .bottom).combined(with: .opacity)`: the button is
                 // pushed off the bottom by the selection and springs back when it ends, with a
                 // little scale so it reads as leaving rather than sliding under something. The
@@ -1138,14 +1166,16 @@ private fun GroupRow(
             presence = presence,
             panelOnly = leavingSide,
             startToEnd = SwipeAction(
-                icon = Icons.Outlined.Star,
+                // The mark says what the row is, so the action says what it will be: a filled
+                // star for one already kept, a hollow one for one that is not.
+                icon = if (group.isStarred) Icons.Filled.Star else Icons.Outlined.Star,
                 label = if (group.isStarred) "Unstar" else "Star",
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 onAction = onStar,
             ),
             endToStart = SwipeAction(
-                icon = Icons.Outlined.Archive,
+                icon = if (group.isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
                 label = if (group.isArchived) "Unarchive" else "Archive",
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,

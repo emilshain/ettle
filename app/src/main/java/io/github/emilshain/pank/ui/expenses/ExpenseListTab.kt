@@ -101,8 +101,6 @@ fun ExpenseListTab(
     searchBarMorph: Modifier = Modifier,
     /** True while the search bar has scrolled up under the header. */
     onSearchCollapsed: (Boolean) -> Unit = {},
-    /** True while the group's header is out of the way, which the add button follows. */
-    headerCollapsed: Boolean = false,
 ) {
     var payerFilter by remember { mutableStateOf<String?>(null) }
     val participants = model.group?.participants.orEmpty()
@@ -302,12 +300,12 @@ fun ExpenseListTab(
 
         val addInteraction = remember { MutableInteractionSource() }
 
-        // Adding belongs to the list at rest; a selection replaces it with the actions in the
-        // header, and scrolling down takes it out of the way so the list has the page to itself.
-        // The button leaves downwards and comes back the same way, on the theme's own springs,
-        // rather than appearing and disappearing between frames.
+        // Adding belongs to the list, so only a selection takes it away: the header scrolling
+        // out of the way is not a reason to lose the one thing the page is for. The button
+        // leaves downwards and comes back the same way, on the theme's own springs, rather than
+        // appearing and disappearing between frames.
         AnimatedVisibility(
-            visible = !selection.active && !headerCollapsed,
+            visible = !selection.active,
             // SwiftUI's `.move(edge: .bottom).combined(with: .opacity)`, with a touch of scale:
             // the button is pushed off the bottom when a selection opens and springs back when it
             // ends. The move is spatial and the opacity an effect, so they run on their own specs
@@ -320,8 +318,9 @@ fun ExpenseListTab(
                 fadeOut(SpliitMotion.effectsFast()),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                // Clear of the dock without drifting away from it: a thumb's gap, no more.
-                .padding(end = 20.dp, bottom = 100.dp),
+                // The same thumb's gap the home screen's button keeps: there is no dock under it
+                // to clear any more.
+                .padding(end = 20.dp, bottom = 20.dp),
         ) {
             FloatingActionButton(
                 onClick = onAdd,
