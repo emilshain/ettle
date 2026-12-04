@@ -127,19 +127,31 @@ object SpliitMotion {
     val EmphasizedDecelerate: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val EmphasizedAccelerate: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
+    /**
+     * How far the page behind a push gives way: a third of its width, the distance iOS moves
+     * the outgoing view controller. That is what makes a push read as depth rather than as a
+     * curtain over the old page; the arriving page is the one that crosses the whole screen.
+     */
+    const val PageParallax = 0.3f
+
     const val SHORT_MILLIS = 150
     const val MEDIUM_MILLIS = 250
     const val LONG_MILLIS = 400
 
     /**
-     * The spring a whole page moves on: SwiftUI's `.smooth`.
+     * The spring a whole page moves on.
      *
-     * `.smooth` is the preset Apple uses for a screen arriving, and it is what a push should
-     * feel like — a page that takes about a third of a second to land, rather than the 700
-     * stiffness this used to be, which snapped the page home while the eye was still following
-     * it. Every page transition in the app uses this one spring, including the parts of a push
-     * that are not the slide itself (the group page rising into its header's strip), so nothing
-     * in one transition can arrive on a different curve from the rest of it.
+     * A push is the system's own transition, and iOS makes it in about a third of a second: the
+     * arriving page crosses the screen while the one behind it gives up [PageParallax] of its
+     * width. A critically damped spring with a 0.34 s response is 90% there at 0.21 s and at
+     * rest by 0.36 s — the same movement, with the spring's advantage that it carries the
+     * velocity of an interrupted gesture rather than restarting from a keyframe.
+     *
+     * This used to be `smooth()` (SwiftUI's 0.5 response), which took ~0.53 s to settle: half
+     * again as long as the system it imitates, and long enough that every push read as slow.
+     * Every page transition in the app uses this one spring, including the parts of a push that
+     * are not the slide itself (the group page rising into its header's strip), so nothing in
+     * one transition can arrive on a different curve from the rest of it.
      *
      * It stays critically damped, and a spring rather than a duration, on purpose:
      *
@@ -151,15 +163,15 @@ object SpliitMotion {
      *   animation scale is touched; a timed tween is the first thing to disappear when it is,
      *   and a push that does not move at all reads as broken rather than fast.
      *
-     * The outgoing page travels a quarter of the distance, so it settles first and the page
-     * arriving is the one that lands.
+     * The outgoing page travels a third of the distance, as iOS's does, so the page arriving is
+     * the one that lands.
      */
-    fun <T> pageSlide(): FiniteAnimationSpec<T> = smooth()
+    fun <T> pageSlide(): FiniteAnimationSpec<T> = swiftSpring(response = 0.34f, dampingRatio = 1f)
 
     /** The incoming page of a push (or of a pop, mirrored). */
     fun pageEnter(forward: Boolean): EnterTransition = slideInHorizontally(
         animationSpec = pageSlide(),
-    ) { width -> if (forward) width else -width / 4 }
+    ) { width -> if (forward) width else (-width * PageParallax).toInt() }
 
     /**
      * A whole push or pop, as one transition, with the two pages in the right order.
@@ -200,7 +212,7 @@ object SpliitMotion {
      */
     fun pageExit(forward: Boolean): ExitTransition = slideOutHorizontally(
         animationSpec = pageSlide(),
-    ) { width -> if (forward) -width / 4 else width }
+    ) { width -> if (forward) (-width * PageParallax).toInt() else width }
 
     // SwiftUI's spring presets.
     //
