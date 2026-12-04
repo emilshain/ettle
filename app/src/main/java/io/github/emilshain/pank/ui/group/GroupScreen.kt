@@ -487,7 +487,6 @@ fun GroupScreen(
                 // scrolls under it, so the first card can start where the header ends.
                 Column(
                     modifier = Modifier
-                        .graphicsLayer { alpha = headerAlpha }
                         // The bar sits in the Scaffold's own top-bar slot, which already draws
                         // it above the pages. Raising it further put it over the pages while
                         // they slide in and out, so the transition played underneath it.
@@ -717,6 +716,12 @@ fun GroupScreen(
                 // the group's name and it leaves when the page is read, while the tabs are how
                 // the page is chosen and stay where the thumb left them.
                 AnimatedVisibility(
+                    // Only the strip the tabs sit in fades as a page is pushed over it. The bar
+                    // above it is the group's real heading: it stays at full strength until the
+                    // arriving page covers it, because a heading that fades while it is still
+                    // the only thing on screen reads as the group leaving before the page has
+                    // arrived. The fade stops where the heading begins.
+                    modifier = Modifier.graphicsLayer { alpha = headerAlpha },
                     // The tabs stay for every page this one pushes — an expense, the settlements,
                     // the group's settings — and leave only for a selection, which is about the
                     // page it was started on, and for search, which grows over the page.

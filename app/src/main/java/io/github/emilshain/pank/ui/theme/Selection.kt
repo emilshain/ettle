@@ -1,18 +1,16 @@
 package io.github.emilshain.pank.ui.theme
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -23,7 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
@@ -85,46 +84,35 @@ class SelectionState {
  * there is no second thing to hit.
  */
 @Composable
-fun SelectionCircle(selected: Boolean, modifier: Modifier = Modifier) {
-    // The pick is the accent, filled, with its own on-colour as the tick: the one mark on the
-    // page that is not a card, a background or a divider is the one that says what was picked.
-    val fill by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            Color.Transparent
-        },
-        animationSpec = SpliitMotion.effectsDefault(),
-        label = "selection circle fill",
-    )
-    val edge by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outline
-        },
-        animationSpec = SpliitMotion.effectsDefault(),
-        label = "selection circle edge",
-    )
-
-    Box(
-        modifier = modifier
-            .size(22.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .border(2.dp, edge, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) {
-            // Material's filled check, at the weight the expressive selection indicator uses:
-            // the outlined one at 14dp read as an old checkbox glyph inside the circle.
-            Icon(
-                Icons.Filled.Check,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onPrimary,
-            )
-        }
+fun SelectionCircle(
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    /** Read out by a picker with no row text of its own, such as a section's checkbox. */
+    contentDescription: String? = null,
+) {
+    // Google's filled check_circle, the mark Material's own checkbox is drawn with: the disc is
+    // the accent and the tick is cut out of it, so the state is one glyph rather than a border
+    // and a tick that have to agree with each other. Unpicked stays a hollow ring, the size of
+    // the disc, so a row's trailing edge does not move when the selection opens.
+    if (selected) {
+        Icon(
+            Icons.Filled.CheckCircle,
+            contentDescription = contentDescription,
+            modifier = modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                // The hollow ring is a control too: a picker with no row text of its own still
+                // has to be able to say what it is before it is picked.
+                .semantics {
+                    if (contentDescription != null) this.contentDescription = contentDescription
+                },
+        )
     }
 }
 

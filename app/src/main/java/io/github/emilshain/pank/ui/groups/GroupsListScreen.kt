@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Star
@@ -54,10 +55,9 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.Icons
@@ -259,6 +259,13 @@ fun GroupsListScreen(
         }
     }
 
+    // What the selection's actions would do, as a set rather than per row: every chosen group
+    // starred means the star would take the star away, and the icon has to say that. It is the
+    // same rule the rows' own swipe uses, so the header and the gesture cannot disagree.
+    val chosenGroups = model.groups.filter { it.groupId in selection.ids }
+    val everyChosenStarred = chosenGroups.isNotEmpty() && chosenGroups.all { it.isStarred }
+    val everyChosenArchived = chosenGroups.isNotEmpty() && chosenGroups.all { it.isArchived }
+
     // The header is a Material 3 top bar with a scroll behaviour of its own — the way the
     // reference app hides its headers: the bar leaves as the list goes down and is back the
     // moment it goes up, and it is the list's own scroll that decides, so a drag anywhere on
@@ -324,33 +331,27 @@ fun GroupsListScreen(
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = {
-                                val present = matches.map { it.groupId }
-                                if (selection.containsAll(present)) {
-                                    selection.clear()
-                                } else {
-                                    selection.selectAll(present)
-                                }
-                            },
-                        ) {
-                            Icon(
-                                Icons.Outlined.SelectAll,
-                                contentDescription = "Select all",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
                         IconButton(onClick = { starSelection() }) {
                             Icon(
-                                Icons.Outlined.Star,
-                                contentDescription = "Star or unstar",
+                                // Unstarring is the hollow star, so the icon is the state the
+                                // set is heading for rather than the one it is in.
+                                if (everyChosenStarred) Icons.Outlined.StarBorder else Icons.Filled.Star,
+                                contentDescription = if (everyChosenStarred) "Unstar" else "Star",
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }
                         IconButton(onClick = { archiveSelection() }) {
                             Icon(
-                                Icons.Outlined.Archive,
-                                contentDescription = "Archive or unarchive",
+                                if (everyChosenArchived) {
+                                    Icons.Outlined.Unarchive
+                                } else {
+                                    Icons.Outlined.Archive
+                                },
+                                contentDescription = if (everyChosenArchived) {
+                                    "Unarchive"
+                                } else {
+                                    "Archive"
+                                },
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }
@@ -756,7 +757,12 @@ private data class Handover(
 private sealed interface ListRow {
     val key: Any
 
-    data class Header(val text: String, val presence: Float = 1f) : ListRow {
+    data class Header(
+        val text: String,
+        val presence: Float = 1f,
+        /** The groups the section holds, for its own checkbox. */
+        val ids: List<String> = emptyList(),
+    ) : ListRow {
         override val key: Any get() = "header:$text"
     }
 
@@ -863,7 +869,7 @@ private fun GroupsList(
                     members[0].groupId == handover?.group?.groupId -> 1f - handoverProgress.value
                 else -> 1f
             }
-            add(ListRow.Header(title, headerPresence))
+            add(ListRow.Header(title, headerPresence, members.map { it.groupId }))
 
             // The copy takes the slot of the row it came from. Once the action has moved that row
             // out of this section, the slot is taken from the index it used to have, clamped to
@@ -942,6 +948,19 @@ private fun GroupsList(
                         presence = row.presence,
                         restHeight = headerHeight,
                         onMeasured = { headerHeight = it },
+                        selecting = selection.active && row.ids.isNotEmpty(),
+                        selected = row.ids.isNotEmpty() &&
+                            row.ids.all { it in selection },
+                        // An all-or-nothing pick, like the swipe and the header's own actions:
+                        // a section that is fully picked is unpicked by the same tap.
+                        onToggle = {
+                            val all = row.ids.isNotEmpty() && row.ids.all { it in selection }
+                            if (all) {
+                                row.ids.forEach { selection.toggle(it) }
+                            } else {
+                                selection.selectAll(selection.ids + row.ids)
+                            }
+                        },
                     )
 
                     // A copy of the row that is leaving, drawn as the swipe left it: the
@@ -1053,6 +1072,10 @@ private fun SectionHeader(
     /** The height of a header at rest, for one that is being given a height; 0 while unknown. */
     restHeight: Int = 0,
     onMeasured: (Int) -> Unit = {},
+    /** A selection is open, so the section offers to pick or unpick all of itself. */
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onToggle: () -> Unit = {},
 ) {
     var ownHeight by remember { mutableStateOf(0) }
     val density = LocalDensity.current
@@ -1075,17 +1098,52 @@ private fun SectionHeader(
                 }
             },
     ) {
-        Text(
-            text = text,
-            style = SpliitType.SectionHeader,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(
-                start = SpliitDimens.SectionLabelStart,
-                end = SpliitDimens.SectionLabelStart,
-                top = SpliitDimens.SectionLabelTop,
-                bottom = SpliitDimens.RowPaddingVertical,
-            ),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = text,
+                style = SpliitType.SectionHeader,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(
+                        start = SpliitDimens.SectionLabelStart,
+                        end = SpliitDimens.Space100,
+                        top = SpliitDimens.SectionLabelTop,
+                        bottom = SpliitDimens.RowPaddingVertical,
+                    ),
+            )
+            // Picking a section is picking what is in it: a whole section in one tap, where
+            // the header's select-all used to do the lot. It is the section's own mark rather
+            // than a row's, so it sits at the section's edge, above the cards it picks.
+            if (selecting) {
+                Box(
+                    modifier = Modifier
+                        // On the rows' own axis: the screen gutter, the card's side padding,
+                        // and half the mark less half the hit box, so the section's circle sits
+                        // directly above the circles of the cards it picks.
+                        .padding(
+                            end = SpliitDimens.ScreenGutter +
+                                SpliitDimens.RowPaddingHorizontal + 11.dp - 24.dp,
+                        )
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable { onToggle() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SelectionCircle(
+                        selected = selected,
+                        contentDescription = if (selected) {
+                            "Unpick $text"
+                        } else {
+                            "Pick all of $text"
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1166,9 +1224,9 @@ private fun GroupRow(
             presence = presence,
             panelOnly = leavingSide,
             startToEnd = SwipeAction(
-                // The mark says what the row is, so the action says what it will be: a filled
-                // star for one already kept, a hollow one for one that is not.
-                icon = if (group.isStarred) Icons.Filled.Star else Icons.Outlined.Star,
+                // The mark says what the action does: a hollow star for a group that is already
+                // kept (this swipe takes the star away), a filled one for a group that is not.
+                icon = if (group.isStarred) Icons.Outlined.StarBorder else Icons.Filled.Star,
                 label = if (group.isStarred) "Unstar" else "Star",
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
