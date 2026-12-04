@@ -807,9 +807,16 @@ private fun GroupsList(
     // neither is drawn whole for the frame it takes to find out how tall it is. Without this the
     // card that had just moved was a full card for a frame and then nothing, which read as the
     // whole page bouncing before the handover had even started.
-    var restHeight by remember { mutableStateOf(0) }
+    //
+    // Held outside the snapshot on purpose. It is written from the layout pass, when a row first
+    // finds out how tall it is, and only ever read to give a height to a row that is being handed
+    // over — and a handover recomposes the list on every step of its progress anyway. As state,
+    // that first write invalidated the whole list while it was being measured: every row
+    // recomposed and the page was measured a second time, on the very frame it appears, which is
+    // the frame a pop back to this list is judged on.
+    val restHeight = remember { intArrayOf(0) }
     // The same for a section header, which takes up room a handover has to give back too.
-    var headerHeight by remember { mutableStateOf(0) }
+    val headerHeight = remember { intArrayOf(0) }
 
     LaunchedEffect(handover) {
         val moving = handover ?: return@LaunchedEffect
@@ -946,8 +953,8 @@ private fun GroupsList(
                     is ListRow.Header -> SectionHeader(
                         text = row.text,
                         presence = row.presence,
-                        restHeight = headerHeight,
-                        onMeasured = { headerHeight = it },
+                        restHeight = headerHeight[0],
+                        onMeasured = { headerHeight[0] = it },
                         selecting = selection.active && row.ids.isNotEmpty(),
                         selected = row.ids.isNotEmpty() &&
                             row.ids.all { it in selection },
@@ -976,7 +983,7 @@ private fun GroupsList(
                         interactive = false,
                         leavingSide = row.handover.side,
                         presence = handoverProgress.value,
-                        restHeight = restHeight,
+                        restHeight = restHeight[0],
                         onClick = {},
                         onToggle = {},
                         onLongPress = {},
@@ -1000,9 +1007,9 @@ private fun GroupsList(
                         } else {
                             1f
                         },
-                        restHeight = restHeight,
+                        restHeight = restHeight[0],
                         // The height the list hands to a row that is moving.
-                        onMeasured = { if (it > 0) restHeight = it },
+                        onMeasured = { if (it > 0) restHeight[0] = it },
                         onClick = {
                             if (selection.active) selection.toggle(row.group.groupId)
                             else onOpenGroup(row.group.groupId)
@@ -1077,9 +1084,9 @@ private fun SectionHeader(
     selected: Boolean = false,
     onToggle: () -> Unit = {},
 ) {
-    var ownHeight by remember { mutableStateOf(0) }
+    val ownHeight = remember { intArrayOf(0) }
     val density = LocalDensity.current
-    val countedHeight = if (restHeight > 0) restHeight else ownHeight
+    val countedHeight = if (restHeight > 0) restHeight else ownHeight[0]
     val height = if (presence < 1f && countedHeight > 0) {
         with(density) { (countedHeight * presence.coerceIn(0f, 1f)).toDp() }
     } else {
@@ -1093,7 +1100,7 @@ private fun SectionHeader(
             .drawWithContent { clipRect { this@drawWithContent.drawContent() } }
             .onSizeChanged {
                 if (presence >= 1f) {
-                    ownHeight = it.height
+                    ownHeight[0] = it.height
                     onMeasured(it.height)
                 }
             },
@@ -1200,12 +1207,12 @@ private fun GroupRow(
     // corners and its bottom edge moving with it. What the card holds is not resized to match:
     // the row keeps the layout it was given and the card's shape cuts it off, so nothing in it is
     // squeezed thinner on the way out.
-    var cardHeight by remember { mutableStateOf(0) }
+    val cardHeight = remember { intArrayOf(0) }
     val density = LocalDensity.current
     // The height to count from: this row's own while it is at rest, or the height the list last
     // saw a card at rest. A row that has just moved has no height of its own yet, and being given
     // none of it is what drew it whole for a frame before the handover began.
-    val countedHeight = if (restHeight > 0) restHeight else cardHeight
+    val countedHeight = if (restHeight > 0) restHeight else cardHeight[0]
     val height = if (presence < 1f) {
         with(density) { (countedHeight * presence.coerceIn(0f, 1f)).toDp() }
     } else {
@@ -1264,7 +1271,7 @@ private fun GroupRow(
                     // the height a handover's other half counts from.
                     .onSizeChanged {
                         if (presence >= 1f) {
-                            cardHeight = it.height
+                            cardHeight[0] = it.height
                             onMeasured(it.height)
                         }
                     }
@@ -1354,7 +1361,6 @@ private fun GroupRow(
                 }
             }
         }
-
     }
 }
 
