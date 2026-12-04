@@ -248,6 +248,7 @@ suspend fun GroupScreenModel.loadGroup(client: TrpcClient) {
     try {
         val loaded = client.call(SpliitApi.group(groupId)).group
         isOffline = false
+        readFailed = false
         cachedAt = null
         if (loaded == null) {
             groupFailure = "This group no longer exists on this server."
@@ -268,7 +269,10 @@ suspend fun GroupScreenModel.loadGroup(client: TrpcClient) {
         throw error
     } catch (error: Exception) {
         groupFailure = Failures.message(error)
-        if (group != null && isOfflineNetworkFailure(error)) isOffline = true
+        if (group != null && isOfflineNetworkFailure(error)) {
+            isOffline = true
+            readFailed = true
+        }
     }
 }
 
@@ -285,7 +289,10 @@ suspend fun GroupScreenModel.loadFirstPage(client: TrpcClient) {
     } catch (error: Exception) {
         expensesFailure = Failures.message(error)
         didLoadExpenses = true
-        if (expenses.isNotEmpty() && isOfflineNetworkFailure(error)) isOffline = true
+        if (expenses.isNotEmpty() && isOfflineNetworkFailure(error)) {
+            isOffline = true
+            readFailed = true
+        }
     }
 }
 

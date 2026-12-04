@@ -146,10 +146,10 @@ fun ExpressiveMenu(
                     scaleY = scale
                     transformOrigin = origin
                     this.alpha = alpha
-                    shadowElevation = SpliitElevation.Menu.toPx()
-                    this.shape = shape
-                    clip = false
                 }
+                // The M3 Expressive shadow, the same one the add buttons cast: drawn under the
+                // menu's own layer, from the shape it ends at.
+                .m3eShadow(shape = shape, elevation = SpliitElevation.Menu)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .padding(4.dp),

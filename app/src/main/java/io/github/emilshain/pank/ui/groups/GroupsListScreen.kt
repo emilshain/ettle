@@ -56,6 +56,7 @@ import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Unarchive
@@ -137,6 +138,7 @@ import io.github.emilshain.pank.ui.theme.stackedCardShape
 import io.github.emilshain.pank.ui.theme.SpliitDimens
 import io.github.emilshain.pank.ui.theme.SpliitElevation
 import io.github.emilshain.pank.ui.theme.SpliitMotion
+import io.github.emilshain.pank.ui.theme.m3eShadow
 import io.github.emilshain.pank.ui.theme.SpliitPalette
 import io.github.emilshain.pank.ui.theme.SpliitTranslucency
 import io.github.emilshain.pank.ui.theme.SpliitType
@@ -265,6 +267,18 @@ fun GroupsListScreen(
     val chosenGroups = model.groups.filter { it.groupId in selection.ids }
     val everyChosenStarred = chosenGroups.isNotEmpty() && chosenGroups.all { it.isStarred }
     val everyChosenArchived = chosenGroups.isNotEmpty() && chosenGroups.all { it.isArchived }
+    // Archive and unarchive are one action pointing two ways. With both kinds picked at once
+    // there is no single thing the button would do, so it is not offered at all rather than
+    // standing for one of the two and quietly applying to only half of what is picked.
+    val archiveTarget: Boolean? = when {
+        chosenGroups.isEmpty() -> null
+        everyChosenArchived -> true
+        chosenGroups.none { it.isArchived } -> false
+        else -> null
+    }
+    // What a "select all" would pick: the list as it is shown, search field included.
+    val shownGroupIds = matches.map { it.groupId }
+    val everyShownChosen = selection.containsAll(shownGroupIds)
 
     // The header is a Material 3 top bar with a scroll behaviour of its own — the way the
     // reference app hides its headers: the bar leaves as the list goes down and is back the
@@ -340,17 +354,28 @@ fun GroupsListScreen(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }
-                        IconButton(onClick = { archiveSelection() }) {
+                        if (archiveTarget != null) {
+                            IconButton(onClick = { archiveSelection() }) {
+                                Icon(
+                                    if (archiveTarget) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                                    contentDescription = if (archiveTarget) "Unarchive" else "Archive",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        // Everything the list is showing, in one tap — the same control the
+                        // group page's selection bar carries, in the same place.
+                        IconButton(
+                            onClick = {
+                                if (everyShownChosen) selection.clear() else selection.selectAll(shownGroupIds)
+                            },
+                        ) {
                             Icon(
-                                if (everyChosenArchived) {
-                                    Icons.Outlined.Unarchive
+                                Icons.Outlined.SelectAll,
+                                contentDescription = if (everyShownChosen) {
+                                    "Clear selection"
                                 } else {
-                                    Icons.Outlined.Archive
-                                },
-                                contentDescription = if (everyChosenArchived) {
-                                    "Unarchive"
-                                } else {
-                                    "Archive"
+                                    "Select all"
                                 },
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -629,8 +654,11 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
         label = "add button content",
     )
 
+    // The Scaffold puts its button 16dp off the edges; 4 more on both sides lands it at the
+    // same 20dp the expense page's add button keeps, so the two sit in the same place on screen
+    // and the thumb finds them at the same reach.
     Column(
-        modifier = Modifier.padding(end = 4.dp, bottom = 8.dp),
+        modifier = Modifier.padding(end = 4.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.End,
     ) {
         actions.forEachIndexed { index, action ->
@@ -656,9 +684,9 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
         FloatingActionButton(
             onClick = { open = !open },
             interactionSource = fabInteraction,
-            // Off the Scaffold's own 16dp corner by the same 4dp/8dp the expense list's add
-            // button sits in from its edges, so the two land in the same place on screen.
-            modifier = Modifier.pressScale(fabInteraction),
+            modifier = Modifier
+                .m3eShadow(RoundedCornerShape(corner))
+                .pressScale(fabInteraction),
             shape = RoundedCornerShape(corner),
             containerColor = containerColor,
             contentColor = contentColor,

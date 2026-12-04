@@ -3,14 +3,22 @@ package io.github.emilshain.pank.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 
 /** How much room an amount takes, matching the reference's four money roles. */
 enum class MoneySize { HERO, LEAD, ROW, SUPPORT }
@@ -98,18 +106,52 @@ private fun moneyStyle(size: MoneySize): TextStyle = when (size) {
  * that were meant.
  */
 @Composable
-fun DateBucketHeader(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text.uppercase(),
-        style = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
-            letterSpacing = 0.8.sp,
-        ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
-    )
+fun DateBucketHeader(
+    text: String,
+    modifier: Modifier = Modifier,
+    /** True while a selection is open, so the date can be taken as a whole. */
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onToggle: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text.uppercase(),
+            style = TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                letterSpacing = 0.8.sp,
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        if (selecting && onToggle != null) {
+            // The same mark a card wears, on its own touch target: a date is a set of expenses,
+            // and this takes all of them at once.
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onToggle),
+                contentAlignment = Alignment.Center,
+            ) {
+                SelectionCircle(
+                    selected = selected,
+                    contentDescription = if (selected) {
+                        "Clear $text"
+                    } else {
+                        "Select every expense on $text"
+                    },
+                )
+            }
+        }
+    }
 }
 
 /** The accent, for a link-like action. */

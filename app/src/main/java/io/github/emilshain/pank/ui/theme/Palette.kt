@@ -2,6 +2,7 @@ package io.github.emilshain.pank.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.draw.shadow
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -12,7 +13,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.materialkolor.hct.Hct
@@ -20,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.emilshain.pank.data.local.AppearancePalette
@@ -320,6 +324,9 @@ val LocalSpliitColors = staticCompositionLocalOf { BrandLight }
  * keeps Material's own shadow. Those are the numbers below; keep them few.
  */
 object SpliitElevation {
+    /** The add buttons: the one control the page is always meant to see floating over it. */
+    val Fab = 6.dp
+
     /** Menus and other anchored popups above the page. */
     val Menu = 6.dp
 
@@ -329,6 +336,27 @@ object SpliitElevation {
     /** The undo bar, the one bar that briefly covers the content. */
     val Bar = 4.dp
 }
+
+/**
+ * The M3 Expressive shadow a floating control casts.
+ *
+ * Expressive separates by tone first (see [SpliitElevation]) and spends a shadow only where
+ * something really does float over the page. When it does, the shadow is the deep, tinted one
+ * its own surfaces use: the control's colour, not a neutral grey, so it reads as the thing
+ * sitting above the page rather than a smudge behind it. The add buttons and the menus are the
+ * only three places the app has one.
+ */
+@Composable
+fun Modifier.m3eShadow(
+    shape: Shape,
+    elevation: Dp = SpliitElevation.Fab,
+): Modifier = shadow(
+    elevation = elevation,
+    shape = shape,
+    // Not clipped: the control already clips its own content to this shape, and clipping here
+    // would cut the shadow off at the edge it is drawn from.
+    clip = false,
+)
 
 /**
  * Text styles the port needs by name.

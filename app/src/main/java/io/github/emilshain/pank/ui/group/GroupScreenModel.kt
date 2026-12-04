@@ -97,6 +97,15 @@ class GroupScreenModel(
      * [cachedAt], and nothing new has been read.
      */
     var isOffline by mutableStateOf(false)
+
+    /**
+     * True once a read in this visit has actually failed to reach the instance.
+     *
+     * [isOffline] also means "this copy came from the disk", which is true for the moment a
+     * snapshot is put up while the network is asked — that is not news. This is: the header
+     * saying the group is offline before anything has gone wrong was simply wrong.
+     */
+    var readFailed by mutableStateOf(false)
         internal set
 
     /** When the snapshot on screen was taken, when [isOffline]. */

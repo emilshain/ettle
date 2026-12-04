@@ -75,6 +75,7 @@ import io.github.emilshain.pank.ui.theme.SkeletonRow
 import io.github.emilshain.pank.ui.theme.stackedCardShape
 import io.github.emilshain.pank.ui.theme.SpliitDimens
 import io.github.emilshain.pank.ui.theme.SpliitMotion
+import io.github.emilshain.pank.ui.theme.m3eShadow
 import io.github.emilshain.pank.ui.theme.SpliitType
 import java.util.Locale
 import kotlin.math.abs
@@ -225,7 +226,25 @@ fun ExpenseListTab(
 
                         sections.forEach { section ->
                             item(key = "header-${section.date}") {
-                                DateBucketHeader(section.title)
+                                // A date is a set of expenses, so a selection can take the whole
+                                // of it in one tap — the same control a section header has on the
+                                // home list, in the same place, and only while a selection is open.
+                                val dayIds = section.expenses.map { it.id }
+                                val dayChosen = selection.containsAll(dayIds)
+                                DateBucketHeader(
+                                    text = section.title,
+                                    selecting = selection.active && dayIds.isNotEmpty(),
+                                    selected = dayChosen,
+                                    onToggle = {
+                                        if (dayChosen) {
+                                            dayIds.forEach { id ->
+                                                if (id in selection) selection.toggle(id)
+                                            }
+                                        } else {
+                                            selection.selectAll(selection.ids + dayIds)
+                                        }
+                                    },
+                                )
                             }
                             itemsIndexed(
                                 items = section.expenses,
@@ -324,7 +343,11 @@ fun ExpenseListTab(
         ) {
             FloatingActionButton(
                 onClick = onAdd,
-                modifier = Modifier.pressScale(addInteraction),
+                // The M3 Expressive shadow, and the same 20dp the home page's add button keeps
+                // from the edges of its page.
+                modifier = Modifier
+                    .m3eShadow(RoundedCornerShape(SpliitDimens.FabCorner))
+                    .pressScale(addInteraction),
                 interactionSource = addInteraction,
                 shape = RoundedCornerShape(SpliitDimens.FabCorner),
                 containerColor = MaterialTheme.colorScheme.primary,

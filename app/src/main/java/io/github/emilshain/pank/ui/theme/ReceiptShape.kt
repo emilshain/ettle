@@ -36,13 +36,16 @@ class TornReceiptShape(
             lineTo(size.width, bottom)
 
             // Teeth along the bottom, alternating between the card's edge and the tear's point.
+            // Every side is vertical or horizontal and every point a right angle, so the tear
+            // reads as a cut rather than as a saw. The path is at (width, bottom) here.
             var x = size.width
-            var pointingDown = true
+            var down = true
             while (x > 0f) {
                 val next = (x - tooth).coerceAtLeast(0f)
-                lineTo(next, if (pointingDown) size.height else bottom)
+                lineTo(x, if (down) size.height else bottom)
+                lineTo(next, if (down) size.height else bottom)
                 x = next
-                pointingDown = !pointingDown
+                down = !down
             }
 
             lineTo(0f, bottom)
