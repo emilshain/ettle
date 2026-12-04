@@ -84,18 +84,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -156,8 +150,6 @@ private enum class GroupDestination { TABS, SEARCH, SETTINGS, DETAIL, SETTLEMENT
 /** The page the group screen is on, as far as the screen-to-screen transition is concerned. */
 private enum class GroupPage { MAIN, SETTINGS, DETAIL, SETTLEMENTS }
 
-/** How far above the tab strip the header's background starts fading under a pushed page. */
-private val BandAboveTabs = 12.dp
 
 /**
  * A group: its expenses, its balances, what it has spent, its notes, and who the person holding
@@ -494,57 +486,21 @@ fun GroupScreen(
             topBar = {
                 // The bar is part of the header, not a thing floating over the pages: nothing
                 // scrolls under it, so the first card can start where the header ends.
-                val headerBackground = MaterialTheme.colorScheme.background
-                // How tall the tab strip's own block is, measured rather than assumed: the fade
-                // below has to begin above it and end under it, gap and all.
-                var stripHeight by remember { mutableStateOf(0) }
-                val bandAbove = with(LocalDensity.current) { BandAboveTabs.toPx() }
                 Column(
                     modifier = Modifier
                         // The bar sits in the Scaffold's own top-bar slot, which already draws
                         // it above the pages. Raising it further put it over the pages while
                         // they slide in and out, so the transition played underneath it.
-                        //
-                        // The header's background is painted here rather than by the bar, so it
-                        // can fade where a pushed page rises into it: solid down to the strip,
-                        // then thinning to nothing across the strip and the gap under it. A page
-                        // sliding over the header is the one time the background may go — the
-                        // colour itself never does.
-                        .drawBehind {
-                            val band = (stripHeight + bandAbove).coerceAtLeast(0f)
-                            val start = (size.height - band).coerceIn(0f, size.height)
-                            if (start > 0f) {
-                                drawRect(
-                                    color = headerBackground,
-                                    size = Size(size.width, start),
-                                )
-                            }
-                            if (start < size.height) {
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            headerBackground,
-                                            headerBackground.copy(alpha = headerAlpha),
-                                        ),
-                                        startY = start,
-                                        endY = size.height,
-                                    ),
-                                    topLeft = Offset(0f, start),
-                                    size = Size(size.width, size.height - start),
-                                )
-                            }
-                        },
+                        .background(MaterialTheme.colorScheme.background),
                 ) {
                 // The bar's slots all leave the same way: the back arrow, the name and its
                 // subtitle, and the actions ride up and out through the bar's top edge as it
                 // collapses, instead of its bottom edge cutting them off one by one.
                 val leavingTheBar = Modifier.topBarExit { scrollBehavior.state.heightOffset }
                 CenterAlignedTopAppBar(
-                // Painted by the header above, which is what fades; the bar itself draws
-                // nothing, so the two cannot disagree about the colour of the top of the page.
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
                 ),
                 // A selection holds the bar open: its actions are the whole point of it, and
                 // scrolling the list must not take them off the screen.
@@ -768,9 +724,7 @@ fun GroupScreen(
                     // arriving page covers it, because a heading that fades while it is still
                     // the only thing on screen reads as the group leaving before the page has
                     // arrived. The fade stops where the heading begins.
-                    modifier = Modifier
-                        .graphicsLayer { alpha = headerAlpha }
-                        .onSizeChanged { stripHeight = it.height },
+                    modifier = Modifier.graphicsLayer { alpha = headerAlpha },
                     // The tabs stay for every page this one pushes — an expense, the settlements,
                     // the group's settings — and leave only for a selection, which is about the
                     // page it was started on, and for search, which grows over the page.

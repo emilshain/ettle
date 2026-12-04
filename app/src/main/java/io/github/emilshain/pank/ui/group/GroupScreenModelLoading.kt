@@ -284,6 +284,10 @@ suspend fun GroupScreenModel.loadFirstPage(client: TrpcClient) {
         nextCursor = response.nextCursor
         expensesFailure = null
         didLoadExpenses = true
+        // A page that came back proves the server is reachable again: the refresh is what
+        // puts the label away once the group has been reopened in the same visit.
+        isOffline = false
+        readFailed = false
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
