@@ -2,7 +2,6 @@ package io.github.emilshain.pank.ui.search
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.data.model.ExpenseListItem
@@ -103,10 +103,15 @@ fun ExpenseSearchTab(
         if (payerFilter != null && model.hasMoreSearchResults) model.loadNextSearchPage()
     }
 
+    // Read where it is drawn: `Modifier.background(color.copy(alpha = reveal.value))` reads the
+    // animation during composition, so the entire page — field, results, empty state — was
+    // recomposed on every frame of its arrival. The backdrop belongs to the draw phase, and only
+    // it should change per frame.
+    val backdrop = MaterialTheme.colorScheme.background
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = reveal.value))
+            .drawBehind { drawRect(backdrop, alpha = reveal.value) }
             .imePadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {

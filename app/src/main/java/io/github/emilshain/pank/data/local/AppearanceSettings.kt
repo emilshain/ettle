@@ -57,6 +57,21 @@ class AppearanceSettings(private val dataStore: DataStore<Preferences>) {
         } ?: AppearancePalette.Spliit
     }
 
+    /**
+     * Whether the app should reach its states without animating between them.
+     *
+     * Off by default: the motion is the app's design, not a decoration, and a phone that can draw
+     * it should show it. It is here for older or slower phones, and for anyone the movement
+     * bothers — the same switch ArchiveTune puts in its appearance settings.
+     */
+    val reduceMotion: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[REDUCE_MOTION] ?: false
+    }
+
+    suspend fun setReduceMotion(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[REDUCE_MOTION] = enabled }
+    }
+
     suspend fun setTheme(choice: ThemeChoice) {
         dataStore.edit { preferences -> preferences[THEME] = choice.name.lowercase() }
     }
@@ -73,5 +88,6 @@ class AppearanceSettings(private val dataStore: DataStore<Preferences>) {
         val THEME: Preferences.Key<String> = stringPreferencesKey("theme")
         val PALETTE: Preferences.Key<String> = stringPreferencesKey("palette")
         val DYNAMIC_COLOR: Preferences.Key<Boolean> = booleanPreferencesKey("dynamic_color")
+        val REDUCE_MOTION: Preferences.Key<Boolean> = booleanPreferencesKey("reduce_motion")
     }
 }

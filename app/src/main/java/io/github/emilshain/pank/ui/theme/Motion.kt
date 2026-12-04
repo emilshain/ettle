@@ -10,6 +10,7 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -46,13 +47,34 @@ import kotlin.math.pow
  */
 object SpliitMotion {
 
+    /**
+     * When true, every spec below collapses to [snap]: the same states, reached in one frame.
+     *
+     * ArchiveTune's "Disable animations" switch, which is what this is modelled on. It is a
+     * process-wide flag rather than a composition local because a spec is built in a dozen
+     * places that are not composables (an `AnimatedVisibility`'s enter and exit, a lazy list's
+     * placement spec, a swipe's settle) and threading a parameter through all of them would make
+     * every screen know about a setting that is about the phone, not about its content.
+     *
+     * The app root sets it before the screens compose, so a toggle takes effect on the next
+     * animation started — a push, a menu, a row leaving. Motion already in flight finishes on
+     * the spec it began with, which is the right way round: a half-slid page must not jump.
+     */
+    @Volatile
+    var reduced: Boolean = false
+        private set
+
+    fun setReduced(value: Boolean) {
+        reduced = value
+    }
+
     /** Position, size and shape. Partly covering the screen: sheets, tab content, bars. */
     fun <T> spatialDefault(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.78f, stiffness = 420f)
+        if (reduced) snap() else spring(dampingRatio = 0.78f, stiffness = 420f)
 
     /** Small things reacting to a touch: a pressed control, a checkbox, a slice of a bar. */
     fun <T> spatialFast(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.80f, stiffness = 900f)
+        if (reduced) snap() else spring(dampingRatio = 0.80f, stiffness = 900f)
 
     /**
      * A size changing — a row's height as it leaves or arrives.
@@ -67,7 +89,7 @@ object SpliitMotion {
 
     /** Whole screens arriving or leaving. Slower, and a touch more bounce is visible on the way. */
     fun <T> spatialSlow(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.74f, stiffness = 260f)
+        if (reduced) snap() else spring(dampingRatio = 0.74f, stiffness = 260f)
 
     /**
      * A control answering a finger: the dip of a card or a button under a press.
@@ -90,11 +112,11 @@ object SpliitMotion {
 
     /** Colour and opacity. No overshoot: a fading surface that bounces looks like a glitch. */
     fun <T> effectsDefault(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1600f)
+        if (reduced) snap() else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1600f)
 
     /** The same, for things that must be gone before the user notices they were there. */
     fun <T> effectsFast(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 3800f)
+        if (reduced) snap() else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 3800f)
 
     /**
      * Material's "emphasized" curves, for the few places a duration is the right tool — a
@@ -199,6 +221,7 @@ object SpliitMotion {
 
     /** A spring written the way SwiftUI writes one: `.spring(response: 0.4, dampingFraction: 0.8)`. */
     fun <T> swiftSpring(response: Float, dampingRatio: Float): FiniteAnimationSpec<T> {
+        if (reduced) return snap()
         val stiffness = (2.0 * PI / response).pow(2.0).toFloat()
         return spring(dampingRatio = dampingRatio, stiffness = stiffness)
     }

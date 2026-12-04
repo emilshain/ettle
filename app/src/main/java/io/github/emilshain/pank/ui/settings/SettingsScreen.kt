@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
@@ -187,6 +188,7 @@ private fun AppearancePage(
     val theme by container.appearance.theme.collectAsState(initial = ThemeChoice.System)
     val dynamicColor by container.appearance.dynamicColor.collectAsState(initial = true)
     val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Spliit)
+    val reduceMotion by container.appearance.reduceMotion.collectAsState(initial = false)
     val offersDynamicColor = SpliitPalette.supportsDynamicColor
 
     SettingsScaffold(title = "Appearance", onBack = onBack) {
@@ -224,6 +226,29 @@ private fun AppearancePage(
                     },
                 )
             }
+        }
+
+        // The switch the rest of this page's motion is read from. Above the template picker so
+        // it is found before the colours, and in its own section because it is not a colour.
+        SettingsSection("Motion") {
+            SettingsRow(
+                first = true,
+                last = true,
+                icon = Icons.Outlined.Speed,
+                title = "Reduce motion",
+                subtitle = "Turn off page and list animations",
+                onClick = {
+                    scope.launch { container.appearance.setReduceMotion(!reduceMotion) }
+                },
+                trailing = {
+                    Switch(
+                        checked = reduceMotion,
+                        onCheckedChange = { enabled ->
+                            scope.launch { container.appearance.setReduceMotion(enabled) }
+                        },
+                    )
+                },
+            )
         }
 
         // Templates are colours, so they are picked as colours: a swatch of the palette itself,

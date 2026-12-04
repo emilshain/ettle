@@ -757,7 +757,11 @@ fun GroupScreen(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
                     .padding(padding)
-                    .offset(y = -lift)
+                    // Read in the draw phase, not in composition: a whole page translating is a
+                    // graphics-layer move, and doing it with `offset` re-laid out the pager, its
+                    // lists and the bar on every frame of a push. On a slower device that alone
+                    // turned a page transition into a stutter.
+                    .graphicsLayer { translationY = -lift.toPx() }
                     // The pages draw over the bar while they slide, not under it: a page push
                     // is one page arriving, and the bar belongs to the page that is leaving.
                     .zIndex(1f),

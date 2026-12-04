@@ -38,6 +38,10 @@ fun SpliitApp(container: AppContainer) {
     val choice by container.appearance.theme.collectAsState(initial = ThemeChoice.System)
     val dynamicColor by container.appearance.dynamicColor.collectAsState(initial = true)
     val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Spliit)
+    val reduceMotion by container.appearance.reduceMotion.collectAsState(initial = false)
+    // Told before any screen below composes, so the next animation a screen starts already has
+    // the right answer. Motion in flight finishes on the spec it started with.
+    SpliitMotion.setReduced(reduceMotion)
     val dark = when (choice) {
         ThemeChoice.System -> isSystemInDarkTheme()
         ThemeChoice.Light -> false
