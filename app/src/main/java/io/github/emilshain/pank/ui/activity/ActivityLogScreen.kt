@@ -103,10 +103,11 @@ fun ActivityTab(
             val sections = model.activitySections
 
             when {
-                model.isLoadingActivities -> ActivitySkeleton()
+                model.isLoadingActivities -> ActivitySkeleton(topInset)
 
                 model.didFailToLoad || model.didFailToLoadActivities -> EmptyState(
                     art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.Sunny),
+                    modifier = Modifier.padding(top = topInset),
                     title = if (model.didFailToLoad) {
                         "Couldn’t load this group"
                     } else {
@@ -125,6 +126,7 @@ fun ActivityTab(
                 // version cannot describe has nothing to draw.
                 sections.isEmpty() -> EmptyState(
                     art = EmptyStateArt.Icon(Icons.Outlined.History, EmptyArtShape.Cookie9Sided),
+                    modifier = Modifier.padding(top = topInset),
                     title = "No activity yet",
                 )
 
@@ -309,11 +311,11 @@ private fun timestamp(time: Instant, showsDate: Boolean): String {
 
 /** The log before it arrives: a couple of days, each with its entries. */
 @Composable
-private fun ActivitySkeleton() {
+private fun ActivitySkeleton(topInset: Dp = 0.dp) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            .padding(start = 16.dp, end = 16.dp, top = topInset + 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SkeletonSection()

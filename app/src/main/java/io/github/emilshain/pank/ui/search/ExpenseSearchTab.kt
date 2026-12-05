@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.data.model.ExpenseListItem
 import io.github.emilshain.pank.data.model.Participant
@@ -81,6 +82,8 @@ fun ExpenseSearchTab(
     onQueryChange: (String) -> Unit,
     onEdit: (String) -> Unit,
     fieldMorph: Modifier = Modifier,
+    /** How much of the screen the header covers: the field starts below it, as it always did. */
+    topInset: Dp = 0.dp,
 ) {
     val trimmed = query.trim()
     var payerFilter by remember { mutableStateOf<String?>(null) }
@@ -114,7 +117,7 @@ fun ExpenseSearchTab(
             .drawBehind { drawRect(backdrop, alpha = reveal.value) }
             .imePadding(),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().padding(top = topInset)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

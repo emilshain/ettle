@@ -111,10 +111,11 @@ fun ExpenseListTab(
 
     Box(modifier = Modifier.fillMaxSize()) {
         when {
-            model.isLoadingExpenses -> ExpenseListSkeleton()
+            model.isLoadingExpenses -> ExpenseListSkeleton(topInset)
 
             model.didFailToLoad || model.didFailToLoadExpenses -> EmptyState(
                 art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.SoftBurst),
+                modifier = Modifier.padding(top = topInset),
                 title = if (model.didFailToLoad) {
                     "Couldn’t load this group"
                 } else {
@@ -127,6 +128,7 @@ fun ExpenseListTab(
 
             model.expenses.isEmpty() -> EmptyState(
                 art = EmptyStateArt.Icon(Icons.AutoMirrored.Outlined.List, EmptyArtShape.Cookie4Sided),
+                modifier = Modifier.padding(top = topInset),
                 title = "No expenses yet",
             ) {
                 Button(onClick = onAdd) { Text("Add expense") }
@@ -573,10 +575,10 @@ private const val SHOWN_PARTICIPANTS = 6
  * take. Drawn instead of a spinner so the page does not jump when the data lands.
  */
 @Composable
-private fun ExpenseListSkeleton() {
+private fun ExpenseListSkeleton(topInset: Dp = 0.dp) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 60.dp),
+        contentPadding = PaddingValues(top = topInset + 60.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item {

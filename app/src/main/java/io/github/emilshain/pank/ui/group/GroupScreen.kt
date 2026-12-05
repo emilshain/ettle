@@ -852,6 +852,7 @@ fun GroupScreen(
                                     onQueryChange = { query = it },
                                     onEdit = openDetail,
                                     fieldMorph = morph,
+                                    topInset = headerInset,
                                 )
                             } else {
                             // A pull anywhere on the group reloads it: the four pages are one

@@ -62,10 +62,11 @@ fun EmptyState(
     art: EmptyStateArt,
     title: String,
     description: String? = null,
+    modifier: Modifier = Modifier,
     actions: @Composable () -> Unit = {},
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 24.dp, vertical = 48.dp),
         verticalArrangement = Arrangement.Center,

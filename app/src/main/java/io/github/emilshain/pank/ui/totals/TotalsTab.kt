@@ -110,15 +110,17 @@ fun TotalsTab(
     when {
         model.statsUnavailable -> EmptyState(
             art = EmptyStateArt.Icon(Icons.Outlined.BarChart, EmptyArtShape.Cookie9Sided),
+            modifier = Modifier.padding(top = topInset),
             title = "No totals on this server",
             description = "This Spliit instance doesn’t offer them.",
         )
 
         model.stats == null && (model.isLoadingGroup || !model.didFailToLoadStats) ->
-            TotalsSkeleton()
+            TotalsSkeleton(topInset)
 
         model.didFailToLoad || model.didFailToLoadStats -> EmptyState(
             art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.SoftBurst),
+            modifier = Modifier.padding(top = topInset),
             title = if (model.didFailToLoad) {
                 "Couldn’t load this group"
             } else {
@@ -145,6 +147,7 @@ fun TotalsTab(
             identity = identity,
             identityIsNobody = identityIsNobody,
             onIdentify = onIdentify,
+            topInset = topInset,
         )
     }
 }
@@ -519,11 +522,11 @@ private fun SectionHeader(text: String) {
 
 /** The two figures the tab leads with, before the stats come back. */
 @Composable
-private fun TotalsSkeleton() {
+private fun TotalsSkeleton(topInset: Dp = 0.dp) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            .padding(start = 16.dp, end = 16.dp, top = topInset + 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SkeletonSection()

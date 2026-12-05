@@ -91,10 +91,11 @@ fun BalancesTab(
     val group = model.group
 
     when {
-        model.isLoadingGroup || model.isLoadingBalances -> BalancesSkeleton()
+        model.isLoadingGroup || model.isLoadingBalances -> BalancesSkeleton(topInset)
 
         model.didFailToLoad || model.didFailToLoadBalances -> EmptyState(
             art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.SoftBurst),
+            modifier = Modifier.padding(top = topInset),
             title = if (model.didFailToLoad) {
                 "Couldn’t load this group"
             } else {
@@ -543,11 +544,11 @@ private fun SectionHeader(text: String) {
 
 /** Your balance card, then the ledger, in the shape they will have. */
 @Composable
-private fun BalancesSkeleton() {
+private fun BalancesSkeleton(topInset: Dp = 0.dp) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            .padding(start = 16.dp, end = 16.dp, top = topInset + 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SkeletonCard(height = 132.dp, shape = RoundedCornerShape(SpliitDimens.CardCorner))
