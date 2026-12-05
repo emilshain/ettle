@@ -113,6 +113,7 @@ import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.AppContainer
 import io.github.emilshain.pank.domain.dateLabel
 import io.github.emilshain.pank.R
+import io.github.emilshain.pank.data.local.ActiveParticipant
 import io.github.emilshain.pank.data.local.AppearancePalette
 import io.github.emilshain.pank.data.local.RecentGroup
 import io.github.emilshain.pank.data.local.ThemeChoice
@@ -951,6 +952,21 @@ private fun GroupsList(
             .fillMaxSize()
             .verticalScroll(listState),
     ) {
+        val outstanding = model.outstanding
+        if (outstanding != null && !selection.active) {
+            OutstandingCard(
+                outstanding = outstanding,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = SpliitDimens.ScreenGutter,
+                        end = SpliitDimens.ScreenGutter,
+                        top = SpliitDimens.Space100,
+                        bottom = SpliitDimens.Space25,
+                    ),
+            )
+        }
+
         model.errorMessage?.let { message ->
             Row(
                 modifier = Modifier
@@ -1462,6 +1478,13 @@ class GroupsListModel(
     var isRefreshing by mutableStateOf(false)
         private set
 
+    /**
+     * What the groups this phone knows the reader in add up to, or null when no group has an
+     * answer to "who are you" — a figure about nobody would be a figure about nothing.
+     */
+    var outstanding by mutableStateOf<Outstanding?>(null)
+        private set
+
     private var refreshJob: Job? = null
 
     /** Reloads whenever the remembered groups change, as the iOS list does. */
@@ -1549,9 +1572,62 @@ class GroupsListModel(
         // On disk too: dates and participant counts are the two facts the list can still give
         // when no instance answers, and losing them would leave every row saying "…".
         container.groupCache.saveSummaries(merged)
+        loadOutstanding(remembered, merged)
         // A server that cannot be reached costs freshness, not the list: the names, dates and
         // participant counts are all stored here, so the rows stay exactly as readable as they
         // were. Nothing is said about it, because there is nothing the reader has to do.
         errorMessage = null
+    }
+
+    /**
+     * Adds up what every group with a known identity leaves the reader owed or owing.
+     *
+     * A group answers from its own balances endpoint, so this costs one request per answered
+     * group and is asked in parallel. Groups in another currency than the majority are left out:
+     * two monies cannot be added, and one figure has to pick one of them. A group that cannot be
+     * reached contributes nothing this time rather than zero — the last total the list had is
+     * kept when nothing at all answers.
+     */
+    private suspend fun loadOutstanding(
+        remembered: List<RecentGroup>,
+        summaries: Map<String, GroupSummary>,
+    ) {
+        val answered = remembered.filter { it.activeParticipant is ActiveParticipant.Participant }
+        if (answered.isEmpty()) {
+            outstanding = null
+            return
+        }
+
+        val fallback = container.defaultInstance()
+        val figures = coroutineScope {
+            answered.map { group ->
+                async {
+                    val participantId = group.activeParticipant?.participantId ?: return@async null
+                    val currency = summaries[group.groupId]?.currency ?: return@async null
+                    val total = try {
+                        container.client(group.instanceURL ?: fallback)
+                            .call(SpliitApi.balances(group.groupId))
+                            .balances[participantId]
+                            ?.total
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        null
+                    } ?: return@async null
+                    currency to total
+                }
+            }.awaitAll().filterNotNull()
+        }
+        if (figures.isEmpty()) return
+
+        // The currency the most groups are in, so the one figure speaks for as many of them as
+        // one currency can.
+        val currency = figures.groupingBy { it.first }.eachCount().maxByOrNull { it.value }!!.key
+        val totals = figures.filter { it.first == currency }.map { it.second }
+        outstanding = Outstanding(
+            currencySymbol = currency,
+            owedToYou = totals.filter { it > 0 }.sum(),
+            youOwe = -totals.filter { it < 0 }.sum(),
+        )
     }
 }

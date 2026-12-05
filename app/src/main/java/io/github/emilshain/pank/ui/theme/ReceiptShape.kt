@@ -8,12 +8,13 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
  * A card with a torn bottom edge, like a receipt pulled off the roll.
  *
  * The tear is the point of it: the bottom corners are not rounded, and the edge runs as a row of
- * points instead. Naming the shape rather than drawing an image keeps it sharp at any width, and
+ * points instead — a stamp's perforation rather than a cut. Naming the shape rather than drawing an image keeps it sharp at any width, and
  * lets it follow the card's own colour in either theme.
  */
 class TornReceiptShape(
@@ -35,17 +36,17 @@ class TornReceiptShape(
             quadraticTo(size.width, 0f, size.width, corner)
             lineTo(size.width, bottom)
 
-            // Teeth along the bottom, alternating between the card's edge and the tear's point.
-            // Every side is vertical or horizontal and every point a right angle, so the tear
-            // reads as a cut rather than as a saw. The path is at (width, bottom) here.
+            // A saw blade along the bottom: every tooth is a triangle rising to a point on the
+            // card's own edge and coming straight back down. The rise and the fall are the same
+            // length, so the point is a right angle and the edge reads as a blade's teeth rather
+            // than as a row of notches. The path is at (width, bottom) here.
+            val teeth = (size.width / tooth).roundToInt().coerceAtLeast(1)
+            val step = size.width / teeth
             var x = size.width
-            var down = true
-            while (x > 0f) {
-                val next = (x - tooth).coerceAtLeast(0f)
-                lineTo(x, if (down) size.height else bottom)
-                lineTo(next, if (down) size.height else bottom)
-                x = next
-                down = !down
+            repeat(teeth) {
+                lineTo(x - step / 2f, size.height)
+                lineTo(x - step, bottom)
+                x -= step
             }
 
             lineTo(0f, bottom)

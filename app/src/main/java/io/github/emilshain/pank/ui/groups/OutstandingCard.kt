@@ -1,0 +1,188 @@
+package io.github.emilshain.pank.ui.groups
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CallMade
+import androidx.compose.material.icons.outlined.CallReceived
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.emilshain.pank.domain.MoneyFormatter
+import io.github.emilshain.pank.ui.theme.LocalSpliitColors
+import io.github.emilshain.pank.ui.theme.Money
+import io.github.emilshain.pank.ui.theme.MoneySize
+import io.github.emilshain.pank.ui.theme.SpliitDimens
+import io.github.emilshain.pank.ui.theme.SpliitType
+import java.util.Locale
+import kotlin.math.abs
+
+/**
+ * What every group this phone knows the reader in adds up to.
+ *
+ * Only groups that have an answer to "who are you" can say anything here, and only groups in the
+ * same currency as the rest can be added together: one figure cannot be two monies. The symbol is
+ * the one the largest share of those groups uses, and the figures are that currency's.
+ *
+ * [net] is the two halves cancelled: what is left when what the reader owes is taken off what
+ * they are owed.
+ */
+data class Outstanding(
+    val currencySymbol: String,
+    /** Minor units, never negative. */
+    val owedToYou: Int,
+    /** Minor units, never negative. */
+    val youOwe: Int,
+) {
+    val net: Int get() = owedToYou - youOwe
+}
+
+/**
+ * The home screen's one figure about money: the net, with the two halves it came from.
+ *
+ * It is drawn from the surface roles rather than from a picture, so it follows the theme in
+ * either mode, and the direction arrows carry the meaning in colour while the amounts stay in
+ * the ordinary text colour, as the reference does.
+ */
+@Composable
+fun OutstandingCard(
+    outstanding: Outstanding,
+    modifier: Modifier = Modifier,
+) {
+    val formatter = remember(outstanding.currencySymbol) {
+        MoneyFormatter(outstanding.currencySymbol)
+    }
+    val colors = LocalSpliitColors.current
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(SpliitDimens.CardCorner),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(SpliitDimens.CardPadding),
+            verticalArrangement = Arrangement.spacedBy(SpliitDimens.Space150),
+        ) {
+            Text(
+                text = "Total outstanding".uppercase(),
+                style = SpliitType.Overline,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TotalAmount(outstanding = outstanding, formatter = formatter)
+            Row(horizontalArrangement = Arrangement.spacedBy(SpliitDimens.Space100)) {
+                Share(
+                    label = "Owed to you",
+                    amount = outstanding.owedToYou,
+                    icon = Icons.Outlined.CallReceived,
+                    tint = colors.moneyPositive,
+                    formatter = formatter,
+                    modifier = Modifier.weight(1f),
+                )
+                Share(
+                    label = "You owe",
+                    amount = outstanding.youOwe,
+                    icon = Icons.Outlined.CallMade,
+                    tint = colors.moneyNegative,
+                    formatter = formatter,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The net, with the symbol and the cents a size down: the figure a person reads at a glance is
+ * the whole units, and the fraction is there for the ones who look.
+ */
+@Composable
+private fun TotalAmount(outstanding: Outstanding, formatter: MoneyFormatter) {
+    val text = formatter.plainString(abs(outstanding.net))
+    val separator = MoneyFormatter.decimalSeparator(Locale.getDefault())
+    val whole = text.substringBefore(separator).ifEmpty { "0" }
+    val fraction = text.substringAfter(separator, "")
+
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(
+            text = outstanding.currencySymbol,
+            style = SpliitType.RowTitle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.alignByBaseline(),
+        )
+        Spacer(modifier = Modifier.width(SpliitDimens.Space75))
+        Money(
+            value = whole,
+            size = MoneySize.HERO,
+            modifier = Modifier.alignByBaseline(),
+        )
+        if (fraction.isNotEmpty()) {
+            Money(
+                value = separator + fraction,
+                size = MoneySize.LEAD,
+                modifier = Modifier.alignByBaseline(),
+            )
+        }
+    }
+}
+
+/** One half of the net: an arrow saying which way the money goes, its label, and its amount. */
+@Composable
+private fun Share(
+    label: String,
+    amount: Int,
+    icon: ImageVector,
+    tint: Color,
+    formatter: MoneyFormatter,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(SpliitDimens.TileCorner),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Column(
+            modifier = Modifier.padding(SpliitDimens.Space150),
+            verticalArrangement = Arrangement.spacedBy(SpliitDimens.Space75),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(SpliitDimens.Space50),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = label.uppercase(),
+                    style = SpliitType.Overline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = formatter.string(amount),
+                style = SpliitType.RowTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
