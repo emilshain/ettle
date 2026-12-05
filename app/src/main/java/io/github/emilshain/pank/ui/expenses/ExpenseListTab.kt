@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.data.model.Participant
 import io.github.emilshain.pank.ui.group.ExpenseSection
@@ -102,6 +103,8 @@ fun ExpenseListTab(
     searchBarMorph: Modifier = Modifier,
     /** True while the search bar has scrolled up under the header. */
     onSearchCollapsed: (Boolean) -> Unit = {},
+    /** How much of the screen the header covers: the list starts below it, and scrolls under it. */
+    topInset: Dp = 0.dp,
 ) {
     var payerFilter by remember { mutableStateOf<String?>(null) }
     val participants = model.group?.participants.orEmpty()
@@ -160,6 +163,7 @@ fun ExpenseListTab(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = topInset),
                 ) {
                         item(key = "summary") { BalanceSummaryCard(model = model) }
 

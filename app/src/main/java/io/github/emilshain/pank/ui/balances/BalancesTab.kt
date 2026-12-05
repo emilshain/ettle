@@ -85,6 +85,8 @@ fun BalancesTab(
     onIdentify: () -> Unit,
     onSettle: (Reimbursement) -> Unit,
     onOpenSettlements: () -> Unit,
+    /** How much of the screen the header covers: the list starts below it, and scrolls under it. */
+    topInset: Dp = 0.dp,
 ) {
     val group = model.group
 
@@ -113,6 +115,7 @@ fun BalancesTab(
             onIdentify = onIdentify,
             onSettle = onSettle,
             onOpenSettlements = onOpenSettlements,
+            topInset = topInset,
         )
     }
 }
@@ -126,12 +129,14 @@ private fun BalancesContent(
     onIdentify: () -> Unit,
     onSettle: (Reimbursement) -> Unit,
     onOpenSettlements: () -> Unit,
+    topInset: Dp = 0.dp,
 ) {
     val largest = maxOf(model.balances.values.maxOfOrNull { abs(it.total) } ?: 0, 1)
     var suggestedOpen by remember { mutableStateOf(false) }
 
     LazyColumn(
             modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = topInset),
         ) {
         item(key = "you-header") { SectionHeader("You") }
         item(key = "you-card") {

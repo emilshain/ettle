@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.data.model.Activity
 import io.github.emilshain.pank.data.model.ActivityType
@@ -92,6 +93,8 @@ import kotlinx.coroutines.launch
 fun ActivityTab(
     model: GroupScreenModel,
     onEdit: (String) -> Unit,
+    /** How much of the screen the header covers: the list starts below it, and scrolls under it. */
+    topInset: Dp = 0.dp,
 ) {
     LaunchedEffect(model) { model.loadActivitiesIfNeeded() }
     val scope = rememberCoroutineScope()
@@ -129,6 +132,7 @@ fun ActivityTab(
                     model = model,
                     sections = sections,
                     onEdit = onEdit,
+                    topInset = topInset,
                 )
             }
     }
@@ -140,11 +144,12 @@ private fun ActivityList(
     model: GroupScreenModel,
     sections: List<ActivitySection>,
     onEdit: (String) -> Unit,
+    topInset: Dp = 0.dp,
 ) {
     LazyColumn(
             modifier = Modifier.fillMaxSize(),
             // Room for the dock to float over the last card rather than cut it off.
-            contentPadding = PaddingValues(bottom = 96.dp),
+            contentPadding = PaddingValues(top = topInset, bottom = 96.dp),
         ) {
             sections.forEach { section ->
                 item(key = "header-${section.date}") {

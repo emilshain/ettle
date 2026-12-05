@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.data.model.Participant
 import io.github.emilshain.pank.domain.CategorySpending
@@ -90,6 +91,8 @@ fun TotalsTab(
     identity: Participant?,
     identityIsNobody: Boolean,
     onIdentify: () -> Unit,
+    /** How much of the screen the header covers: the list starts below it, and scrolls under it. */
+    topInset: Dp = 0.dp,
 ) {
     // Lazy, and keyed on who is asking: the tab's request is another one on a screen that already
     // makes several, and two of the three numbers are the participant's.
@@ -153,11 +156,13 @@ private fun TotalsContent(
     identity: Participant?,
     identityIsNobody: Boolean,
     onIdentify: () -> Unit,
+    topInset: Dp = 0.dp,
 ) {
     val stats = model.stats ?: return
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = topInset),
     ) {
             item(key = "group") {
                 SectionHeader("The group")

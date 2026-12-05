@@ -6,7 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
@@ -29,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
@@ -84,12 +85,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -486,21 +492,48 @@ fun GroupScreen(
             topBar = {
                 // The bar is part of the header, not a thing floating over the pages: nothing
                 // scrolls under it, so the first card can start where the header ends.
+                //
+                // The fill stops short of the strip's own block, though: it runs solid down to
+                // where the tabs begin, then thins to nothing across the strip and the gap under
+                // it, so the header ends in the page instead of on an edge. The strip itself is
+                // left whole — it is a control, not part of the fill.
+                val headerFill = MaterialTheme.colorScheme.background
+                val stripShown = !selectingExpenses && destination != GroupDestination.SEARCH
+                var stripBlock by remember { mutableStateOf(0) }
                 Column(
                     modifier = Modifier
                         // The bar sits in the Scaffold's own top-bar slot, which already draws
                         // it above the pages. Raising it further put it over the pages while
                         // they slide in and out, so the transition played underneath it.
-                        .background(MaterialTheme.colorScheme.background),
+                        .drawBehind {
+                            val band = if (stripShown) stripBlock.toFloat() else 0f
+                            val start = (size.height - band).coerceIn(0f, size.height)
+                            if (start > 0f) {
+                                drawRect(color = headerFill, size = Size(size.width, start))
+                            }
+                            if (band > 0f) {
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(headerFill, headerFill.copy(alpha = 0f)),
+                                        startY = start,
+                                        endY = size.height,
+                                    ),
+                                    topLeft = Offset(0f, start),
+                                    size = Size(size.width, size.height - start),
+                                )
+                            }
+                        },
                 ) {
                 // The bar's slots all leave the same way: the back arrow, the name and its
                 // subtitle, and the actions ride up and out through the bar's top edge as it
                 // collapses, instead of its bottom edge cutting them off one by one.
                 val leavingTheBar = Modifier.topBarExit { scrollBehavior.state.heightOffset }
                 CenterAlignedTopAppBar(
+                // The header above already fills this area; the bar drawing its own block
+                // would put a hard edge back across the bottom of the fade.
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                 ),
                 // A selection holds the bar open: its actions are the whole point of it, and
                 // scrolling the list must not take them off the screen.
@@ -724,7 +757,9 @@ fun GroupScreen(
                     // arriving page covers it, because a heading that fades while it is still
                     // the only thing on screen reads as the group leaving before the page has
                     // arrived. The fade stops where the heading begins.
-                    modifier = Modifier.graphicsLayer { alpha = headerAlpha },
+                    modifier = Modifier
+                        .graphicsLayer { alpha = headerAlpha }
+                        .onSizeChanged { stripBlock = it.height },
                     // The tabs stay for every page this one pushes — an expense, the settlements,
                     // the group's settings — and leave only for a selection, which is about the
                     // page it was started on, and for search, which grows over the page.
@@ -749,30 +784,24 @@ fun GroupScreen(
                 }
             },
         ) { padding ->
-            // How far the page has climbed into the bar's strip: none while the tabs are the
-            // page, the bar's whole height while a pushed page is. Animated, so the page rises
-            // into the strip as it slides in rather than appearing to jump — on the push's own
-            // spring, not a looser one: a page that rises on a curve of its own arrives at the
-            // strip at a different moment from the slide it belongs to, and a bouncy spring on
-            // top of that carries the page past the top of the screen and back.
-            val lift by animateDpAsState(
-                targetValue = if (subPage) padding.calculateTopPadding() else 0.dp,
-                animationSpec = SpliitMotion.pageSlide(),
-                label = "group header lift",
-            )
+            // The pages run under the header. The header's fill is what a card disappears
+            // into as it scrolls up — it is opaque at the top and thins to nothing across the
+            // tab strip's band — so the pages must be behind it, and each page opens with the
+            // header's height as its own top padding: the first card starts where the header
+            // ends, and every card after it scrolls up into the fade.
+            val headerInset = padding.calculateTopPadding()
+            val layoutDirection = LocalLayoutDirection.current
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
-                    .padding(padding)
-                    // Read in the draw phase, not in composition: a whole page translating is a
-                    // graphics-layer move, and doing it with `offset` re-laid out the pager, its
-                    // lists and the bar on every frame of a push. On a slower device that alone
-                    // turned a page transition into a stutter.
-                    .graphicsLayer { translationY = -lift.toPx() }
-                    // The pages draw over the bar while they slide, not under it: a page push
-                    // is one page arriving, and the bar belongs to the page that is leaving.
-                    .zIndex(1f),
+                    // Everything the header covers is left to the header: its own top inset,
+                    // then the pages, which take the same height back as content padding.
+                    .padding(
+                        start = padding.calculateStartPadding(layoutDirection),
+                        end = padding.calculateEndPadding(layoutDirection),
+                        bottom = padding.calculateBottomPadding(),
+                    ),
             ) {
                 when {
                     group == null && model.isLoadingGroup -> GroupPageSkeleton()
@@ -837,7 +866,11 @@ fun GroupScreen(
                                     PullToRefreshDefaults.Indicator(
                                         state = refreshState,
                                         isRefreshing = model.isRefreshing,
-                                        modifier = Modifier.align(Alignment.TopCenter),
+                                        // Below the header, which the gesture is now
+                                        // pulling from under.
+                                        modifier = Modifier
+                                            .align(Alignment.TopCenter)
+                                            .offset(y = headerInset),
                                     )
                                 },
                                 modifier = Modifier.fillMaxSize(),
@@ -862,6 +895,7 @@ fun GroupScreen(
                                                 destination = GroupDestination.SEARCH
                                             },
                                             onSearchCollapsed = { searchCollapsed = it },
+                                            topInset = headerInset,
                                         )
 
                                         1 -> BalancesTab(
@@ -880,6 +914,7 @@ fun GroupScreen(
                                                     model,
                                                 )
                                             },
+                                            topInset = headerInset,
                                         )
 
                                         2 -> TotalsTab(
@@ -888,11 +923,13 @@ fun GroupScreen(
                                             identityIsNobody = stored?.activeParticipant ==
                                                 ActiveParticipant.Nobody,
                                             onIdentify = { pickerOpen = true },
+                                            topInset = headerInset,
                                         )
 
                                         else -> ActivityTab(
                                             model = model,
                                             onEdit = openExpense,
+                                            topInset = headerInset,
                                         )
                                     }
                                 }
