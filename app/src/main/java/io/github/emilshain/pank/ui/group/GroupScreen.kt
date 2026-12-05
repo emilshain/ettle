@@ -5,7 +5,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
@@ -42,14 +45,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Balance
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
@@ -87,6 +94,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -95,10 +103,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.AppContainer
 import io.github.emilshain.pank.data.local.ActiveParticipant
@@ -147,8 +157,17 @@ import io.github.emilshain.pank.ui.totals.TotalsTab
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
-private val GroupTabs = listOf("Expenses", "Balances", "Totals", "Activity")
+/** The four pages, each with the icon the dock gave it. */
+private data class GroupTab(val title: String, val icon: ImageVector)
+
+private val GroupTabs = listOf(
+    GroupTab("Expenses", Icons.Outlined.ReceiptLong),
+    GroupTab("Balances", Icons.Outlined.Balance),
+    GroupTab("Totals", Icons.Outlined.BarChart),
+    GroupTab("Activity", Icons.Outlined.History),
+)
 
 /** Where the group screen is, when it isn't showing a tab. */
 private enum class GroupDestination { TABS, SEARCH, SETTINGS, DETAIL, SETTLEMENTS }
@@ -486,6 +505,9 @@ fun GroupScreen(
             animationSpec = SpliitMotion.effectsDefault(),
             label = "group header alpha",
         )
+        // How far the tabs come down once the header has left the screen: the page's own side
+        // margin, so a bar pinned at the top floats off the edge instead of growing out of it.
+        val pinnedGap = with(LocalDensity.current) { SpliitDimens.ScreenGutter.toPx() }
 
         Scaffold(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -547,11 +569,7 @@ fun GroupScreen(
                             // it over the group's name.
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    text = if (expenseSelection.count == 1) {
-                                        "1 selected"
-                                    } else {
-                                        "${expenseSelection.count} selected"
-                                    },
+                                    text = expenseSelection.count.toString(),
                                     style = SpliitType.RowTitle,
                                     fontWeight = FontWeight.Normal,
                                     color = MaterialTheme.colorScheme.primary,
@@ -759,6 +777,18 @@ fun GroupScreen(
                     // arrived. The fade stops where the heading begins.
                     modifier = Modifier
                         .graphicsLayer { alpha = headerAlpha }
+                        // The bar is pinned: as the header leaves, the tabs stop at the top of
+                        // the page with the side margin above them. At rest the offset is
+                        // nothing, so the gap under the header stays exactly what it was.
+                        .offset {
+                            val limit = scrollBehavior.state.heightOffsetLimit
+                            val gone = if (limit == 0f) {
+                                0f
+                            } else {
+                                (scrollBehavior.state.heightOffset / limit).coerceIn(0f, 1f)
+                            }
+                            IntOffset(0, (gone * pinnedGap).roundToInt())
+                        }
                         .onSizeChanged { stripBlock = it.height },
                     // The tabs stay for every page this one pushes — an expense, the settlements,
                     // the group's settings — and leave only for a selection, which is about the
@@ -773,9 +803,6 @@ fun GroupScreen(
                 ) {
                     GroupPillTabs(
                         selected = pagerState.currentPage,
-                        // The pill rides the page as it is dragged, instead of waiting for it to
-                        // settle and then catching up.
-                        position = pagerState.currentPage + pagerState.currentPageOffsetFraction,
                         onSelect = { page ->
                             scope.launch { pagerState.animateScrollToPage(page) }
                         },
@@ -1159,68 +1186,104 @@ fun GroupScreen(
 @Composable
 private fun GroupPillTabs(
     selected: Int,
-    position: Float,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // No scrim and no fade: the bar sits on its own row of the header, with nothing passing
     // behind it to hide.
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+            // As wide as the tabs it holds rather than as wide as the page: the chosen tab's
+            // pill grows by an icon, so a fixed quarter of the screen would either clip the
+            // pill or leave the bar padded out with nothing.
+            modifier = Modifier.padding(horizontal = SpliitDimens.ScreenGutter),
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             // 48dp: a tab is a touch target before it is a pill.
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                val itemWidth = maxWidth / GroupTabs.size
-                Box(
-                    modifier = Modifier
-                        .offset(x = itemWidth * position)
-                        .width(itemWidth)
-                        .fillMaxHeight()
-                        .padding(4.dp)
-                        .background(
-                            MaterialTheme.colorScheme.secondaryContainer,
-                            RoundedCornerShape(50),
-                        ),
-                )
-                Row(modifier = Modifier.fillMaxSize()) {
-                    GroupTabs.forEachIndexed { index, title ->
-                        // A tab is a choice in a contained track, not a button: the ripple
-                        // washing over the pill read as a press on glass. It dips instead.
-                        val interaction = remember { MutableInteractionSource() }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(50))
-                                .clickable(
-                                    interactionSource = interaction,
-                                    indication = null,
-                                ) { onSelect(index) }
-                                .pressScale(interaction, pressedScale = 0.94f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (index == selected) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
+            Row(modifier = Modifier.padding(4.dp).height(40.dp)) {
+                GroupTabs.forEachIndexed { index, tab ->
+                    GroupPillTab(
+                        tab = tab,
+                        selected = index == selected,
+                        onClick = { onSelect(index) },
+                    )
                 }
             }
         }
         Spacer(Modifier.height(SpliitDimens.TabBarGap))
+    }
+}
+
+/**
+ * One page's tab: its name, and — inside the highlight, only while it is the chosen one — the
+ * icon the dock gave that page.
+ *
+ * The icon is what the pill is for: it marks the page the content belongs to, and it leaves with
+ * the pill rather than sitting beside every name in the track.
+ */
+@Composable
+private fun GroupPillTab(
+    tab: GroupTab,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val pill by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            Color.Transparent
+        },
+        animationSpec = SpliitMotion.effectsDefault(),
+        label = "tab pill",
+    )
+    // A tab is a choice in a contained track, not a button: the ripple washing over the pill read
+    // as a press on glass. It dips instead.
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(50))
+            .background(pill)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+            ) { onClick() }
+            .pressScale(interaction, pressedScale = 0.94f)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedVisibility(
+            visible = selected,
+            enter = expandHorizontally(SpliitMotion.spatialFast()) +
+                fadeIn(SpliitMotion.effectsDefault()),
+            exit = shrinkHorizontally(SpliitMotion.spatialFast()) +
+                fadeOut(SpliitMotion.effectsFast()),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = tab.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Spacer(Modifier.width(SpliitDimens.Space75))
+            }
+        }
+        Text(
+            text = tab.title,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

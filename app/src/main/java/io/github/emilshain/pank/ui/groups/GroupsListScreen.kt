@@ -316,11 +316,7 @@ fun GroupsListScreen(
                         // Row-sized rather than the page title's size: the bar has to hold the
                         // count and up to four actions on a phone.
                         Text(
-                            text = if (selection.count == 1) {
-                                "1 selected"
-                            } else {
-                                "${selection.count} selected"
-                            },
+                            text = selection.count.toString(),
                             style = SpliitType.RowTitle,
                             // The count is a label, not a heading: unbolded, in the highlight's
                             // own tone, so the bar states the selection instead of shouting it.
