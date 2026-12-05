@@ -10,14 +10,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material.icons.Icons
@@ -36,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.data.model.ExpenseListItem
@@ -84,6 +88,12 @@ fun ExpenseSearchTab(
     fieldMorph: Modifier = Modifier,
     /** How much of the screen the header covers: the field starts below it, as it always did. */
     topInset: Dp = 0.dp,
+    /** What was looked for here before, newest first. */
+    recentSearches: List<String> = emptyList(),
+    /** Fills the field with a search that was looked for before. */
+    onPickRecent: (String) -> Unit = {},
+    /** A search worth remembering: the keyboard's search key, or opening one of the results. */
+    onSubmitted: (String) -> Unit = {},
 ) {
     val trimmed = query.trim()
     var payerFilter by remember { mutableStateOf<String?>(null) }
@@ -135,6 +145,7 @@ fun ExpenseSearchTab(
                     modifier = Modifier
                         .weight(1f)
                         .then(fieldMorph),
+                    onSearch = { onSubmitted(query) },
                 )
                 SearchFilterButton(
                     participants = participants,
@@ -153,11 +164,20 @@ fun ExpenseSearchTab(
                 // disagree for the length of the debounce, and deciding on the model alone put the
                 // prompt back on screen between characters.
                 when {
-                    trimmed.isEmpty() -> EmptyState(
-                        art = EmptyStateArt.Icon(Icons.Outlined.Search, EmptyArtShape.Flower),
-                        title = "Search this group",
-                        description = "Type a word from the expense you’re looking for.",
-                    )
+                    // A prompt is what a page with nothing behind it can say; once there is
+                    // something to go back to, the words themselves are worth more than advice.
+                    trimmed.isEmpty() -> if (recentSearches.isEmpty()) {
+                        EmptyState(
+                            art = EmptyStateArt.Icon(Icons.Outlined.Search, EmptyArtShape.Flower),
+                            title = "Search this group",
+                            description = "Type a word from the expense you’re looking for.",
+                        )
+                    } else {
+                        RecentSearchList(
+                            searches = recentSearches,
+                            onPick = onPickRecent,
+                        )
+                    }
 
                     // Only once the answer on screen belongs to the words in the field: during
                     // the debounce the previous query's verdict must not stand in for this one's.
@@ -191,7 +211,12 @@ fun ExpenseSearchTab(
                         sections = visibleSections,
                         filter = model.filter,
                         model = model,
-                        onEdit = onEdit,
+                        // Opening a result is the search succeeding, which is what makes it
+                        // worth offering back later.
+                        onEdit = { id ->
+                            onSubmitted(trimmed)
+                            onEdit(id)
+                        },
                     )
                 }
             }
@@ -330,6 +355,56 @@ private fun Results(
         }
 
         item(key = "bottom") { Spacer(Modifier.padding(bottom = 24.dp)) }
+    }
+}
+
+/**
+ * What was looked for in this group before, each with the mark of a past search.
+ *
+ * It takes the place of the prompt rather than sitting under it: a page that has both advice and
+ * history is a page saying two things at once.
+ */
+@Composable
+private fun RecentSearchList(
+    searches: List<String>,
+    onPick: (String) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+    ) {
+        item(key = "title") {
+            Text(
+                text = "Recent searches",
+                style = SpliitType.SectionHeader,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+            )
+        }
+        items(searches, key = { it }) { search ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onPick(search) }
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.History,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = search,
+                    style = SpliitType.RowTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

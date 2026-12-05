@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -48,6 +49,8 @@ fun SearchPill(
     modifier: Modifier = Modifier,
     placeholder: String = "Search",
     requestFocus: Boolean = false,
+    /** What the keyboard's search key does, when the field's page has something to do with it. */
+    onSearch: (() -> Unit)? = null,
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -85,6 +88,7 @@ fun SearchPill(
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() }),
                 decorationBox = { field ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {

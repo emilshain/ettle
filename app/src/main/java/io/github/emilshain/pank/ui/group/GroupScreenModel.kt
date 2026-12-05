@@ -44,6 +44,9 @@ import java.time.ZoneId
  * see one object either way.
  */
 @Stable
+/** How many searches the page offers back. */
+private const val RECENT_SEARCH_LIMIT = 8
+
 class GroupScreenModel(
     val container: AppContainer,
     val groupId: String,
@@ -122,6 +125,32 @@ class GroupScreenModel(
     /** Who the local store says the person holding this phone is in this group. */
     var actorId by mutableStateOf<String?>(null)
         internal set
+
+    /**
+     * What has been looked for in this group before, newest first.
+     *
+     * Read once when the screen starts and kept in step with what is written, so the search page
+     * can offer it back without reading the store on every frame.
+     */
+    var recentSearches by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    /**
+     * Records a search: at most once per spelling, newest first, and only the handful worth
+     * offering. The store is the same rule, so the two cannot disagree.
+     */
+    fun rememberSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        if (recentSearches.firstOrNull().equals(trimmed, ignoreCase = true)) return
+        recentSearches = (listOf(trimmed) + recentSearches.filterNot { it.equals(trimmed, true) })
+            .take(RECENT_SEARCH_LIMIT)
+        scope.launch { container.recentSearches.remember(groupId, trimmed) }
+    }
+
+    private suspend fun loadRecentSearches() {
+        recentSearches = container.recentSearches.of(groupId)
+    }
 
     /** The instance this group is on, once the screen knows. */
     var instanceUrl by mutableStateOf<String?>(null)
@@ -271,6 +300,7 @@ class GroupScreenModel(
     /** Loads everything once per screen. */
     fun start() {
         if (client != null) return
+        scope.launch { loadRecentSearches() }
         scope.launch {
             try {
                 val instance = container.instanceForGroup(groupId)

@@ -7,6 +7,7 @@ import io.github.emilshain.pank.data.local.ExpenseOutbox
 import io.github.emilshain.pank.data.local.GroupCache
 import io.github.emilshain.pank.data.local.PlainHttpConsent
 import io.github.emilshain.pank.data.local.RecentGroupsRepository
+import io.github.emilshain.pank.data.local.RecentSearches
 import io.github.emilshain.pank.data.local.ServerSettings
 import io.github.emilshain.pank.data.model.GroupSummary
 import io.github.emilshain.pank.data.remote.TrpcClient
@@ -41,6 +42,8 @@ class AppContainer(
     val outbox: ExpenseOutbox = ExpenseOutbox(context.applicationContext),
     /** When a network comes back, so the backlog can go without reopening a screen. */
     val connectivity: ConnectivityMonitor = ConnectivityMonitor(context.applicationContext),
+    /** What was looked for in each group, so the search page can offer it back. */
+    val recentSearches: RecentSearches = RecentSearches(context.applicationContext),
 ) {
 
     val serverSettings = serverSettingsStore

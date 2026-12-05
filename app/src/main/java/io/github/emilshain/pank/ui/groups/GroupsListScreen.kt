@@ -224,7 +224,10 @@ fun GroupsListScreen(
         if (chosen.isEmpty()) return
         selection.clear()
         scope.launch {
-            chosen.forEach { container.recentGroups.forget(it.groupId) }
+            chosen.forEach {
+                container.recentGroups.forget(it.groupId)
+                container.recentSearches.clear(it.groupId)
+            }
             val label = if (chosen.size == 1) {
                 "“${chosen.first().groupName}” removed"
             } else {
@@ -1119,6 +1122,7 @@ private fun GroupsList(
                         onRemove = {
                             scope.launch {
                                 container.recentGroups.forget(row.group.groupId)
+                                container.recentSearches.clear(row.group.groupId)
                             }
                         },
                     )
@@ -1478,6 +1482,9 @@ private fun GroupMeta(summary: GroupSummary?) {
     }
 }
 
+/** How long a group's total is trusted before the next automatic refresh asks again. */
+private const val TOTAL_TTL_MS = 30_000L
+
 /**
  * What the list knows, and what the servers told it.
  *
@@ -1526,6 +1533,23 @@ class GroupsListModel(
 
     private var refreshJob: Job? = null
 
+    /**
+     * The last figure read from each group's balances, with what it was read for.
+     *
+     * A refresh runs on every emission of the remembered list — starring, archiving, opening a
+     * group — and asking every instance for every answered group each time was a request per
+     * group per tap. A total is reused while its group still answers as the same person and was
+     * read within [TOTAL_TTL_MS]; a pull asks again regardless.
+     */
+    private class GroupTotal(
+        val identity: String,
+        val currency: String,
+        val total: Int,
+        val readAt: Long,
+    )
+
+    private val totals = mutableMapOf<String, GroupTotal>()
+
     /** Reloads whenever the remembered groups change, as the iOS list does. */
     fun start() {
         scope.launch {
@@ -1555,7 +1579,8 @@ class GroupsListModel(
         refreshJob = scope.launch {
             if (showIndicator) isRefreshing = true
             try {
-                load()
+                // The pull is the person asking again, so nothing cached is good enough for it.
+                load(force = showIndicator)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -1566,7 +1591,7 @@ class GroupsListModel(
         }
     }
 
-    private suspend fun load() {
+    private suspend fun load(force: Boolean) {
         val remembered = container.recentGroups.snapshot()
         if (remembered.isEmpty()) {
             summaries = emptyMap()
@@ -1611,7 +1636,7 @@ class GroupsListModel(
         // On disk too: dates and participant counts are the two facts the list can still give
         // when no instance answers, and losing them would leave every row saying "…".
         container.groupCache.saveSummaries(merged)
-        loadOutstanding(remembered, merged)
+        loadOutstanding(remembered, merged, force)
         // A server that cannot be reached costs freshness, not the list: the names, dates and
         // participant counts are all stored here, so the rows stay exactly as readable as they
         // were. Nothing is said about it, because there is nothing the reader has to do.
@@ -1630,49 +1655,72 @@ class GroupsListModel(
     private suspend fun loadOutstanding(
         remembered: List<RecentGroup>,
         summaries: Map<String, GroupSummary>,
+        force: Boolean,
     ) {
         val answered = remembered.filter { it.activeParticipant is ActiveParticipant.Participant }
+
+        // A group that leaves the list, or stops answering for anybody, takes its figure with it.
+        val answeredIds = answered.mapTo(HashSet()) { it.groupId }
+        totals.keys.retainAll(answeredIds)
         if (answered.isEmpty()) {
             outstanding = null
             outstandingLoading = false
             return
         }
-        outstandingLoading = true
 
-        val fallback = container.defaultInstance()
-        val figures = coroutineScope {
-            answered.map { group ->
-                async {
-                    val participantId = group.activeParticipant?.participantId ?: return@async null
-                    val currency = summaries[group.groupId]?.currency ?: return@async null
-                    val total = try {
-                        container.client(group.instanceURL ?: fallback)
-                            .call(SpliitApi.balances(group.groupId))
-                            .balances[participantId]
-                            ?.total
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        null
-                    } ?: return@async null
-                    currency to total
-                }
-            }.awaitAll().filterNotNull()
+        val now = System.currentTimeMillis()
+        val stale = answered.filter { group ->
+            val identity = group.activeParticipant?.participantId ?: return@filter false
+            val currency = summaries[group.groupId]?.currency ?: return@filter false
+            val cached = totals[group.groupId]
+            force || cached == null || cached.identity != identity ||
+                cached.currency != currency || now - cached.readAt > TOTAL_TTL_MS
         }
-        if (figures.isEmpty()) {
+
+        if (stale.isNotEmpty()) {
+            // Only when there is nothing to show: a figure already on screen stays while the
+            // newer one is asked for, so the card never blinks back to placeholders.
+            if (outstanding == null) outstandingLoading = true
+            val fallback = container.defaultInstance()
+            val read = coroutineScope {
+                stale.map { group ->
+                    async {
+                        val participantId = group.activeParticipant?.participantId ?: return@async null
+                        val currency = summaries[group.groupId]?.currency ?: return@async null
+                        val total = try {
+                            container.client(group.instanceURL ?: fallback)
+                                .call(SpliitApi.balances(group.groupId))
+                                .balances[participantId]
+                                ?.total
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            null
+                        } ?: return@async null
+                        group.groupId to GroupTotal(participantId, currency, total, now)
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            read.forEach { (groupId, total) -> totals[groupId] = total }
+            if (stale.size == answered.size) outstandingLoading = false
+        }
+
+        val known = answered.mapNotNull { group -> totals[group.groupId] }
+        if (known.isEmpty()) {
             outstandingLoading = false
             return
         }
 
         // The currency the most groups are in, so the one figure speaks for as many of them as
         // one currency can.
-        val currency = figures.groupingBy { it.first }.eachCount().maxByOrNull { it.value }!!.key
-        val totals = figures.filter { it.first == currency }.map { it.second }
-        outstanding = Outstanding(
+        val currency = known.groupingBy { it.currency }.eachCount().maxByOrNull { it.value }!!.key
+        val figures = known.filter { it.currency == currency }.map { it.total }
+        val next = Outstanding(
             currencySymbol = currency,
-            owedToYou = totals.filter { it > 0 }.sum(),
-            youOwe = -totals.filter { it < 0 }.sum(),
+            owedToYou = figures.filter { it > 0 }.sum(),
+            youOwe = -figures.filter { it < 0 }.sum(),
         )
+        if (next != outstanding) outstanding = next
         outstandingLoading = false
     }
 }

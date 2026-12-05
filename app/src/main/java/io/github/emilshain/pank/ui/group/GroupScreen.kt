@@ -530,6 +530,18 @@ fun GroupScreen(
                         // it above the pages. Raising it further put it over the pages while
                         // they slide in and out, so the transition played underneath it.
                         .drawBehind {
+                            // The band ends where it always does relative to the bar — the bar
+                            // plus the gap under it — so it has to travel with the bar when the
+                            // bar is pinned away from the header. That makes the band the whole
+                            // page from the top down once the header has gone, which is what
+                            // the cards are fading into there.
+                            val limit = scrollBehavior.state.heightOffsetLimit
+                            val gone = if (limit == 0f) {
+                                0f
+                            } else {
+                                (scrollBehavior.state.heightOffset / limit).coerceIn(0f, 1f)
+                            }
+                            val end = size.height + gone * pinnedGap
                             val band = if (stripShown) stripBlock.toFloat() else 0f
                             val start = (size.height - band).coerceIn(0f, size.height)
                             if (start > 0f) {
@@ -540,10 +552,10 @@ fun GroupScreen(
                                     brush = Brush.verticalGradient(
                                         colors = listOf(headerFill, headerFill.copy(alpha = 0f)),
                                         startY = start,
-                                        endY = size.height,
+                                        endY = end,
                                     ),
                                     topLeft = Offset(0f, start),
-                                    size = Size(size.width, size.height - start),
+                                    size = Size(size.width, end - start),
                                 )
                             }
                         },
@@ -882,6 +894,9 @@ fun GroupScreen(
                                     onEdit = openDetail,
                                     fieldMorph = morph,
                                     topInset = headerInset,
+                                    recentSearches = model.recentSearches,
+                                    onPickRecent = { query = it },
+                                    onSubmitted = model::rememberSearch,
                                 )
                             } else {
                             // A pull anywhere on the group reloads it: the four pages are one
@@ -1036,6 +1051,7 @@ fun GroupScreen(
                                     ),
                                 )
                                 container.recentGroups.forget(groupId)
+                                container.recentSearches.clear(groupId)
                                 container.groupCache.forget(groupId)
                                 confirmDeleteGroup = false
                                 onBack()
