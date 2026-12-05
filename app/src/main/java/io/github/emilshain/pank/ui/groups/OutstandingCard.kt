@@ -28,6 +28,7 @@ import io.github.emilshain.pank.domain.MoneyFormatter
 import io.github.emilshain.pank.ui.theme.LocalSpliitColors
 import io.github.emilshain.pank.ui.theme.Money
 import io.github.emilshain.pank.ui.theme.MoneySize
+import io.github.emilshain.pank.ui.theme.SkeletonLine
 import io.github.emilshain.pank.ui.theme.SpliitDimens
 import io.github.emilshain.pank.ui.theme.SpliitType
 import java.util.Locale
@@ -56,24 +57,26 @@ data class Outstanding(
 /**
  * The home screen's one figure about money: the net, with the two halves it came from.
  *
- * It is drawn from the surface roles rather than from a picture, so it follows the theme in
- * either mode, and the direction arrows carry the meaning in colour while the amounts stay in
- * the ordinary text colour, as the reference does.
+ * It is a filled card on the page and a pair of higher containers inside it — the emphasis goes
+ * up, not down, as M3's container roles do — so neither the card nor the tiles inside it are a
+ * different kind of surface from the group cards around them. While the latest figures are on
+ * their way the numbers keep their places as placeholders rather than the card disappearing and
+ * the list jumping up under the thumb.
  */
 @Composable
 fun OutstandingCard(
-    outstanding: Outstanding,
+    outstanding: Outstanding?,
+    loading: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val formatter = remember(outstanding.currencySymbol) {
-        MoneyFormatter(outstanding.currencySymbol)
-    }
+    val symbol = outstanding?.currencySymbol.orEmpty()
+    val formatter = remember(symbol) { MoneyFormatter(symbol) }
     val colors = LocalSpliitColors.current
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(SpliitDimens.CardCorner),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier.padding(SpliitDimens.CardPadding),
@@ -84,11 +87,16 @@ fun OutstandingCard(
                 style = SpliitType.Overline,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TotalAmount(outstanding = outstanding, formatter = formatter)
+            if (loading || outstanding == null) {
+                SkeletonLine(widthFraction = 0.5f, height = 34.dp)
+            } else {
+                TotalAmount(outstanding = outstanding, formatter = formatter)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(SpliitDimens.Space100)) {
                 Share(
                     label = "Owed to you",
-                    amount = outstanding.owedToYou,
+                    amount = outstanding?.owedToYou,
+                    loading = loading,
                     icon = Icons.Outlined.CallReceived,
                     tint = colors.moneyPositive,
                     formatter = formatter,
@@ -96,7 +104,8 @@ fun OutstandingCard(
                 )
                 Share(
                     label = "You owe",
-                    amount = outstanding.youOwe,
+                    amount = outstanding?.youOwe,
+                    loading = loading,
                     icon = Icons.Outlined.CallMade,
                     tint = colors.moneyNegative,
                     formatter = formatter,
@@ -145,7 +154,8 @@ private fun TotalAmount(outstanding: Outstanding, formatter: MoneyFormatter) {
 @Composable
 private fun Share(
     label: String,
-    amount: Int,
+    amount: Int?,
+    loading: Boolean,
     icon: ImageVector,
     tint: Color,
     formatter: MoneyFormatter,
@@ -154,7 +164,7 @@ private fun Share(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(SpliitDimens.TileCorner),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
             modifier = Modifier.padding(SpliitDimens.Space150),
@@ -178,11 +188,15 @@ private fun Share(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = formatter.string(amount),
-                style = SpliitType.RowTitle,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            if (loading || amount == null) {
+                SkeletonLine(widthFraction = 0.75f, height = 20.dp)
+            } else {
+                Text(
+                    text = formatter.string(amount),
+                    style = SpliitType.RowTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }

@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
@@ -86,6 +87,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -1189,6 +1191,28 @@ private fun GroupPillTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The tabs are as wide as their own names, and the chosen one is wider still by the icon it
+    // carries. Their widths are measured rather than assumed, so the pill can be slid to the
+    // chosen tab and stretched to its size — the travel the dock's indicator used to have.
+    val textWidths = remember {
+        mutableStateListOf<Int>().apply { repeat(GroupTabs.size) { add(0) } }
+    }
+    val density = LocalDensity.current
+    val iconBlock = with(density) { (TabIconSize + SpliitDimens.Space75).toPx() }
+    val sides = with(density) { TabSidePadding.toPx() * 2f }
+    val widths = GroupTabs.indices.map { textWidths[it] + sides }
+    val measured = textWidths.all { it > 0 }
+    val slide by animateDpAsState(
+        targetValue = with(density) { widths.take(selected).sum().toDp() },
+        animationSpec = SpliitMotion.spatialDefault(),
+        label = "tab pill slide",
+    )
+    val stretch by animateDpAsState(
+        targetValue = with(density) { (widths[selected] + iconBlock).toDp() },
+        animationSpec = SpliitMotion.spatialDefault(),
+        label = "tab pill width",
+    )
+
     // No scrim and no fade: the bar sits on its own row of the header, with nothing passing
     // behind it to hide.
     Column(
@@ -1196,21 +1220,39 @@ private fun GroupPillTabs(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(
-            // As wide as the tabs it holds rather than as wide as the page: the chosen tab's
-            // pill grows by an icon, so a fixed quarter of the screen would either clip the
-            // pill or leave the bar padded out with nothing.
+            // As wide as the tabs it holds rather than as wide as the page: the chosen tab grows
+            // by an icon, so a fixed quarter of the screen would either clip the pill or leave
+            // the bar padded out with nothing.
             modifier = Modifier.padding(horizontal = SpliitDimens.ScreenGutter),
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             // 48dp: a tab is a touch target before it is a pill.
-            Row(modifier = Modifier.padding(4.dp).height(40.dp)) {
-                GroupTabs.forEachIndexed { index, tab ->
-                    GroupPillTab(
-                        tab = tab,
-                        selected = index == selected,
-                        onClick = { onSelect(index) },
+            Box(modifier = Modifier.padding(4.dp).height(40.dp)) {
+                if (measured) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = slide)
+                            .width(stretch)
+                            .fillMaxHeight()
+                            .background(
+                                MaterialTheme.colorScheme.secondaryContainer,
+                                RoundedCornerShape(50),
+                            ),
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxHeight(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GroupTabs.forEachIndexed { index, tab ->
+                        GroupPillTab(
+                            tab = tab,
+                            selected = index == selected,
+                            onClick = { onSelect(index) },
+                            onLabelMeasured = { textWidths[index] = it },
+                        )
+                    }
                 }
             }
         }
@@ -1218,28 +1260,24 @@ private fun GroupPillTabs(
     }
 }
 
+/** How much room a tab's name keeps on each side, and how big the icon in the pill is. */
+private val TabSidePadding = 12.dp
+private val TabIconSize = 16.dp
+
 /**
  * One page's tab: its name, and — inside the highlight, only while it is the chosen one — the
  * icon the dock gave that page.
  *
- * The icon is what the pill is for: it marks the page the content belongs to, and it leaves with
- * the pill rather than sitting beside every name in the track.
+ * The name is measured as it is drawn, so the pill behind it knows where the tab is and how wide
+ * it is without the bar having to assume a quarter of the screen.
  */
 @Composable
 private fun GroupPillTab(
     tab: GroupTab,
     selected: Boolean,
     onClick: () -> Unit,
+    onLabelMeasured: (Int) -> Unit,
 ) {
-    val pill by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            Color.Transparent
-        },
-        animationSpec = SpliitMotion.effectsDefault(),
-        label = "tab pill",
-    )
     // A tab is a choice in a contained track, not a button: the ripple washing over the pill read
     // as a press on glass. It dips instead.
     val interaction = remember { MutableInteractionSource() }
@@ -1247,13 +1285,12 @@ private fun GroupPillTab(
         modifier = Modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(50))
-            .background(pill)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
             ) { onClick() }
             .pressScale(interaction, pressedScale = 0.94f)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = TabSidePadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AnimatedVisibility(
@@ -1267,7 +1304,7 @@ private fun GroupPillTab(
                 Icon(
                     imageVector = tab.icon,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(TabIconSize),
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 Spacer(Modifier.width(SpliitDimens.Space75))
@@ -1283,6 +1320,7 @@ private fun GroupPillTab(
             },
             maxLines = 1,
             softWrap = false,
+            modifier = Modifier.onSizeChanged { onLabelMeasured(it.width) },
         )
     }
 }

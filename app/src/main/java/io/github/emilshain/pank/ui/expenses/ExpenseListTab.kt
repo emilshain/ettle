@@ -259,10 +259,17 @@ fun ExpenseListTab(
                                 // A tap opens the expense; a long press picks it, and from then
                                 // on a tap picks instead. Deleting alone lives on the expense's
                                 // own page; several at once is what the selection is for.
-                                val shape = stackedCardShape(
-                                    first = index == 0,
-                                    last = index == section.expenses.lastIndex,
-                                )
+                                // A picked card is not part of its stack while it is picked:
+                                // its own four corners say so, where the grouped ones would
+                                // still join it to the card above and below.
+                                val shape = if (expense.id in selection) {
+                                    RoundedCornerShape(SpliitDimens.CardCorner)
+                                } else {
+                                    stackedCardShape(
+                                        first = index == 0,
+                                        last = index == section.expenses.lastIndex,
+                                    )
+                                }
                                 // The ripple belongs to the card, not to the row's full width:
                                 // the tap is passed into the card, so it is clipped to its own
                                 // shape and does not run from edge to edge.

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
@@ -277,6 +278,15 @@ fun GroupsListScreen(
         chosenGroups.none { it.isArchived } -> false
         else -> null
     }
+    // Starring marks a group. With starred and unstarred groups picked together there is no
+    // single thing the star would do, so it is not offered at all — the same rule the archive
+    // action follows.
+    val starTarget: Boolean? = when {
+        chosenGroups.isEmpty() -> null
+        everyChosenStarred -> true
+        chosenGroups.none { it.isStarred } -> false
+        else -> null
+    }
     // What a "select all" would pick: the list as it is shown, search field included.
     val shownGroupIds = matches.map { it.groupId }
     val everyShownChosen = selection.containsAll(shownGroupIds)
@@ -342,14 +352,16 @@ fun GroupsListScreen(
                                 )
                             }
                         }
-                        IconButton(onClick = { starSelection() }) {
-                            Icon(
-                                // Unstarring is the hollow star, so the icon is the state the
-                                // set is heading for rather than the one it is in.
-                                if (everyChosenStarred) Icons.Outlined.StarBorder else Icons.Filled.Star,
-                                contentDescription = if (everyChosenStarred) "Unstar" else "Star",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
+                        if (starTarget != null) {
+                            IconButton(onClick = { starSelection() }) {
+                                Icon(
+                                    // Unstarring is the hollow star, so the icon is the state
+                                    // the set is heading for rather than the one it is in.
+                                    if (starTarget) Icons.Outlined.StarBorder else Icons.Filled.Star,
+                                    contentDescription = if (starTarget) "Unstar" else "Star",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                         if (archiveTarget != null) {
                             IconButton(onClick = { archiveSelection() }) {
@@ -466,7 +478,9 @@ fun GroupsListScreen(
             }
         },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        // The keyboard takes the bottom of the page: what is left is what the list and the
+        // empty states are centred in, instead of being hidden behind it.
+        Column(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
             // The search field lives with the content, not in the header: the header leaves as
             // the list scrolls, and a field that left with it would take the typing target off
             // the screen mid-search.
@@ -517,9 +531,7 @@ fun GroupsListScreen(
                 EmptyState(
                     art = EmptyStateArt.Icon(Icons.Outlined.Search, EmptyArtShape.Cookie9Sided),
                     title = "No groups match “${query.trim()}”",
-                ) {
-                    Button(onClick = { query = "" }) { Text("Clear search") }
-                }
+                )
             } else {
                 PullToRefreshBox(
                     isRefreshing = model.isRefreshing,
@@ -531,6 +543,9 @@ fun GroupsListScreen(
                         groups = matches,
                         selection = selection,
                         listState = listState,
+                        // The field is for finding a group; a figure about all of them is not
+                        // what the page is about while it is open.
+                        showOutstanding = !searching,
                         onOpenGroup = onOpenGroup,
                     )
                 }
@@ -787,6 +802,8 @@ private sealed interface ListRow {
         val presence: Float = 1f,
         /** The groups the section holds, for its own checkbox. */
         val ids: List<String> = emptyList(),
+        /** The mark the section wears, when it has one. */
+        val icon: ImageVector? = null,
     ) : ListRow {
         override val key: Any get() = "header:$text"
     }
@@ -812,6 +829,7 @@ private fun GroupsList(
     groups: List<RecentGroup>,
     selection: SelectionState,
     listState: ScrollState,
+    showOutstanding: Boolean,
     onOpenGroup: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -884,7 +902,12 @@ private fun GroupsList(
     // The list, in one place: three sections, each absent until it has something in it, so a list
     // with nothing starred or archived looks exactly as it did before either existed.
     val rows = buildList {
-        fun section(title: String, section: Section, members: List<RecentGroup>) {
+        fun section(
+            title: String,
+            section: Section,
+            members: List<RecentGroup>,
+            icon: ImageVector? = null,
+        ) {
             val leavingHere = handover?.takeIf { it.section == section }
             if (members.isEmpty() && leavingHere == null) return
             // A header is part of the room its section takes up, so it moves with the rows: the
@@ -901,7 +924,7 @@ private fun GroupsList(
                     members[0].groupId == handover?.group?.groupId -> 1f - handoverProgress.value
                 else -> 1f
             }
-            add(ListRow.Header(title, headerPresence, members.map { it.groupId }))
+            add(ListRow.Header(title, headerPresence, members.map { it.groupId }, icon))
 
             // The copy takes the slot of the row it came from. Once the action has moved that row
             // out of this section, the slot is taken from the index it used to have, clamped to
@@ -932,9 +955,9 @@ private fun GroupsList(
             if (leavingHere != null && !placed) add(ListRow.Leaving(leavingHere))
         }
 
-        section("Starred", Section.Starred, starred)
+        section("Starred", Section.Starred, starred, Icons.Outlined.StarBorder)
         section("Recent groups", Section.Recent, recent)
-        section("Archived", Section.Archived, archived)
+        section("Archived", Section.Archived, archived, Icons.Outlined.Archive)
     }
 
     // The sections are laid out as a column rather than as a lazy list. A lazy list keeps the row
@@ -949,9 +972,10 @@ private fun GroupsList(
             .verticalScroll(listState),
     ) {
         val outstanding = model.outstanding
-        if (outstanding != null && !selection.active) {
+        if (showOutstanding && !selection.active && (outstanding != null || model.outstandingLoading)) {
             OutstandingCard(
                 outstanding = outstanding,
+                loading = outstanding == null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
@@ -992,6 +1016,7 @@ private fun GroupsList(
                 when (row) {
                     is ListRow.Header -> SectionHeader(
                         text = row.text,
+                        icon = row.icon,
                         presence = row.presence,
                         restHeight = headerHeight[0],
                         onMeasured = { headerHeight[0] = it },
@@ -1115,6 +1140,7 @@ private fun GroupsList(
 @Composable
 private fun SectionHeader(
     text: String,
+    icon: ImageVector? = null,
     presence: Float = 1f,
     /** The height of a header at rest, for one that is being given a height; 0 while unknown. */
     restHeight: Int = 0,
@@ -1149,6 +1175,16 @@ private fun SectionHeader(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(start = SpliitDimens.SectionLabelStart - SpliitDimens.Space100)
+                        .size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
                 text = text,
                 style = SpliitType.SectionHeader,
@@ -1481,6 +1517,13 @@ class GroupsListModel(
     var outstanding by mutableStateOf<Outstanding?>(null)
         private set
 
+    /**
+     * The latest figures are still on their way. The card keeps its place while they are, so the
+     * list does not jump up under the thumb and then down again when they land.
+     */
+    var outstandingLoading by mutableStateOf(false)
+        private set
+
     private var refreshJob: Job? = null
 
     /** Reloads whenever the remembered groups change, as the iOS list does. */
@@ -1591,8 +1634,10 @@ class GroupsListModel(
         val answered = remembered.filter { it.activeParticipant is ActiveParticipant.Participant }
         if (answered.isEmpty()) {
             outstanding = null
+            outstandingLoading = false
             return
         }
+        outstandingLoading = true
 
         val fallback = container.defaultInstance()
         val figures = coroutineScope {
@@ -1614,7 +1659,10 @@ class GroupsListModel(
                 }
             }.awaitAll().filterNotNull()
         }
-        if (figures.isEmpty()) return
+        if (figures.isEmpty()) {
+            outstandingLoading = false
+            return
+        }
 
         // The currency the most groups are in, so the one figure speaks for as many of them as
         // one currency can.
@@ -1625,5 +1673,6 @@ class GroupsListModel(
             owedToYou = totals.filter { it > 0 }.sum(),
             youOwe = -totals.filter { it < 0 }.sum(),
         )
+        outstandingLoading = false
     }
 }
