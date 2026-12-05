@@ -445,10 +445,12 @@ private fun ExpensesToolbar(
                 onClick = { open = true },
                 modifier = Modifier.size(46.dp),
                 shape = RoundedCornerShape(50),
+                // A container role, not the surface: on a light page the surface and the
+                // background are the same colour, and the button had no edge at all there.
                 color = if (active) {
                     MaterialTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.surface
+                    MaterialTheme.colorScheme.surfaceContainerHigh
                 },
             ) {
                 Box(contentAlignment = Alignment.Center) {

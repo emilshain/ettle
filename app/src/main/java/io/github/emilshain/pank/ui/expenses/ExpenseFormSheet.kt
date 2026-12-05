@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.Delete
@@ -47,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -343,36 +346,60 @@ fun ExpenseFormSheet(
                     .padding(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = draft.title,
-                        onValueChange = { draft = draft.copy(title = it) },
-                        label = { Text("What was it for?") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                problemText(draft, hasAttemptedSave, ExpenseFormDraft.Problem.TitleTooShort)
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Amount", style = MaterialTheme.typography.bodyLarge)
-                    Spacer(Modifier.weight(1f))
-                    if (draft.conversionRequired) {
-                        val total = draft.amountMinorUnits
-                        if (total == null) {
-                            Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else {
-                            Money(value = groupFormatter(group).string(total), size = MoneySize.ROW)
-                        }
-                    } else {
-                        OutlinedTextField(
-                            value = draft.amountText,
-                            onValueChange = { draft = draft.copy(amountText = it) },
-                            placeholder = { Text("0.00") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.width(160.dp),
+                // The amount leads the form: it is what the expense is, and it is read before
+                // anything else. It is a surface of its own rather than a labelled box, with the
+                // group's symbol inside it, small, so the figure is the loudest thing on the page.
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(SpliitDimens.CardCorner),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = group.currency,
+                            style = SpliitType.Title,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Spacer(Modifier.width(SpliitDimens.Space150))
+                        if (draft.conversionRequired) {
+                            val total = draft.amountMinorUnits
+                            if (total == null) {
+                                Text(
+                                    text = "—",
+                                    style = SpliitType.Display,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                Money(value = groupFormatter(group).string(total), size = MoneySize.HERO)
+                            }
+                        } else {
+                            BasicTextField(
+                                value = draft.amountText,
+                                onValueChange = { draft = draft.copy(amountText = it) },
+                                textStyle = SpliitType.Display.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.weight(1f),
+                                decorationBox = { field ->
+                                    Box {
+                                        if (draft.amountText.isEmpty()) {
+                                            Text(
+                                                text = "0.00",
+                                                style = SpliitType.Display,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        field()
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
                 problemText(
@@ -383,6 +410,15 @@ fun ExpenseFormSheet(
                     ExpenseFormDraft.Problem.AmountZero,
                     ExpenseFormDraft.Problem.AmountTooLarge,
                 )
+
+                OutlinedTextField(
+                    value = draft.title,
+                    onValueChange = { draft = draft.copy(title = it) },
+                    label = { Text("What was it for?") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                problemText(draft, hasAttemptedSave, ExpenseFormDraft.Problem.TitleTooShort)
 
                 Row(
                     modifier = Modifier

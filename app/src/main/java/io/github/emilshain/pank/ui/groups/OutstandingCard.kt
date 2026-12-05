@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CallMade
-import androidx.compose.material.icons.outlined.CallReceived
+import androidx.compose.material.icons.outlined.NorthEast
+import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -97,7 +97,7 @@ fun OutstandingCard(
                     label = "Owed to you",
                     amount = outstanding?.owedToYou,
                     loading = loading,
-                    icon = Icons.Outlined.CallReceived,
+                    icon = Icons.Outlined.SouthWest,
                     tint = colors.moneyPositive,
                     formatter = formatter,
                     modifier = Modifier.weight(1f),
@@ -106,7 +106,7 @@ fun OutstandingCard(
                     label = "You owe",
                     amount = outstanding?.youOwe,
                     loading = loading,
-                    icon = Icons.Outlined.CallMade,
+                    icon = Icons.Outlined.NorthEast,
                     tint = colors.moneyNegative,
                     formatter = formatter,
                     modifier = Modifier.weight(1f),

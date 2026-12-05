@@ -247,7 +247,7 @@ private fun SearchFilterButton(
             color = if (active) {
                 MaterialTheme.colorScheme.primary
             } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
+                MaterialTheme.colorScheme.surfaceContainerHigh
             },
         ) {
             Box(contentAlignment = Alignment.Center) {

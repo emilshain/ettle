@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.selection.toggleable
@@ -975,7 +976,9 @@ private fun GroupsList(
             .verticalScroll(listState),
     ) {
         val outstanding = model.outstanding
-        if (showOutstanding && !selection.active && (outstanding != null || model.outstandingLoading)) {
+        // The one thing that takes it away is the search field: the card is the page's own
+        // figure, and the field is a question about the list under it.
+        if (showOutstanding) {
             OutstandingCard(
                 outstanding = outstanding,
                 loading = outstanding == null,
@@ -1175,19 +1178,27 @@ private fun SectionHeader(
                 }
             },
     ) {
+        // The label's own inset is the row's, so the mark and the words are laid on the same
+        // line: padding the text on its own left the icon centred against a taller box and sat
+        // it a step above the heading it belongs to.
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = SpliitDimens.SectionLabelStart,
+                    top = SpliitDimens.SectionLabelTop,
+                    bottom = SpliitDimens.RowPaddingVertical,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier
-                        .padding(start = SpliitDimens.SectionLabelStart - SpliitDimens.Space100)
-                        .size(16.dp),
+                    modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.width(SpliitDimens.Space100))
             }
             Text(
                 text = text,
@@ -1195,12 +1206,7 @@ private fun SectionHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(
-                        start = SpliitDimens.SectionLabelStart,
-                        end = SpliitDimens.Space100,
-                        top = SpliitDimens.SectionLabelTop,
-                        bottom = SpliitDimens.RowPaddingVertical,
-                    ),
+                    .padding(end = SpliitDimens.Space100),
             )
             // Picking a section is picking what is in it: a whole section in one tap, where
             // the header's select-all used to do the lot. It is the section's own mark rather
@@ -1662,8 +1668,13 @@ class GroupsListModel(
         // A group that leaves the list, or stops answering for anybody, takes its figure with it.
         val answeredIds = answered.mapTo(HashSet()) { it.groupId }
         totals.keys.retainAll(answeredIds)
+        // Say nothing in the currency the list already knows, so the card can sit at zero
+        // rather than vanish while no group has answered for anybody.
+        val fallbackCurrency = remembered
+            .firstNotNullOfOrNull { summaries[it.groupId]?.currency }
+            .orEmpty()
         if (answered.isEmpty()) {
-            outstanding = null
+            outstanding = Outstanding(fallbackCurrency, owedToYou = 0, youOwe = 0)
             outstandingLoading = false
             return
         }
@@ -1707,6 +1718,10 @@ class GroupsListModel(
 
         val known = answered.mapNotNull { group -> totals[group.groupId] }
         if (known.isEmpty()) {
+            // Nothing came back and nothing is remembered: the card keeps its place at zero.
+            if (outstanding == null) {
+                outstanding = Outstanding(fallbackCurrency, owedToYou = 0, youOwe = 0)
+            }
             outstandingLoading = false
             return
         }
