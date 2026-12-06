@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
@@ -1191,9 +1192,11 @@ private fun SectionHeader(
                 .fillMaxWidth()
                 .padding(
                     start = SpliitDimens.SectionLabelStart,
-                    top = SpliitDimens.SectionLabelTop,
-                    bottom = SpliitDimens.RowPaddingVertical,
-                ),
+                    top = SpliitDimens.SectionHeaderTop,
+                    bottom = SpliitDimens.SectionHeaderBottom,
+                )
+                // The band the heading keeps in either mode: its mark grows within it.
+                .heightIn(min = SpliitDimens.SectionHeaderHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
@@ -1224,9 +1227,10 @@ private fun SectionHeader(
                         // directly above the circles of the cards it picks.
                         .padding(
                             end = SpliitDimens.ScreenGutter +
-                                SpliitDimens.RowPaddingHorizontal + 11.dp - 24.dp,
+                                SpliitDimens.RowPaddingHorizontal + 11.dp -
+                                SpliitDimens.SectionHeaderHeight / 2f,
                         )
-                        .size(48.dp)
+                        .size(SpliitDimens.SectionHeaderHeight)
                         .clip(CircleShape)
                         .clickable { onToggle() },
                     contentAlignment = Alignment.Center,

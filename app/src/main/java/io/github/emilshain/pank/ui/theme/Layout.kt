@@ -89,6 +89,18 @@ object SpliitDimens {
     val SectionLabelStart = Space250
     val SectionLabelTop = Space250
     val SectionLabelBottom = Space50
+
+    /**
+     * The band a section heading sits in, and its air on either side.
+     *
+     * The height is the same whether or not a selection is open: the heading's own mark — a
+     * section, or a day, taken as a whole — then grows inside the band instead of making the
+     * heading taller, so nothing on the page moves when a selection starts and the gap above a
+     * group of cards is the gap it had a moment before.
+     */
+    val SectionHeaderHeight = 40.dp
+    val SectionHeaderTop = Space100
+    val SectionHeaderBottom = Space50
 }
 
 /**

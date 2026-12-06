@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -117,7 +118,14 @@ fun DateBucketHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+            .padding(
+                start = 20.dp,
+                end = 20.dp,
+                top = SpliitDimens.SectionHeaderTop,
+                bottom = SpliitDimens.SectionHeaderBottom,
+            )
+            // The band the heading keeps in either mode: its mark grows within it.
+            .heightIn(min = SpliitDimens.SectionHeaderHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -136,7 +144,7 @@ fun DateBucketHeader(
             // and this takes all of them at once.
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(SpliitDimens.SectionHeaderHeight)
                     .clip(CircleShape)
                     .clickable(onClick = onToggle),
                 contentAlignment = Alignment.Center,
