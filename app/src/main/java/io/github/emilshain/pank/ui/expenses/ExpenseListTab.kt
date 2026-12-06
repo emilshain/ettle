@@ -167,7 +167,12 @@ fun ExpenseListTab(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = topInset),
                 ) {
-                        item(key = "summary") { BalanceSummaryCard(model = model) }
+                        // The balance is the page's own figure, about the whole group; a
+                        // selection is a question about the rows. It steps aside while one is
+                        // open, so the rows have the room to be picked.
+                        if (!selection.active) {
+                            item(key = "summary") { BalanceSummaryCard(model = model) }
+                        }
 
                         item(key = "search") {
                             ExpensesToolbar(

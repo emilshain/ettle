@@ -277,14 +277,24 @@ class ExpenseFormDraftTest {
     }
 
     @Test
-    fun `a share amount is only shown for a split that could be saved`() {
+    fun `a share amount is shown while every row carries one`() {
         assertTrue(draft(amount = "10.00").showsShareAmounts)
 
+        // Percentages are read as a ratio, so a split that does not add up to 100 still divides
+        // the whole amount: what each row comes to is printed while they are being typed.
         val over = draft(split = SplitMode.BY_PERCENTAGE, participants = listOf(
             ParticipantShare("p1", "Ana", isIncluded = true, valueText = "60"),
             ParticipantShare("p2", "Bruno", isIncluded = true, valueText = "60"),
         ))
-        assertFalse(over.showsShareAmounts)
+        assertTrue(over.showsShareAmounts)
+
+        // A row with no percentage has no share to print.
+        val empty = draft(split = SplitMode.BY_PERCENTAGE, participants = listOf(
+            ParticipantShare("p1", "Ana", isIncluded = true, valueText = "60"),
+            ParticipantShare("p2", "Bruno", isIncluded = true, valueText = "0"),
+        ))
+        assertFalse(empty.showsShareAmounts)
+
         assertFalse(draft(split = SplitMode.BY_AMOUNT, participants = emptyList()).showsShareAmounts)
     }
 

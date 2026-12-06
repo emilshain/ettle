@@ -300,8 +300,12 @@ data class ExpenseFormDraft(
     }
 
     /**
-     * Whether what each share comes to is worth printing beside the name: only for a split that
-     * would be saved as it stands.
+     * Whether what each share comes to is worth printing beside the name: only for a split whose
+     * rows all carry a share, and which covers the whole amount.
+     *
+     * Percentages are the exception: the shares are read as a ratio, so a split that does not
+     * yet add up to 100 still divides the whole amount, and what each row comes to is worth
+     * printing while the percentages are being typed.
      */
     val showsShareAmounts: Boolean
         get() {
@@ -309,7 +313,8 @@ data class ExpenseFormDraft(
             val usable = includedParticipants.all {
                 splitMode == SplitMode.EVENLY || (shareValue(it) ?: 0) > 0
             }
-            return usable && (unallocated ?: 0) == 0
+            val covers = splitMode == SplitMode.BY_PERCENTAGE || (unallocated ?: 0) == 0
+            return usable && covers
         }
 
     // MARK: - Validation

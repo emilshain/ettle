@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -49,9 +48,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.AppContainer
 import io.github.emilshain.pank.data.local.DefaultSplit
@@ -125,6 +130,17 @@ fun ExpenseFormSheet(
     val client = remember(instanceUrl) { container.client(instanceUrl) }
     val expenseId = editing?.id ?: mintedExpenseId
     val shares = if (draft.showsShareAmounts) draft.shareAmounts(expenseId) else null
+    // How wide the amount field has to be. A BasicTextField takes all the width it is given, and
+    // centred in a full-width row that would sit the figure half a page away from its symbol;
+    // measured from the text itself, the two are one statement in the middle of the page.
+    val amountTextStyle = amountStyle(MaterialTheme.colorScheme.onSurface)
+    val amountHintStyle = amountStyle(MaterialTheme.colorScheme.onSurfaceVariant)
+    val amountMeasurer = rememberTextMeasurer()
+    val amountWidth = with(LocalDensity.current) {
+        amountMeasurer
+            .measure(draft.amountText.ifEmpty { "0" }, amountTextStyle)
+            .size.width.toDp()
+    }
     val context = LocalContext.current
     // The photograph the camera is writing to, between the tap and its result.
     var cameraTarget by remember { mutableStateOf<Uri?>(null) }
@@ -347,16 +363,19 @@ fun ExpenseFormSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // The amount leads the form: it is what the expense is, and it is read before
-                // anything else. It is a surface of its own rather than a labelled box, with the
-                // group's symbol inside it, small, so the figure is the loudest thing on the page.
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(SpliitDimens.CardCorner),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                // anything else. It sits on the page itself rather than on a plate — the figure
+                // is the loudest thing here without a box drawn around it — and it is centred,
+                // with the group's symbol beside it, so it reads as one statement in a band of
+                // its own space.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = SpliitDimens.Space300),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
                     ) {
                         Text(
                             text = group.currency,
@@ -367,11 +386,7 @@ fun ExpenseFormSheet(
                         if (draft.conversionRequired) {
                             val total = draft.amountMinorUnits
                             if (total == null) {
-                                Text(
-                                    text = "—",
-                                    style = SpliitType.Display,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Text(text = "—", style = amountHintStyle)
                             } else {
                                 Money(value = groupFormatter(group).string(total), size = MoneySize.HERO)
                             }
@@ -379,20 +394,18 @@ fun ExpenseFormSheet(
                             BasicTextField(
                                 value = draft.amountText,
                                 onValueChange = { draft = draft.copy(amountText = it) },
-                                textStyle = SpliitType.Display.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
+                                textStyle = amountTextStyle,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                modifier = Modifier.weight(1f),
+                                // Sized to the figure itself, plus a little room for the caret.
+                                modifier = Modifier.width(amountWidth + 3.dp),
                                 decorationBox = { field ->
-                                    Box {
+                                    Box(contentAlignment = Alignment.Center) {
                                         if (draft.amountText.isEmpty()) {
                                             Text(
-                                                text = "0.00",
-                                                style = SpliitType.Display,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                text = "0",
+                                                style = amountHintStyle,
                                             )
                                         }
                                         field()
@@ -869,6 +882,17 @@ private fun SplitMode.unitLabel(currency: String): String = when (this) {
     SplitMode.BY_PERCENTAGE -> "%"
     SplitMode.BY_AMOUNT -> currency
 }
+
+/**
+ * The amount's type: the display size at a medium weight, so the figure is stated rather than
+ * shouted, and centred in the band of space it sits in.
+ */
+@Composable
+private fun amountStyle(color: Color): TextStyle = SpliitType.Display.copy(
+    fontWeight = FontWeight.Medium,
+    color = color,
+    textAlign = TextAlign.Center,
+)
 
 private fun groupFormatter(group: Group): io.github.emilshain.pank.domain.MoneyFormatter =
     io.github.emilshain.pank.domain.MoneyFormatter(group.currency, group.currencyCode)

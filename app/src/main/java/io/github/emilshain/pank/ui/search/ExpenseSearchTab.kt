@@ -58,6 +58,7 @@ import io.github.emilshain.pank.ui.theme.ExpressiveMenu
 import io.github.emilshain.pank.ui.theme.ExpressiveMenuItem
 import io.github.emilshain.pank.ui.theme.pressScale
 import io.github.emilshain.pank.ui.theme.SearchPill
+import io.github.emilshain.pank.ui.theme.SelectionState
 import io.github.emilshain.pank.ui.theme.SkeletonRow
 import io.github.emilshain.pank.ui.theme.stackedCardShape
 import io.github.emilshain.pank.ui.theme.SpliitDimens
@@ -84,6 +85,10 @@ fun ExpenseSearchTab(
     model: GroupScreenModel,
     query: String,
     onQueryChange: (String) -> Unit,
+    /** The expenses tab's selection, kept through search: a result can be picked too. */
+    selection: SelectionState,
+    /** The results on screen, so the header's "select all" picks what is visible. */
+    onVisibleExpenses: (List<String>) -> Unit = {},
     onEdit: (String) -> Unit,
     fieldMorph: Modifier = Modifier,
     /** How much of the screen the header covers: the field starts below it, as it always did. */
@@ -107,6 +112,13 @@ fun ExpenseSearchTab(
 
     val visibleSections = filteredSearchSections(model.searchSections, payerFilter)
     val filterName = participants.firstOrNull { it.id == payerFilter }?.name
+
+    // What "select all" may pick while searching: the results on screen, filter included.
+    LaunchedEffect(visibleSections) {
+        onVisibleExpenses(
+            visibleSections.flatMap { section -> section.expenses.map { it.id } },
+        )
+    }
     val filterHidesEverything =
         payerFilter != null && visibleSections.isEmpty() && model.searchResults.isNotEmpty()
 
@@ -211,6 +223,7 @@ fun ExpenseSearchTab(
                         sections = visibleSections,
                         filter = model.filter,
                         model = model,
+                        selection = selection,
                         // Opening a result is the search succeeding, which is what makes it
                         // worth offering back later.
                         onEdit = { id ->
@@ -294,25 +307,45 @@ private fun Results(
     sections: List<ExpenseSection>,
     filter: String?,
     model: GroupScreenModel,
+    selection: SelectionState,
     onEdit: (String) -> Unit,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         sections.forEach { section ->
             item(key = "header-${section.date}") {
-                DateBucketHeader(section.title)
+                // A day is a set of results, so a selection can take the whole of it in one tap,
+                // exactly as the expenses list does.
+                val dayIds = section.expenses.map { it.id }
+                val dayChosen = selection.containsAll(dayIds)
+                DateBucketHeader(
+                    text = section.title,
+                    selecting = selection.active && dayIds.isNotEmpty(),
+                    selected = dayChosen,
+                    onToggle = {
+                        if (dayChosen) {
+                            dayIds.forEach { id -> if (id in selection) selection.toggle(id) }
+                        } else {
+                            selection.selectAll(selection.ids + dayIds)
+                        }
+                    },
+                )
             }
             itemsIndexed(
                 items = section.expenses,
                 key = { _, expense -> expense.id },
             ) { index, expense ->
                 // Results open on tap, like the list they came from: deleting lives on the
-                // expense itself.
-                // The same corner scale as the list these came out of, so a result and its
-                // original row are the same card.
-                val shape = stackedCardShape(
-                    first = index == 0,
-                    last = index == section.expenses.lastIndex,
-                )
+                // expense itself. With a selection open a tap picks instead, and a picked card
+                // claims its four corners rather than following the stack around it.
+                val selected = expense.id in selection
+                val shape = if (selected) {
+                    RoundedCornerShape(SpliitDimens.CardCorner)
+                } else {
+                    stackedCardShape(
+                        first = index == 0,
+                        last = index == section.expenses.lastIndex,
+                    )
+                }
                 // The card is the button: its own ripple, clipped to its own corners, rather
                 // than a full-width rectangle behind it.
                 Box(
@@ -323,13 +356,22 @@ private fun Results(
                 ) {
                     Column {
                         ExpenseRow(
-                            onClick = { onEdit(expense.id) },
+                            onClick = {
+                                if (selection.active) {
+                                    selection.toggle(expense.id)
+                                } else {
+                                    onEdit(expense.id)
+                                }
+                            },
                             expense = expense,
                             payerPosition = model.participantPosition(expense.paidBy.id),
                             formatter = model.moneyFormatter,
                             activeParticipantId = model.actorId,
                             shape = shape,
                             pending = model.isPending(expense.id),
+                            selectionActive = selection.active,
+                            selected = selected,
+                            onLongClick = { selection.start(expense.id) },
                         )
                         if (matchedInNotes(expense, filter)) {
                             Text(

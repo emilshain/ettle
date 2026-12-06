@@ -230,7 +230,9 @@ fun GroupScreen(
     val expenseSelection = remember { SelectionState() }
     var confirmDeleteExpenses by remember { mutableStateOf(false) }
     val selectingExpenses =
-        expenseSelection.active && destination == GroupDestination.TABS && pagerState.currentPage == 0
+        expenseSelection.active &&
+            (destination == GroupDestination.SEARCH ||
+                (destination == GroupDestination.TABS && pagerState.currentPage == 0))
 
     // Picking rows is about the header's actions, so the header must not leave: a scroll while
     // selecting brings it back and keeps it there, and the bar stops following the list until
@@ -241,6 +243,11 @@ fun GroupScreen(
 
     /** The expenses the list is showing, so "select all" picks what is actually there. */
     var visibleExpenseIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    /** The search results on screen, so "select all" picks what is actually there. */
+    var visibleSearchIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    /** What "select all" acts on: the page in front of the person. */
+    val selectAllVisibleIds =
+        if (destination == GroupDestination.SEARCH) visibleSearchIds else visibleExpenseIds
 
     // Import and export used to live on the settings screen; they are things done to the group,
     // so they belong in the group's own menu. The state sits here for the same reason.
@@ -353,8 +360,12 @@ fun GroupScreen(
     LaunchedEffect(pagerState.currentPage) {
         if (pagerState.currentPage != 0) searchCollapsed = false
     }
+    // Search is still the expenses page: a selection started in the list goes on into the
+    // results. Only leaving the page, or the tab, ends it.
     LaunchedEffect(pagerState.currentPage, destination) {
-        if (pagerState.currentPage != 0 || destination != GroupDestination.TABS) {
+        val onExpenses =
+            destination == GroupDestination.TABS && pagerState.currentPage == 0
+        if (!onExpenses && destination != GroupDestination.SEARCH) {
             expenseSelection.clear()
         }
     }
@@ -673,10 +684,10 @@ fun GroupScreen(
                             IconButton(
                                 modifier = leavingTheBar,
                                 onClick = {
-                                    if (expenseSelection.containsAll(visibleExpenseIds)) {
+                                    if (expenseSelection.containsAll(selectAllVisibleIds)) {
                                         expenseSelection.clear()
                                     } else {
-                                        expenseSelection.selectAll(visibleExpenseIds)
+                                        expenseSelection.selectAll(selectAllVisibleIds)
                                     }
                                 },
                             ) {
@@ -892,6 +903,8 @@ fun GroupScreen(
                                     model = model,
                                     query = query,
                                     onQueryChange = { query = it },
+                                    selection = expenseSelection,
+                                    onVisibleExpenses = { visibleSearchIds = it },
                                     onEdit = openDetail,
                                     fieldMorph = morph,
                                     topInset = headerInset,
