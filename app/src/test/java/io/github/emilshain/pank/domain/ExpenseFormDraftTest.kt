@@ -533,4 +533,45 @@ class ExpenseFormDraftTest {
 
         assertEquals(remembered, stored.first().defaultSplit)
     }
+
+    // MARK: - Several people paying
+
+    @Test
+    fun `a bill paid by two people is one expense each, sharing the split by what they paid`() {
+        val paid = draft(amount = "30.00").copy(
+            payerPayments = listOf(
+                io.github.emilshain.pank.domain.PayerPayment("p1", "18.00"),
+                io.github.emilshain.pank.domain.PayerPayment("p2", "12.00"),
+            ),
+        )
+
+        assertTrue(paid.problems.isEmpty())
+        val parts = paid.multiPayerValues()!!
+
+        assertEquals(2, parts.size)
+        assertEquals(listOf(1800, 1200), parts.map { it.amount })
+        assertEquals(listOf("p1", "p2"), parts.map { it.paidBy })
+        // Every part is fully allocated, and between them the parts are the whole bill.
+        assertEquals(listOf(1800, 1200), parts.map { part -> part.paidFor.sumOf { it.shares } })
+        assertEquals(3000, parts.sumOf { it.amount })
+        // An even split of the bill, each part divided the same way: a third each.
+        assertTrue(parts.all { part -> part.paidFor.all { it.shares == part.amount / 3 } })
+    }
+
+    @Test
+    fun `payments that do not add up to the bill are refused, not guessed at`() {
+        val short = draft(amount = "30.00").copy(
+            payerPayments = listOf(
+                io.github.emilshain.pank.domain.PayerPayment("p1", "10.00"),
+                io.github.emilshain.pank.domain.PayerPayment("p2", "10.00"),
+            ),
+        )
+
+        assertTrue(
+            short.problems.contains(
+                ExpenseFormDraft.Problem.PayerAmountsDoNotSumToTotal(1000),
+            ),
+        )
+        assertNull(short.multiPayerValues())
+    }
 }

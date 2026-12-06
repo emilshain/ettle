@@ -89,6 +89,14 @@ fun ExpenseSearchTab(
     selection: SelectionState,
     /** The results on screen, so the header's "select all" picks what is visible. */
     onVisibleExpenses: (List<String>) -> Unit = {},
+    /**
+     * A long press on a result, which starts a selection.
+     *
+     * A selection is a job about the list, and the list is the tab behind this page: the screen
+     * takes the press, carries the words that found the result over to the tab's own field, and
+     * puts the reader back in front of every card they can now pick.
+     */
+    onStartSelection: (String) -> Unit = { selection.start(it) },
     onEdit: (String) -> Unit,
     fieldMorph: Modifier = Modifier,
     /** How much of the screen the header covers: the field starts below it, as it always did. */
@@ -224,6 +232,7 @@ fun ExpenseSearchTab(
                         filter = model.filter,
                         model = model,
                         selection = selection,
+                        onStartSelection = onStartSelection,
                         // Opening a result is the search succeeding, which is what makes it
                         // worth offering back later.
                         onEdit = { id ->
@@ -309,6 +318,7 @@ private fun Results(
     model: GroupScreenModel,
     selection: SelectionState,
     onEdit: (String) -> Unit,
+    onStartSelection: (String) -> Unit = { selection.start(it) },
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         sections.forEach { section ->
@@ -371,7 +381,7 @@ private fun Results(
                             pending = model.isPending(expense.id),
                             selectionActive = selection.active,
                             selected = selected,
-                            onLongClick = { selection.start(expense.id) },
+                            onLongClick = { onStartSelection(expense.id) },
                         )
                         if (matchedInNotes(expense, filter)) {
                             Text(

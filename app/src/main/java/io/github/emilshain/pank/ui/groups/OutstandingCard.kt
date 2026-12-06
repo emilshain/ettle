@@ -10,8 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.NorthEast
-import androidx.compose.material.icons.outlined.SouthWest
+import androidx.compose.material.icons.outlined.ArrowOutward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -20,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,7 +97,11 @@ fun OutstandingCard(
                     label = "Owed to you",
                     amount = outstanding?.owedToYou,
                     loading = loading,
-                    icon = Icons.Outlined.SouthWest,
+                    icon = Icons.Outlined.ArrowOutward,
+                    // The same arrow as the row below, turned around: money coming in, and money
+                    // going out, are one gesture pointing two ways — Google's `arrow_outward`
+                    // rather than two icons that were drawn apart from each other.
+                    rotate = 180f,
                     tint = colors.moneyPositive,
                     formatter = formatter,
                     modifier = Modifier.weight(1f),
@@ -106,7 +110,7 @@ fun OutstandingCard(
                     label = "You owe",
                     amount = outstanding?.youOwe,
                     loading = loading,
-                    icon = Icons.Outlined.NorthEast,
+                    icon = Icons.Outlined.ArrowOutward,
                     tint = colors.moneyNegative,
                     formatter = formatter,
                     modifier = Modifier.weight(1f),
@@ -157,6 +161,8 @@ private fun Share(
     amount: Int?,
     loading: Boolean,
     icon: ImageVector,
+    /** Turned on its head, for the half of the net that points the other way. */
+    rotate: Float = 0f,
     tint: Color,
     formatter: MoneyFormatter,
     modifier: Modifier = Modifier,
@@ -178,7 +184,7 @@ private fun Share(
                     imageVector = icon,
                     contentDescription = null,
                     tint = tint,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(16.dp).rotate(rotate),
                 )
                 Text(
                     text = label.uppercase(),

@@ -1,6 +1,7 @@
 package io.github.emilshain.pank.ui.expenses
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -53,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -70,6 +72,7 @@ import io.github.emilshain.pank.ui.theme.LocalSpliitColors
 import io.github.emilshain.pank.ui.theme.Monogram
 import io.github.emilshain.pank.ui.theme.MonogramPalette
 import io.github.emilshain.pank.ui.theme.pressScale
+import io.github.emilshain.pank.ui.theme.SearchPill
 import io.github.emilshain.pank.ui.theme.SelectionState
 import io.github.emilshain.pank.ui.theme.SkeletonCard
 import io.github.emilshain.pank.ui.theme.SkeletonRow
@@ -100,6 +103,19 @@ fun ExpenseListTab(
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
     onSearch: () -> Unit,
+    /** What a selection is searching for, when the field is the list's own rather than a page. */
+    query: String = "",
+    onQueryChange: (String) -> Unit = {},
+    /**
+     * A selection turns the search bar into a field over this list.
+     *
+     * The search page is a place of its own with its own results, and opening it from a selection
+     * lost the list the selection was made in — and, on the way back, the query with it. While
+     * rows are being picked the same field narrows them in place, as the home list's does.
+     */
+    inlineSearch: Boolean = false,
+    /** How many rows the last bulk action took away, so a large one is not animated row by row. */
+    bulkChange: Int = 0,
     searchBarMorph: Modifier = Modifier,
     /** True while the search bar has scrolled up under the header. */
     onSearchCollapsed: (Boolean) -> Unit = {},
@@ -135,8 +151,20 @@ fun ExpenseListTab(
             }
 
             else -> {
-                val sections = filtered(model.sections, payerFilter)
                 val filterName = participants.firstOrNull { it.id == payerFilter }?.name
+                val sections = narrowed(filtered(model.sections, payerFilter), query)
+                val needle = query.trim()
+                // A bulk change is one movement of the page rather than a spring per row: past a
+                // handful of rows the per-row animation is what costs frames, and the dip is both
+                // cheaper and easier to read than a dozen cards leaving at slightly different
+                // times. It is on the reduced-motion switch too — see [SpliitMotion.bulkSettle].
+                val bulk = bulkChange > SpliitMotion.BULK_ROWS
+                val settle = remember { Animatable(1f) }
+                LaunchedEffect(bulkChange) {
+                    if (!bulk) return@LaunchedEffect
+                    settle.snapTo(0.55f)
+                    settle.animateTo(1f, SpliitMotion.bulkSettle())
+                }
 
                 // What "select all" may pick: the rows this tab is showing, filter included.
                 LaunchedEffect(sections) {
@@ -164,7 +192,10 @@ fun ExpenseListTab(
 
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // One layer for the whole page's settle, instead of one animation per row.
+                        .graphicsLayer { alpha = settle.value },
                     contentPadding = PaddingValues(top = topInset),
                 ) {
                         // The balance is the page's own figure, about the whole group; a
@@ -180,6 +211,9 @@ fun ExpenseListTab(
                                 payerFilter = payerFilter,
                                 onFilterChange = { payerFilter = it },
                                 onSearch = onSearch,
+                                query = query,
+                                onQueryChange = onQueryChange,
+                                inlineSearch = inlineSearch,
                                 searchBarMorph = searchBarMorph,
                             )
                         }
@@ -224,7 +258,21 @@ fun ExpenseListTab(
                             }
                         }
 
-                        if (sections.isEmpty() && filterName != null && !model.hasMoreExpenses) {
+                        // A search that matched nothing says so where the rows would have
+                        // been, rather than falling back to the empty page or the recent
+                        // searches a separate search screen would show.
+                        if (sections.isEmpty() && needle.isNotEmpty()) {
+                            item(key = "no-search-results") {
+                                Text(
+                                    text = "No expenses match “$needle”.",
+                                    style = SpliitType.Secondary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                                )
+                            }
+                        }
+
+                        if (sections.isEmpty() && needle.isEmpty() && filterName != null && !model.hasMoreExpenses) {
                             item(key = "no-filter-results") {
                                 Text(
                                     text = "Nothing here was paid by $filterName.",
@@ -288,9 +336,13 @@ fun ExpenseListTab(
                                         .fillMaxWidth()
                                         .padding(top = if (index == 0) SpliitDimens.Space0 else SpliitDimens.CardGap)
                                         .animateItem(
-                                            placementSpec = SpliitMotion.spatialFast<IntOffset>(),
-                                            fadeInSpec = SpliitMotion.effectsDefault(),
-                                            fadeOutSpec = SpliitMotion.effectsFast(),
+                                            // Nothing at all for a bulk change: the page's own
+                                            // settle says what happened, and a list that has just
+                                            // lost a third of itself has no rows left to move
+                                            // around that would read as anything but lag.
+                                            placementSpec = if (bulk) null else SpliitMotion.spatialFast<IntOffset>(),
+                                            fadeInSpec = if (bulk) null else SpliitMotion.effectsDefault(),
+                                            fadeOutSpec = if (bulk) null else SpliitMotion.effectsFast(),
                                         ),
                                 ) {
                                     ExpenseRow(
@@ -382,6 +434,25 @@ fun ExpenseListTab(
     }
 }
 
+/**
+ * The list cut down to what a selection has typed into the field over it.
+ *
+ * Matched against the title and the name of whoever paid, which are the two things a row states:
+ * a query that hits neither is a row the reader cannot see a reason for.
+ */
+private fun narrowed(sections: List<ExpenseSection>, query: String): List<ExpenseSection> {
+    val needle = query.trim()
+    if (needle.isEmpty()) return sections
+    return sections
+        .mapNotNull { section ->
+            val matched = section.expenses.filter { expense ->
+                expense.title.contains(needle, ignoreCase = true) ||
+                    expense.paidBy.name.contains(needle, ignoreCase = true)
+            }
+            if (matched.isEmpty()) null else section.copy(expenses = matched)
+        }
+}
+
 /** The list cut down to one person's expenses, in the order the list already had. */
 private fun filtered(sections: List<ExpenseSection>, payerId: String?): List<ExpenseSection> {
     if (payerId == null) return sections
@@ -405,6 +476,9 @@ private fun ExpensesToolbar(
     payerFilter: String?,
     onFilterChange: (String?) -> Unit,
     onSearch: () -> Unit,
+    query: String = "",
+    onQueryChange: (String) -> Unit = {},
+    inlineSearch: Boolean = false,
     searchBarMorph: Modifier = Modifier,
 ) {
     val active = payerFilter != null
@@ -416,30 +490,42 @@ private fun ExpensesToolbar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            onClick = onSearch,
-            // The search page's field grows out of this pill, so the transition has one bar to
-            // morph rather than two to cross-fade.
-            modifier = Modifier.weight(1f).height(46.dp).then(searchBarMorph),
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        if (inlineSearch) {
+            // While rows are being picked the field is the list's own: typing narrows the cards
+            // in front of you, and the clear button puts the whole list back — which is the
+            // thing a selection needs from a search, without leaving the page it started on.
+            SearchPill(
+                query = query,
+                onQueryChange = onQueryChange,
+                placeholder = "Search expenses",
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Surface(
+                onClick = onSearch,
+                // The search page's field grows out of this pill, so the transition has one bar to
+                // morph rather than two to cross-fade.
+                modifier = Modifier.weight(1f).height(46.dp).then(searchBarMorph),
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
-                Icon(
-                    Icons.Outlined.Search,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "Search expenses",
-                    style = SpliitType.Secondary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Search expenses",
+                        style = SpliitType.Secondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 

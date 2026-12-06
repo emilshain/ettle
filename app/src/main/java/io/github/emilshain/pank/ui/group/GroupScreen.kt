@@ -102,7 +102,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -124,6 +126,7 @@ import io.github.emilshain.pank.data.remote.SpliitApi
 import io.github.emilshain.pank.domain.dateLabel
 import io.github.emilshain.pank.domain.Failures
 import io.github.emilshain.pank.domain.ExpenseFormDraft
+import io.github.emilshain.pank.domain.ExpenseIds
 import io.github.emilshain.pank.domain.GroupExport
 import io.github.emilshain.pank.domain.GroupFormDraft
 import io.github.emilshain.pank.domain.GroupLink
@@ -157,7 +160,6 @@ import io.github.emilshain.pank.ui.theme.SelectionState
 import io.github.emilshain.pank.ui.theme.SpliitType
 import io.github.emilshain.pank.ui.theme.topBarExit
 import io.github.emilshain.pank.ui.totals.TotalsTab
-import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -220,6 +222,13 @@ fun GroupScreen(
     var isLoadingDetail by remember { mutableStateOf(false) }
     var groupMenuOpen by remember { mutableStateOf(false) }
     var searchCollapsed by remember { mutableStateOf(false) }
+    // What a selection is looking for, typed into the field over the list itself. It is kept apart
+    // from the search page's `query`: the page searches the server for the whole group, and this
+    // one narrows the cards the selection is being made from.
+    var inlineQuery by remember { mutableStateOf("") }
+    // How many rows the last bulk delete took away. The list reads it to decide whether to animate
+    // the change row by row or as one movement of the page.
+    var bulkDeleteCount by remember { mutableStateOf(0) }
 
     /**
      * The expenses picked out by a long press.
@@ -236,9 +245,25 @@ fun GroupScreen(
 
     // Picking rows is about the header's actions, so the header must not leave: a scroll while
     // selecting brings it back and keeps it there, and the bar stops following the list until
-    // the selection ends.
+    // the selection ends. The scroll behaviour given to the bar was only half of that — the bar
+    // shows the header's name, but the band behind it, the tab strip and the room under them all
+    // read the same offset, so they went on collapsing under a selection. The connection itself
+    // is what is taken away, so the offset never moves while rows are picked.
     LaunchedEffect(selectingExpenses) {
         if (selectingExpenses) scrollBehavior.state.heightOffset = 0f
+    }
+    // A bulk change is over once the page has settled; until then the list knows not to animate
+    // it row by row.
+    LaunchedEffect(bulkDeleteCount) {
+        if (bulkDeleteCount > 0) {
+            delay(700)
+            bulkDeleteCount = 0
+        }
+    }
+    // A selection's field belongs to the selection: leaving it puts the field away, and the list
+    // is the whole list again when the next one starts.
+    LaunchedEffect(expenseSelection.active) {
+        if (!expenseSelection.active) inlineQuery = ""
     }
 
     /** The expenses the list is showing, so "select all" picks what is actually there. */
@@ -360,8 +385,8 @@ fun GroupScreen(
     LaunchedEffect(pagerState.currentPage) {
         if (pagerState.currentPage != 0) searchCollapsed = false
     }
-    // Search is still the expenses page: a selection started in the list goes on into the
-    // results. Only leaving the page, or the tab, ends it.
+    // Search is still the expenses page: a selection started in the list narrows the list in
+    // place, and a selection started in the search page comes back here with its words.
     LaunchedEffect(pagerState.currentPage, destination) {
         val onExpenses =
             destination == GroupDestination.TABS && pagerState.currentPage == 0
@@ -524,7 +549,10 @@ fun GroupScreen(
         val pinnedGap = with(LocalDensity.current) { SpliitDimens.ScreenGutter.toPx() }
 
         Scaffold(
-            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.nestedScroll(
+                // A selection pins the header: nothing the list does may collapse it.
+                if (selectingExpenses) NoHeaderScroll else scrollBehavior.nestedScrollConnection,
+            ),
             topBar = {
                 // The bar is part of the header, not a thing floating over the pages: nothing
                 // scrolls under it, so the first card can start where the header ends.
@@ -905,6 +933,15 @@ fun GroupScreen(
                                     onQueryChange = { query = it },
                                     selection = expenseSelection,
                                     onVisibleExpenses = { visibleSearchIds = it },
+                                    // Picking a result is picking from the list it came from:
+                                    // the page hands over to the tab, carrying the words with it,
+                                    // so the cards being added to are the ones on screen.
+                                    onStartSelection = { id ->
+                                        inlineQuery = query
+                                        query = ""
+                                        destination = GroupDestination.TABS
+                                        expenseSelection.start(id)
+                                    },
                                     onEdit = openDetail,
                                     fieldMorph = morph,
                                     topInset = headerInset,
@@ -950,9 +987,18 @@ fun GroupScreen(
                                                 sheet = createPresentation(group, model, stored)
                                             },
                                             onEdit = openDetail,
+                                            // While rows are picked, the field belongs to
+                                            // this list; the page is only opened from a list
+                                            // that is not in the middle of a selection.
                                             onSearch = {
-                                                destination = GroupDestination.SEARCH
+                                                if (!expenseSelection.active) {
+                                                    destination = GroupDestination.SEARCH
+                                                }
                                             },
+                                            query = inlineQuery,
+                                            onQueryChange = { inlineQuery = it },
+                                            inlineSearch = expenseSelection.active,
+                                            bulkChange = bulkDeleteCount,
                                             onSearchCollapsed = { searchCollapsed = it },
                                             topInset = headerInset,
                                         )
@@ -1133,6 +1179,9 @@ fun GroupScreen(
                         val ids = expenseSelection.ids
                         expenseSelection.clear()
                         confirmDeleteExpenses = false
+                        // Said before the rows go, so the list draws the change as one
+                        // movement from the first frame rather than switching halfway.
+                        bulkDeleteCount = ids.size
                         model.deleteExpenses(ids)
                     },
                 ) { Text("Delete") }
@@ -1208,6 +1257,9 @@ fun GroupScreen(
         )
     }
 }
+
+/** A scroll connection that consumes nothing: the header stays where it is. */
+private val NoHeaderScroll = object : NestedScrollConnection {}
 
 /**
  * The tabs as one pill, with the selection riding inside it.
@@ -1408,7 +1460,7 @@ private fun createPresentation(
         defaultSplit = stored?.defaultSplit,
     ),
     editing = null,
-    mintedId = mintExpenseId(),
+    mintedId = ExpenseIds.mint(),
 )
 
 private fun settlePresentation(
@@ -1425,7 +1477,7 @@ private fun settlePresentation(
             title = "Payment from $from to $to",
         ),
         editing = null,
-        mintedId = mintExpenseId(),
+        mintedId = ExpenseIds.mint(),
     )
 }
 
@@ -1823,15 +1875,6 @@ private fun Fact(label: String, value: String) {
         Spacer(Modifier.weight(1f))
         Text(text = value)
     }
-}
-
-/**
- * A fresh expense ID, minted before saving so the split the form previews is the one the expense
- * is saved with: the ID decides who is offered the leftover minor unit.
- */
-private fun mintExpenseId(): String {
-    val alphabet = "useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict"
-    return (0 until 21).map { alphabet[Random.nextInt(alphabet.length)] }.joinToString("")
 }
 
 /** The group page before its group arrives: title, tab track, first rows. */

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.emilshain.pank.AppContainer
 import io.github.emilshain.pank.data.local.DefaultSplit
 import io.github.emilshain.pank.data.local.PendingExpense
@@ -70,12 +72,15 @@ import io.github.emilshain.pank.domain.dateLabel
 import io.github.emilshain.pank.domain.Failures
 import io.github.emilshain.pank.data.remote.TrpcServerException
 import io.github.emilshain.pank.domain.ExpenseFormDraft
+import io.github.emilshain.pank.domain.ExpenseIds
 import io.github.emilshain.pank.domain.ParticipantShare
+import io.github.emilshain.pank.domain.PayerPayment
 import io.github.emilshain.pank.ui.theme.ExpandChevron
 import io.github.emilshain.pank.ui.theme.ExpressiveMenu
 import io.github.emilshain.pank.ui.theme.ExpressiveMenuItem
 import io.github.emilshain.pank.domain.ReceiptPhotos
 import io.github.emilshain.pank.ui.theme.Money
+import io.github.emilshain.pank.ui.theme.LocalSpliitColors
 import io.github.emilshain.pank.ui.theme.MoneySize
 import io.github.emilshain.pank.ui.theme.SpliitDimens
 import io.github.emilshain.pank.ui.theme.SpliitType
@@ -124,6 +129,7 @@ fun ExpenseFormSheet(
     var failure by remember { mutableStateOf<String?>(null) }
     var datePickerOpen by remember { mutableStateOf(false) }
     var payerMenuOpen by remember { mutableStateOf(false) }
+    var splitPaymentOpen by remember { mutableStateOf(false) }
     var uploadingReceipt by remember { mutableStateOf(false) }
     var receiptFailure by remember { mutableStateOf<String?>(null) }
 
@@ -242,12 +248,15 @@ fun ExpenseFormSheet(
      * The request is stored exactly as it was built, which is what lets it be sent later without
      * the form existing any more.
      */
-    suspend fun queue(values: io.github.emilshain.pank.data.remote.ExpenseFormValues) {
+    suspend fun queue(
+        values: io.github.emilshain.pank.data.remote.ExpenseFormValues,
+        key: String = expenseId,
+    ) {
         val category = categories.firstOrNull { it.id == values.category }
         // What is waiting decides what this is. An edit to an expense the server has never seen
         // is still a create: written as an update it would ask the server to change something
         // it does not have, and the waiting create would be replaced by a request that fails.
-        val waiting = container.outbox.forGroup(group.id).firstOrNull { it.key == expenseId }
+        val waiting = container.outbox.forGroup(group.id).firstOrNull { it.key == key }
         val kind = when {
             editing == null -> PendingExpense.Kind.CREATE
             waiting?.kind == PendingExpense.Kind.CREATE -> PendingExpense.Kind.CREATE
@@ -255,7 +264,7 @@ fun ExpenseFormSheet(
         }
         container.outbox.put(
             PendingExpense(
-                key = expenseId,
+                key = key,
                 groupId = group.id,
                 kind = kind,
                 valuesJson = values.toJson().toString(),
@@ -283,18 +292,34 @@ fun ExpenseFormSheet(
     fun save() {
         hasAttemptedSave = true
         val values = draft.formValues ?: return
+        // A bill several people paid for is not one expense: the server takes one payer, so it
+        // is written as one expense per payer, each carrying that payer's part of the split.
+        // One payer (the ordinary case) is one write, exactly as before.
+        val parts = if (editing == null) draft.multiPayerValues() else null
+        val writes: List<Pair<String, io.github.emilshain.pank.data.remote.ExpenseFormValues>> =
+            if (parts != null) {
+                // The first part is written under the ID the form previewed the split with, so
+                // the shares on screen are the shares stored. The rest get IDs of their own.
+                parts.mapIndexed { index, part ->
+                    (if (index == 0) expenseId else ExpenseIds.mint()) to part
+                }
+            } else {
+                listOf(expenseId to values)
+            }
         isSaving = true
         scope.launch {
             try {
                 if (editing == null) {
-                    client.call(
-                        SpliitApi.createExpense(
-                            groupId = group.id,
-                            values = values,
-                            byParticipantId = actorId,
-                            expenseId = mintedExpenseId,
-                        ),
-                    )
+                    writes.forEach { (id, part) ->
+                        client.call(
+                            SpliitApi.createExpense(
+                                groupId = group.id,
+                                values = part,
+                                byParticipantId = actorId,
+                                expenseId = id,
+                            ),
+                        )
+                    }
                 } else {
                     client.call(
                         SpliitApi.updateExpense(
@@ -319,8 +344,9 @@ fun ExpenseFormSheet(
             } catch (error: Exception) {
                 if (offline(error)) {
                     // Saved, from the person's side: it is on the list, marked as waiting, and it
-                    // survives closing the app.
-                    queue(values)
+                    // survives closing the app. Every part waits under its own ID, so a bill
+                    // paid by three people is three waiting expenses, not one overwritten one.
+                    writes.forEach { (id, part) -> queue(part, id) }
                     onSaved()
                 } else {
                     failure = Failures.message(error, "Couldn’t save the expense.")
@@ -370,7 +396,10 @@ fun ExpenseFormSheet(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = SpliitDimens.Space300),
+                        // The amount is the form's one loud thing: it gets a band of the page's
+                        // own space around it rather than the 8dp the fields below share, so
+                        // the title under it reads as the next thought rather than its caption.
+                        .padding(vertical = SpliitDimens.Space400),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
@@ -401,11 +430,16 @@ fun ExpenseFormSheet(
                                 // Sized to the figure itself, plus a little room for the caret.
                                 modifier = Modifier.width(amountWidth + 3.dp),
                                 decorationBox = { field ->
-                                    Box(contentAlignment = Alignment.Center) {
+                                    // The caret sits at the start of the field; the hint starts a
+                                    // little in from it. Centred, the two were in the same place —
+                                    // an empty amount showed a cursor in the middle of its own
+                                    // placeholder, as if the zero had been typed.
+                                    Box(contentAlignment = Alignment.CenterStart) {
                                         if (draft.amountText.isEmpty()) {
                                             Text(
                                                 text = "0",
                                                 style = amountHintStyle,
+                                                modifier = Modifier.padding(start = 2.dp),
                                             )
                                         }
                                         field()
@@ -457,8 +491,14 @@ fun ExpenseFormSheet(
                         Text("Paid by", style = MaterialTheme.typography.bodyLarge)
                         Spacer(Modifier.weight(1f))
                         Text(
-                            text = group.participants.firstOrNull { it.id == draft.paidById }?.name
-                                ?: "Choose",
+                            // The row says who paid, or that several people did — the names
+                            // themselves are in the dialog, where their amounts are.
+                            text = if (draft.isMultiPayer) {
+                                "${draft.payerAmounts.size} people"
+                            } else {
+                                group.participants.firstOrNull { it.id == draft.paidById }?.name
+                                    ?: "Choose"
+                            },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         ExpandChevron(
@@ -469,19 +509,57 @@ fun ExpenseFormSheet(
                         expanded = payerMenuOpen,
                         onDismissRequest = { payerMenuOpen = false },
                     ) {
+                        // Spliit stores one payer per expense, and the web app's totals have to
+                        // agree with this one's: a bill paid by several people is sent as one
+                        // expense per payer, the split scaled down to each. An edit is a single
+                        // expense already on the server, so the choice is only offered new.
+                        if (editing == null) {
+                            ExpressiveMenuItem(
+                                text = "Several people…",
+                                selected = draft.isMultiPayer,
+                                onClick = {
+                                    payerMenuOpen = false
+                                    if (draft.payerPayments.isEmpty()) {
+                                        draft = draft.copy(
+                                            payerPayments = group.participants.map { participant ->
+                                                PayerPayment(
+                                                    participantId = participant.id,
+                                                    amountText = if (participant.id == draft.paidById) {
+                                                        draft.amountText
+                                                    } else {
+                                                        ""
+                                                    },
+                                                )
+                                            },
+                                        )
+                                    }
+                                    splitPaymentOpen = true
+                                },
+                            )
+                        }
                         group.participants.forEach { participant ->
                             ExpressiveMenuItem(
                                 text = participant.name,
-                                selected = participant.id == draft.paidById,
+                                selected = !draft.isMultiPayer && participant.id == draft.paidById,
                                 onClick = {
                                     payerMenuOpen = false
-                                    draft = draft.copy(paidById = participant.id)
+                                    draft = draft.copy(
+                                        paidById = participant.id,
+                                        payerPayments = emptyList(),
+                                    )
                                 },
                             )
                         }
                     }
                 }
                 problemText(draft, hasAttemptedSave, ExpenseFormDraft.Problem.PayerMissing)
+                if (hasAttemptedSave) {
+                    draft.problems.filter {
+                        it is ExpenseFormDraft.Problem.PayerAmountNotANumber ||
+                            it is ExpenseFormDraft.Problem.PayerAmountNotPositive ||
+                            it is ExpenseFormDraft.Problem.PayerAmountsDoNotSumToTotal
+                    }.forEach { FieldError(it.message) }
+                }
 
                 CategoryPicker(
                     categories = categories,
@@ -693,6 +771,15 @@ fun ExpenseFormSheet(
         }
     }
 
+    if (splitPaymentOpen) {
+        SplitPaymentDialog(
+            draft = draft,
+            group = group,
+            onChange = { draft = it },
+            onDismiss = { splitPaymentOpen = false },
+        )
+    }
+
     if (datePickerOpen) {
         val state = rememberDatePickerState(
             initialSelectedDateMillis = draft.expenseDate
@@ -732,6 +819,111 @@ fun ExpenseFormSheet(
             confirmButton = { TextButton(onClick = { failure = null }) { Text("OK") } },
         )
     }
+}
+
+/**
+ * What each person put in, for a bill paid by more than one of them.
+ *
+ * Spliit has one payer per expense, so these amounts are not stored on one — they are what the
+ * expense is split into when it is saved, one part per payer. The sum is the whole point: the
+ * dialog states it, and the form refuses to save until the payments make up the expense, because
+ * a part nobody paid is money the group would lose.
+ */
+@Composable
+private fun SplitPaymentDialog(
+    draft: ExpenseFormDraft,
+    group: Group,
+    onChange: (ExpenseFormDraft) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val formatter = groupFormatter(group)
+    val total = draft.amountMinorUnits
+    val paid = draft.payerAmounts.sumOf { it.second }
+    val remaining = total?.let { it - paid }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Who paid?") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Enter what each person put in. Together they must be the whole expense.",
+                    style = SpliitType.Secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                group.participants.forEach { participant ->
+                    val payment = draft.payerPayments
+                        .firstOrNull { it.participantId == participant.id }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = participant.name,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                        )
+                        OutlinedTextField(
+                            value = payment?.amountText.orEmpty(),
+                            onValueChange = { text ->
+                                val payments = draft.payerPayments.toMutableList()
+                                val index = payments
+                                    .indexOfFirst { it.participantId == participant.id }
+                                val entry = PayerPayment(participant.id, text)
+                                if (index >= 0) payments[index] = entry else payments += entry
+                                onChange(draft.copy(payerPayments = payments))
+                            },
+                            singleLine = true,
+                            placeholder = { Text("0") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                            ),
+                            modifier = Modifier.width(120.dp),
+                        )
+                    }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (total == null) {
+                            "Enter the amount first."
+                        } else {
+                            "${formatter.string(paid)} of ${formatter.string(total)}"
+                        },
+                        style = SpliitType.Secondary,
+                        color = if (remaining == null) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else if (remaining == 0) {
+                            LocalSpliitColors.current.moneyPositive
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    // The largest payment names the row's payer. With one payer left in the
+                    // list it is simply that person, and the expense is an ordinary one.
+                    draft.payerAmounts.maxByOrNull { it.second }?.let { (id, _) ->
+                        onChange(draft.copy(paidById = id))
+                    }
+                    onDismiss()
+                },
+            ) { Text("Done") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -884,14 +1076,20 @@ private fun SplitMode.unitLabel(currency: String): String = when (this) {
 }
 
 /**
- * The amount's type: the display size at a medium weight, so the figure is stated rather than
- * shouted, and centred in the band of space it sits in.
+ * The amount's type: the display face, larger than the page states any other number, at the
+ * regular weight — the figure is the page's subject, and it is stated once rather than shouted.
+ *
+ * Left-aligned inside the field, with the field itself centred by the row around it: a text field
+ * that centres its own (empty) line puts the caret in the middle of the width it was given, which
+ * is how the cursor ended up sitting inside the zero.
  */
 @Composable
 private fun amountStyle(color: Color): TextStyle = SpliitType.Display.copy(
-    fontWeight = FontWeight.Medium,
+    fontSize = 44.sp,
+    fontWeight = FontWeight.Normal,
+    letterSpacing = (-0.6).sp,
     color = color,
-    textAlign = TextAlign.Center,
+    textAlign = TextAlign.Start,
 )
 
 private fun groupFormatter(group: Group): io.github.emilshain.pank.domain.MoneyFormatter =

@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import io.github.emilshain.pank.data.local.RecentGroup
@@ -62,7 +63,14 @@ class GroupSwipeTest {
         compose.mainClock.advanceTimeBy(3_000L)
         compose.waitForIdle()
 
+        // It landed in the archive, which is shut: the heading says so, the group is put away.
         compose.onNodeWithText("Archived").assertIsDisplayed()
+        compose.onNodeWithText("Alpha").assertDoesNotExist()
+
+        compose.onNodeWithText("Archived").performClick()
+        compose.mainClock.advanceTimeBy(1_000L)
+        compose.waitForIdle()
+
         compose.onNodeWithText("Alpha").assertIsDisplayed()
     }
 

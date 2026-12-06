@@ -33,6 +33,19 @@ data class ParticipantShare(
  * Mirrors `expenseFormSchema` in the web app, including the split-mode sum rules that are the
  * easiest thing to get subtly wrong.
  */
+/**
+ * One person's part of the bill, when more than one of them put money in.
+ *
+ * A payers list rather than a single [ExpenseFormDraft.paidById]: a dinner can be paid half on
+ * one card and half in cash, and the server has no field for it. What the server does have is an
+ * expense with one payer, so a bill paid by several people is sent as one expense per payer —
+ * see [ExpenseFormDraft.multiPayerValues]. This is what is typed in the form to build them.
+ */
+data class PayerPayment(
+    val participantId: String,
+    val amountText: String = "",
+)
+
 data class ExpenseFormDraft(
     val title: String = "",
     val expenseDate: LocalDate = CalendarDay.today(),
@@ -40,6 +53,11 @@ data class ExpenseFormDraft(
     val amountText: String = "",
     val categoryId: Int = 0,
     val paidById: String? = null,
+    /**
+     * Who put money in, when it was not all one person's. Empty means the ordinary case, and
+     * [paidById] is the whole of it.
+     */
+    val payerPayments: List<PayerPayment> = emptyList(),
     val splitMode: SplitMode = SplitMode.EVENLY,
     /**
      * An amount added on top of the typed amounts and shared equally, available in
@@ -91,6 +109,23 @@ data class ExpenseFormDraft(
         } else {
             MoneyFormatter.minorUnits(amountText, locale, minorUnitDigits)
         }
+
+    /**
+     * What each payer actually put in, in minor units, in the order it was typed.
+     *
+     * A payer with a blank amount is one who is not paying, not one paying nothing: a form that
+     * starts with everybody listed has to be able to say who is out of it.
+     */
+    val payerAmounts: List<Pair<String, Int>>
+        get() = payerPayments.mapNotNull { payment ->
+            if (payment.amountText.isBlank()) return@mapNotNull null
+            MoneyFormatter.minorUnits(payment.amountText, locale, minorUnitDigits)
+                ?.let { payment.participantId to it }
+        }
+
+    /** Whether this bill is being paid by more than one person. */
+    val isMultiPayer: Boolean
+        get() = payerPayments.count { it.amountText.isNotBlank() } > 1
 
     // MARK: - Currency conversion
 
@@ -333,6 +368,13 @@ data class ExpenseFormDraft(
         data object ConversionRateNotANumber : Problem
         data object ConversionRateNotPositive : Problem
         data object PayerMissing : Problem
+
+        /** A payer's own amount, when the bill is paid by more than one person. */
+        data class PayerAmountNotANumber(val participantId: String) : Problem
+        data class PayerAmountNotPositive(val participantId: String) : Problem
+
+        /** What the payers put in has to be what the expense cost. */
+        data class PayerAmountsDoNotSumToTotal(val difference: Int) : Problem
         data object NoParticipantsSelected : Problem
         data class ShareNotANumber(val participantId: String) : Problem
         data class ShareNotPositive(val participantId: String) : Problem
@@ -363,6 +405,10 @@ data class ExpenseFormDraft(
                 ConversionRateNotANumber -> "Invalid number."
                 ConversionRateNotPositive -> "The rate must be strictly greater than zero."
                 PayerMissing -> "You must select a participant."
+                is PayerAmountNotANumber -> "Invalid number."
+                is PayerAmountNotPositive -> "What each person paid must be higher than 0."
+                is PayerAmountsDoNotSumToTotal ->
+                    "What everyone paid must add up to the expense amount."
                 NoParticipantsSelected -> "The expense must be paid for at least one participant."
                 is ShareNotANumber -> "Invalid number."
                 is ShareNotPositive -> "All shares must be higher than 0."
@@ -401,6 +447,28 @@ data class ExpenseFormDraft(
             }
 
             if (paidById == null) problems += Problem.PayerMissing
+
+            // A bill paid by several people is only sendable when those payments add up to it:
+            // the parts are separate expenses, and between them they have to be the whole bill.
+            if (isMultiPayer) {
+                for (payment in payerPayments.filter { it.amountText.isNotBlank() }) {
+                    val amount = MoneyFormatter.minorUnits(
+                        payment.amountText,
+                        locale,
+                        minorUnitDigits,
+                    )
+                    if (amount == null) {
+                        problems += Problem.PayerAmountNotANumber(payment.participantId)
+                    } else if (amount <= 0) {
+                        problems += Problem.PayerAmountNotPositive(payment.participantId)
+                    }
+                }
+                val total = payerAmounts.sumOf { it.second }
+                val amount = amountMinorUnits
+                if (amount != null && total != amount) {
+                    problems += Problem.PayerAmountsDoNotSumToTotal(amount - total)
+                }
+            }
 
             val included = includedParticipants
             if (included.isEmpty()) problems += Problem.NoParticipantsSelected
@@ -526,6 +594,42 @@ data class ExpenseFormDraft(
                 conversionRate = if (conversionRequired) conversionRate else null,
             )
         }
+
+    /**
+     * The expense as the server will receive it when several people paid.
+     *
+     * Spliit stores one payer per expense, and a friend on the web app must see the same balances
+     * this phone shows. So a bill paid by several people becomes one expense per payer: each
+     * carries that payer's own amount, and the shares inside it are the bill's split scaled down
+     * to what that payer put in. The parts add up to the bill — every bit of it is allocated, and
+     * no share is invented — so the group's totals on the server are the totals here.
+     *
+     * Null when this is an ordinary one-payer expense, or when the payments do not add up; the
+     * form will not let the second happen, and a null is a refusal rather than a guess.
+     */
+    fun multiPayerValues(): List<ExpenseFormValues>? {
+        val values = formValues ?: return null
+        if (!isMultiPayer) return null
+        val payers = payerAmounts.filter { it.second > 0 }
+        if (payers.size < 2) return null
+        if (payers.sumOf { it.second } != values.amount) return null
+
+        return payers.mapIndexed { index, (participantId, amount) ->
+            values.copy(
+                amount = amount,
+                paidBy = participantId,
+                // The shares inside a part are money, not shares or percentages: the bill's split
+                // is a division of its total, and a division of a part of that total is another
+                // set of amounts. Sending them as BY_AMOUNT is what lets each part add up.
+                splitMode = SplitMode.BY_AMOUNT,
+                paidFor = apportion(values.paidFor, amount),
+                // The receipt and the words belong to the bill. On the first part they are the
+                // expense's; on the others they would be the same photograph, several times.
+                documents = if (index == 0) values.documents else emptyList(),
+                notes = if (index == 0) values.notes else null,
+            )
+        }
+    }
 
     companion object {
 
@@ -706,5 +810,39 @@ data class ExpenseFormDraft(
                 if (shares % 100 == 0) (shares / 100).toString()
                 else text(value = shares, locale = locale)
         }
+    }
+}
+
+/**
+ * A split of [to] allocated the way [rows] divided the whole.
+ *
+ * Every part is floored, and the minor units the flooring left over go to the people whose share
+ * was cut by the most — the same largest-remainder rule the balances use, so the parts add up to
+ * exactly what that payer put in and nobody is short-changed by a cent. A part that comes to
+ * nothing is left out: an expense naming somebody on zero is not a share of it.
+ */
+private fun apportion(
+    rows: List<ExpenseFormValues.PaidFor>,
+    to: Int,
+): List<ExpenseFormValues.PaidFor> {
+    val total = rows.sumOf { it.shares }
+    if (total <= 0 || to <= 0) return emptyList()
+
+    val floors = rows.map { row -> (row.shares.toLong() * to / total) }
+    val remainders = rows.map { row -> (row.shares.toLong() * to % total) }
+    var left = to - floors.sum()
+
+    val order = rows.indices.sortedByDescending { remainders[it] }
+    val extra = IntArray(rows.size)
+    var cursor = 0
+    while (left > 0) {
+        extra[order[cursor % order.size]]++
+        cursor++
+        left--
+    }
+
+    return rows.mapIndexedNotNull { index, row ->
+        val shares = floors[index].toInt() + extra[index]
+        if (shares > 0) row.copy(shares = shares) else null
     }
 }

@@ -180,6 +180,11 @@ fun GroupsListScreen(
     var sheet by remember { mutableStateOf<GroupsSheet>(GroupsSheet.None) }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    // Archived groups are set aside rather than listed: a group is archived to get it off the
+    // page, so the section starts shut every time the list is drawn, and opening it is the
+    // reader's move. Deliberately not remembered across visits — leaving the page and coming back
+    // puts the archive away again, which is what "archived" is for.
+    var archivedOpen by remember { mutableStateOf(false) }
     // The list scrolls itself so the header can follow it: down hides the title and the search,
     // up brings them straight back, which is what gives the cards the whole screen to travel in.
     val listState = rememberScrollState()
@@ -295,8 +300,11 @@ fun GroupsListScreen(
         chosenGroups.none { it.isStarred } -> false
         else -> null
     }
-    // What a "select all" would pick: the list as it is shown, search field included.
-    val shownGroupIds = matches.map { it.groupId }
+    // What a "select all" would pick: the list as it is shown, search field included — and a
+    // shut archive is not shown, so a selection cannot take what nobody can see.
+    val shownGroupIds = matches
+        .filter { !it.isArchived || archivedOpen }
+        .map { it.groupId }
     val everyShownChosen = selection.containsAll(shownGroupIds)
 
     // The header is a Material 3 top bar with a scroll behaviour of its own — the way the
@@ -553,6 +561,8 @@ fun GroupsListScreen(
                         groups = matches,
                         selection = selection,
                         listState = listState,
+                        archivedOpen = archivedOpen,
+                        onToggleArchived = { archivedOpen = !archivedOpen },
                         // The field is for finding a group, and a selection is a job about
                         // particular groups; a figure about all of them is neither.
                         showOutstanding = !searching && !selection.active,
@@ -814,6 +824,11 @@ private sealed interface ListRow {
         val ids: List<String> = emptyList(),
         /** The mark the section wears, when it has one. */
         val icon: ImageVector? = null,
+        /** Whether the section folds, and whether it is open. */
+        val expandable: Boolean = false,
+        val expanded: Boolean = true,
+        /** What a shut section is holding, said on its heading. */
+        val count: Int = 0,
     ) : ListRow {
         override val key: Any get() = "header:$text"
     }
@@ -840,6 +855,9 @@ private fun GroupsList(
     selection: SelectionState,
     listState: ScrollState,
     showOutstanding: Boolean,
+    /** Whether the archived section is open; it starts shut, and the screen keeps the answer. */
+    archivedOpen: Boolean = false,
+    onToggleArchived: () -> Unit = {},
     onOpenGroup: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -917,6 +935,7 @@ private fun GroupsList(
             section: Section,
             members: List<RecentGroup>,
             icon: ImageVector? = null,
+            collapsed: Boolean = false,
         ) {
             val leavingHere = handover?.takeIf { it.section == section }
             if (members.isEmpty() && leavingHere == null) return
@@ -934,7 +953,22 @@ private fun GroupsList(
                     members[0].groupId == handover?.group?.groupId -> 1f - handoverProgress.value
                 else -> 1f
             }
-            add(ListRow.Header(title, headerPresence, members.map { it.groupId }, icon))
+            add(
+                ListRow.Header(
+                    title,
+                    headerPresence,
+                    members.map { it.groupId },
+                    icon,
+                    // Only a section with something to hide is a fold.
+                    expandable = collapsed,
+                    expanded = !collapsed,
+                    count = if (collapsed) members.size else 0,
+                ),
+            )
+
+            // A shut section is a heading and nothing else: its rows are not laid out, so a long
+            // archive costs the page nothing until it is opened.
+            if (collapsed) return
 
             // The copy takes the slot of the row it came from. Once the action has moved that row
             // out of this section, the slot is taken from the index it used to have, clamped to
@@ -967,7 +1001,13 @@ private fun GroupsList(
 
         section("Starred", Section.Starred, starred, Icons.Outlined.StarBorder)
         section("Recent groups", Section.Recent, recent)
-        section("Archived", Section.Archived, archived, Icons.Outlined.Archive)
+        section(
+            "Archived",
+            Section.Archived,
+            archived,
+            Icons.Outlined.Archive,
+            collapsed = !archivedOpen,
+        )
     }
 
     // The sections are laid out as a column rather than as a lazy list. A lazy list keeps the row
@@ -1032,6 +1072,10 @@ private fun GroupsList(
                         presence = row.presence,
                         restHeight = headerHeight[0],
                         onMeasured = { headerHeight[0] = it },
+                        expandable = row.expandable,
+                        expanded = row.expanded,
+                        count = row.count,
+                        onExpand = onToggleArchived,
                         selecting = selection.active && row.ids.isNotEmpty(),
                         selected = row.ids.isNotEmpty() &&
                             row.ids.all { it in selection },
@@ -1162,6 +1206,11 @@ private fun SectionHeader(
     selecting: Boolean = false,
     selected: Boolean = false,
     onToggle: () -> Unit = {},
+    /** A section that folds, and whether it is open; only a shut one says how much it holds. */
+    expandable: Boolean = false,
+    expanded: Boolean = true,
+    count: Int = 0,
+    onExpand: () -> Unit = {},
 ) {
     val ownHeight = remember { intArrayOf(0) }
     val density = LocalDensity.current
@@ -1190,6 +1239,9 @@ private fun SectionHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                // A fold is a control: the whole heading is the target, not just its chevron,
+                // because a section title is a small thing to have to aim at.
+                .clickable(enabled = expandable) { onExpand() }
                 .padding(
                     start = SpliitDimens.SectionLabelStart,
                     top = SpliitDimens.SectionHeaderTop,
@@ -1216,6 +1268,32 @@ private fun SectionHeader(
                     .weight(1f)
                     .padding(end = SpliitDimens.Space100),
             )
+            if (expandable) {
+                // The count is only there while the section is shut: open, the rows say how
+                // many there are, and a number beside a title would be telling it twice.
+                if (!expanded && count > 0) {
+                    Text(
+                        text = count.toString(),
+                        style = SpliitType.Secondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = SpliitDimens.Space50),
+                    )
+                }
+                val turn by animateFloatAsState(
+                    targetValue = if (expanded) 90f else 0f,
+                    animationSpec = SpliitMotion.spatialFast(),
+                    label = "section fold",
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = if (expanded) "Hide $text" else "Show $text",
+                    modifier = Modifier
+                        .padding(end = SpliitDimens.RowPaddingHorizontal - SpliitDimens.Space50)
+                        .size(20.dp)
+                        .rotate(turn),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             // Picking a section is picking what is in it: a whole section in one tap, where
             // the header's select-all used to do the lot. It is the section's own mark rather
             // than a row's, so it sits at the section's edge, above the cards it picks.
@@ -1500,7 +1578,7 @@ private fun GroupMeta(summary: GroupSummary?) {
 }
 
 /** How long a group's total is trusted before the next automatic refresh asks again. */
-private const val TOTAL_TTL_MS = 30_000L
+private const val TOTAL_TTL_MS = 120_000L
 
 /**
  * What the list knows, and what the servers told it.
@@ -1538,7 +1616,7 @@ class GroupsListModel(
      * What the groups this phone knows the reader in add up to, or null when no group has an
      * answer to "who are you" — a figure about nobody would be a figure about nothing.
      */
-    var outstanding by mutableStateOf<Outstanding?>(null)
+    var outstanding by mutableStateOf(rememberedOutstanding)
         private set
 
     /**
@@ -1565,7 +1643,23 @@ class GroupsListModel(
         val readAt: Long,
     )
 
-    private val totals = mutableMapOf<String, GroupTotal>()
+    /**
+     * Every figure this app has read, kept for the life of the process.
+     *
+     * The screen is built again every time the home list is opened, so a cache owned by the
+     * screen was a cache that started empty on every visit: the card went back to placeholders
+     * and every group's balances were asked for again, even though nothing had changed since the
+     * last look. Held here, a revisit draws the figure it drew before in the first frame, and the
+     * refresh behind it is invisible — which is what the card is for. Stale by [TOTAL_TTL_MS] the
+     * entry is asked for again, on the same key, so a change is still picked up shortly after it
+     * happens.
+     */
+    private companion object {
+        var rememberedOutstanding: Outstanding? = null
+        val rememberedTotals = mutableMapOf<String, GroupTotal>()
+    }
+
+    private val totals = rememberedTotals
 
     /** Reloads whenever the remembered groups change, as the iOS list does. */
     fun start() {
@@ -1676,9 +1770,11 @@ class GroupsListModel(
     ) {
         val answered = remembered.filter { it.activeParticipant is ActiveParticipant.Participant }
 
-        // A group that leaves the list, or stops answering for anybody, takes its figure with it.
-        val answeredIds = answered.mapTo(HashSet()) { it.groupId }
-        totals.keys.retainAll(answeredIds)
+        // A group that leaves the list takes its figure with it. A group that merely stops
+        // answering for somebody keeps its total: it is one person's answer, and picking who you
+        // are again should not cost the card its number.
+        val knownIds = remembered.mapTo(HashSet()) { it.groupId }
+        totals.keys.retainAll(knownIds)
         // Say nothing in the currency the list already knows, so the card can sit at zero
         // rather than vanish while no group has answered for anybody.
         val fallbackCurrency = remembered
@@ -1747,6 +1843,8 @@ class GroupsListModel(
             youOwe = -figures.filter { it < 0 }.sum(),
         )
         if (next != outstanding) outstanding = next
+        // Copied out for the next visit: this screen's state is about to be thrown away.
+        rememberedOutstanding = next
         outstandingLoading = false
     }
 }

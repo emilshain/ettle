@@ -119,6 +119,29 @@ object SpliitMotion {
         if (reduced) snap() else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 3800f)
 
     /**
+     * How many rows one action may take away before the list stops animating them one by one.
+     *
+     * A lazy list animates a row that leaves, and a row that moves, by keeping the old and the new
+     * placement of every affected row alive at once. That is cheap for a row or two and grows with
+     * the square of the change for a large one: deleting thirty expenses put sixty rows' worth of
+     * animation on the frame clock for half a second, which on a phone with a few hundred rows is
+     * where the list stuttered and, in the worst case, where the page was lost. Past this many
+     * rows the change is instead a single movement of the page — see [bulkSettle] — and the rows
+     * themselves take their new places at once.
+     */
+    const val BULK_ROWS = 8
+
+    /**
+     * The fade a bulk change comes back on: the page dips and settles as one layer.
+     *
+     * One alpha on one layer, rather than a hundred springs on a hundred rows. Reduced motion and
+     * an over-large change both collapse it to nothing, so the cheapest possible path is also the
+     * one that is taken when the list is at its most expensive to draw.
+     */
+    fun bulkSettle(): FiniteAnimationSpec<Float> =
+        if (reduced) snap() else swiftSpring(response = 0.32f, dampingRatio = 1f)
+
+    /**
      * Material's "emphasized" curves, for the few places a duration is the right tool — a
      * screen-wide content swap, where three things have to line up and a spring each would
      * arrive at slightly different moments.

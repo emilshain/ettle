@@ -61,6 +61,7 @@ import io.github.emilshain.pank.ui.theme.SkeletonRow
 import io.github.emilshain.pank.ui.theme.SkeletonSection
 import io.github.emilshain.pank.ui.theme.SpliitDimens
 import io.github.emilshain.pank.ui.theme.SpliitType
+import io.github.emilshain.pank.ui.theme.stackedCardShape
 import io.github.emilshain.pank.ui.theme.TornReceiptShape
 import java.util.Locale
 
@@ -304,9 +305,15 @@ private fun Receipt(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SpliitDimens.Space0)) {
             Row(
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                modifier = Modifier.padding(
+                    start = 4.dp,
+                    top = 4.dp,
+                    // The heading is not part of the stack below it: its own space is what keeps
+                    // it a caption on the list rather than the first card's top edge.
+                    bottom = SpliitDimens.Space100,
+                ),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -323,15 +330,24 @@ private fun Receipt(
                 )
             }
 
-            expense.paidFor.forEach { share ->
+            expense.paidFor.forEachIndexed { index, share ->
                 val participant = participants.firstOrNull { it.id == share.participantId }
                 val name = participant?.name ?: "Someone"
                 val position = participants.indexOfFirst { it.id == share.participantId }
                     .coerceAtLeast(0)
 
+                // One stack, like every other list of cards in the app: the people named on the
+                // receipt share small corners with their neighbours and take the large one at the
+                // two ends, so they read as one list of who pays what rather than as a handful of
+                // tiles that happen to have the same size.
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(SpliitDimens.TileCorner),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (index == 0) SpliitDimens.Space0 else SpliitDimens.CardGap),
+                    shape = stackedCardShape(
+                        first = index == 0,
+                        last = index == expense.paidFor.lastIndex,
+                    ),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Row(

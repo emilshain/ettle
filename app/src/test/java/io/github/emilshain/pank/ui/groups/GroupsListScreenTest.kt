@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import io.github.emilshain.pank.data.local.RecentGroup
 import io.github.emilshain.pank.ui.FakeSpliitServer
 import io.github.emilshain.pank.ui.seedGroups
@@ -79,6 +80,14 @@ class GroupsListScreenTest {
 
         compose.onNodeWithText("Ski trip").assertIsDisplayed()
         compose.onNodeWithText("Flat").assertIsDisplayed()
+
+        // The archive starts shut: its heading is there, its groups are not, until it is opened.
+        compose.onNodeWithText("Old flat").assertDoesNotExist()
+
+        compose.onNodeWithText("Archived").performClick()
+        compose.mainClock.advanceTimeBy(1_000L)
+        compose.waitForIdle()
+
         compose.onNodeWithText("Old flat").assertIsDisplayed()
 
         // The welcome screen is for a list with nothing in it, and this one has three groups.
