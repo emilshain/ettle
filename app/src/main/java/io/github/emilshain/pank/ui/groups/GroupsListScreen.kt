@@ -190,9 +190,12 @@ fun GroupsListScreen(
     val selection = remember { SelectionState() }
     LaunchedEffect(model) { model.start() }
 
-    // A search and a selection are two different jobs for the same list; starting one ends the
-    // other, so the header never has to hold both.
-    LaunchedEffect(searching) { if (searching) selection.clear() }
+    // A search narrows the list a selection is made from, so the two run together: picking some
+    // groups and then typing to find one more is one job, not two. The query is only dropped when
+    // the field itself is gone, so nothing is left filtered behind a bar that is no longer there.
+    LaunchedEffect(selection.active, searching) {
+        if (!selection.active && !searching) query = ""
+    }
 
     // A group that has left the list cannot stay picked.
     LaunchedEffect(model.groups, selection.ids) {
@@ -487,9 +490,10 @@ fun GroupsListScreen(
         Column(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
             // The search field lives with the content, not in the header: the header leaves as
             // the list scrolls, and a field that left with it would take the typing target off
-            // the screen mid-search.
+            // the screen mid-search. It stays through a selection too, so the list can be
+            // narrowed while groups are being picked.
             AnimatedVisibility(
-                visible = searching,
+                visible = searching || selection.active,
                 enter = expandVertically(SpliitMotion.spatialDefault()) +
                     fadeIn(SpliitMotion.effectsDefault()),
                 exit = shrinkVertically(SpliitMotion.spatialFast()) +
@@ -499,7 +503,8 @@ fun GroupsListScreen(
                     query = query,
                     onQueryChange = { query = it },
                     placeholder = "Search groups",
-                    requestFocus = true,
+                    // The tap that opens search asked for the keyboard; the selection did not.
+                    requestFocus = searching,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 )
             }
@@ -547,9 +552,9 @@ fun GroupsListScreen(
                         groups = matches,
                         selection = selection,
                         listState = listState,
-                        // The field is for finding a group; a figure about all of them is not
-                        // what the page is about while it is open.
-                        showOutstanding = !searching,
+                        // The field is for finding a group, and a selection is a job about
+                        // particular groups; a figure about all of them is neither.
+                        showOutstanding = !searching && !selection.active,
                         onOpenGroup = onOpenGroup,
                     )
                 }
@@ -1282,10 +1287,12 @@ private fun GroupRow(
     // facing air keep the large one, so a section reads as a stack rather than a pile of tiles.
     // Pressed, the card claims all four corners — the group opens up around the one being
     // touched — and settles back into the stack when the finger leaves.
+    // Picked, a card is its own thing rather than a pane of a stack: it takes all four
+    // corners, so the sides it shares with its neighbours no longer decide its shape.
     val shape = stackedCardShape(
         first = first,
         last = last,
-        pressed = pressed && interactive,
+        pressed = (pressed && interactive) || selected,
         presence = presence,
     )
 

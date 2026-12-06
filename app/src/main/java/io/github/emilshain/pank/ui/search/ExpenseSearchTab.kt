@@ -244,10 +244,12 @@ private fun SearchFilterButton(
             onClick = { open = true },
             modifier = Modifier.size(46.dp),
             shape = RoundedCornerShape(50),
+            // The search bar's own tone, so the two read as one bar rather than a field with
+            // a button beside it.
             color = if (active) {
                 MaterialTheme.colorScheme.primary
             } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
+                MaterialTheme.colorScheme.surfaceContainerLow
             },
         ) {
             Box(contentAlignment = Alignment.Center) {

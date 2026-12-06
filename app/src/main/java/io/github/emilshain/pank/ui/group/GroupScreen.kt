@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Balance
 import androidx.compose.material.icons.outlined.BarChart
@@ -1478,13 +1479,17 @@ private fun SettingsTab(
     val identity = identityOf(stored, group)
     val scope = rememberCoroutineScope()
 
-    // The group's own facts, edited where they are read: the fields are the screen.
-    var draft by remember(group.id) { mutableStateOf(GroupFormDraft.editing(group)) }
+    // The group's own facts, edited where they are read: the fields are the screen. The form it
+    // started from is kept rather than rebuilt for the comparison: a participant row carries an
+    // id of its own, so asking the group for its form twice never gives the same object, and
+    // every untouched page used to look edited.
+    var pristine by remember(group.id) { mutableStateOf(GroupFormDraft.editing(group)) }
+    var draft by remember(group.id) { mutableStateOf(pristine) }
     var hasAttemptedSave by remember(group.id) { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var saveFailure by remember { mutableStateOf<String?>(null) }
     var showCurrencyPicker by remember { mutableStateOf(false) }
-    val isDirty = draft != GroupFormDraft.editing(group)
+    val isDirty = draft != pristine
 
     fun save() {
         hasAttemptedSave = true
@@ -1494,7 +1499,8 @@ private fun SettingsTab(
         scope.launch {
             try {
                 model.updateGroup(draft.formValues)
-                draft = GroupFormDraft.editing(model.group ?: group)
+                pristine = GroupFormDraft.editing(model.group ?: group)
+                draft = pristine
                 hasAttemptedSave = false
             } catch (error: CancellationException) {
                 throw error
@@ -1520,17 +1526,36 @@ private fun SettingsTab(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Group", style = SpliitType.SectionHeader)
                         Spacer(Modifier.weight(1f))
-                        if (isDirty) {
+                        // Nothing to save is not a dead button to press: it is a page that
+                        // has been saved, and it says so quietly until something is typed in
+                        // it again.
+                        if (isSaving) {
+                            Button(onClick = {}, enabled = false) { Text("Saving…") }
+                        } else if (isDirty) {
                             TextButton(
-                                enabled = !isSaving,
                                 onClick = {
-                                    draft = GroupFormDraft.editing(group)
+                                    draft = pristine
                                     hasAttemptedSave = false
                                 },
                             ) { Text("Reset") }
-                        }
-                        Button(onClick = { save() }, enabled = isDirty && !isSaving) {
-                            Text(if (isSaving) "Saving…" else "Save")
+                            Button(onClick = { save() }) { Text("Save") }
+                        } else {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(SpliitDimens.Space100),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = "Saved",
+                                    style = SpliitType.Secondary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
 

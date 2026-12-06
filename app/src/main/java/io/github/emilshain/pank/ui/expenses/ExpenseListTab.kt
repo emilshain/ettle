@@ -445,12 +445,12 @@ private fun ExpensesToolbar(
                 onClick = { open = true },
                 modifier = Modifier.size(46.dp),
                 shape = RoundedCornerShape(50),
-                // A container role, not the surface: on a light page the surface and the
-                // background are the same colour, and the button had no edge at all there.
+                // The search bar's own tone, so the two read as one bar rather than a field
+                // with a button beside it.
                 color = if (active) {
                     MaterialTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
+                    MaterialTheme.colorScheme.surfaceContainerLow
                 },
             ) {
                 Box(contentAlignment = Alignment.Center) {
