@@ -932,7 +932,9 @@ fun ExpenseFormSheet(
  * the parts have to be the expense, not more than it.
  *
  * It sits above the rows rather than under them: the figure being typed is watched against it,
- * and a note that has scrolled off the bottom is a note nobody reads while typing.
+ * and a note that has scrolled off the bottom is a note nobody reads while typing. Its colour is
+ * the same gauge: the error colour over the total, the money-positive green once the parts are
+ * exactly the expense, and quiet ink while there is still something to allocate.
  */
 @Composable
 private fun SplitStatus(draft: ExpenseFormDraft, hasAttemptedSave: Boolean, group: Group) {
@@ -972,10 +974,13 @@ private fun SplitStatus(draft: ExpenseFormDraft, hasAttemptedSave: Boolean, grou
     Text(
         text = text,
         style = SpliitType.Secondary,
-        color = if (remainder != null && remainder < 0) {
-            MaterialTheme.colorScheme.error
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+        // The line is the split's own gauge: red while the parts exceed the whole, green once
+        // they are exactly it, and the page's quiet ink in between.
+        color = when {
+            remainder == null -> MaterialTheme.colorScheme.onSurfaceVariant
+            remainder < 0 -> MaterialTheme.colorScheme.error
+            remainder == 0 -> LocalSpliitColors.current.moneyPositive
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
     )
 }
