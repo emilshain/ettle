@@ -35,9 +35,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
@@ -197,9 +199,9 @@ private fun SettingsPage(
                 // will not say gets both.
                 title = "Donate",
                 subtitle = when (region) {
-                    Donations.Region.India -> "UPI · ${Donations.UPI_ID}"
-                    Donations.Region.Elsewhere -> "Ko-fi · ko-fi.com/emilshain"
-                    Donations.Region.Unknown -> "Ko-fi or UPI"
+                    Donations.Region.India -> "Support Pank over UPI"
+                    Donations.Region.Elsewhere -> "Support Pank on Ko-fi"
+                    Donations.Region.Unknown -> "Support Pank"
                 },
                 onClick = onOpenDonate,
             )
@@ -211,7 +213,7 @@ private fun SettingsPage(
                 last = true,
                 icon = Icons.Outlined.Info,
                 title = "About Pank",
-                subtitle = "GitHub, source code and issues",
+                subtitle = "Version, source and support",
                 onClick = onOpenAbout,
             )
         }
@@ -225,33 +227,42 @@ private fun AboutPage(onBack: () -> Unit) {
     // One row per place, once: two links that land in the same place are the same link and are
     // not drawn twice.
     val links = listOf(
-        AboutLink("GitHub", "@emilshain", Icons.Outlined.Code, Donations.GITHUB_URL),
-        AboutLink("Source code", "github.com/emilshain/pank", null, Donations.SOURCE_URL),
+        AboutLink(
+            "Source code",
+            "Read how Pank is built",
+            Icons.Outlined.Code,
+            Donations.SOURCE_URL,
+        ),
         AboutLink(
             "Report an issue",
-            "github.com/emilshain/pank/issues",
-            null,
+            "Tell us when something goes wrong",
+            Icons.Outlined.BugReport,
             Donations.ISSUES_URL,
         ),
         AboutLink(
             "Latest release",
-            "github.com/emilshain/pank/releases",
-            null,
+            "See what changed in the newest version",
+            Icons.Outlined.NewReleases,
             Donations.RELEASES_URL,
         ),
     ).distinctBy { it.url }
 
     SettingsScaffold(title = "About", onBack = onBack) {
+        Text(
+            text = "Pank is a free Spliit client for Android. No ads, no accounts of its own, " +
+                "and nothing about you kept on the phone.",
+            style = SpliitType.Secondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(
+                start = SpliitDimens.ScreenGutter,
+                end = SpliitDimens.ScreenGutter,
+                top = SpliitDimens.Space150,
+            ),
+        )
         SettingsSection(null) {
-            SettingsRow(
-                first = true,
-                last = false,
-                title = "Pank",
-                subtitle = "A Spliit client for Android",
-            )
             links.forEachIndexed { index, link ->
                 SettingsRow(
-                    first = false,
+                    first = index == 0,
                     last = index == links.lastIndex,
                     icon = link.icon,
                     title = link.title,
@@ -584,7 +595,7 @@ private fun rememberDonationRegion(): Donations.Region {
 private data class AboutLink(
     val title: String,
     val subtitle: String,
-    val icon: ImageVector?,
+    val icon: ImageVector,
     val url: String,
 )
 

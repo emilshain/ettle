@@ -48,6 +48,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
@@ -114,7 +115,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.AppContainer
-import io.github.emilshain.pank.domain.dateLabel
+import io.github.emilshain.pank.domain.DateHeading
 import io.github.emilshain.pank.R
 import io.github.emilshain.pank.data.local.ActiveParticipant
 import io.github.emilshain.pank.data.local.AppearancePalette
@@ -1284,12 +1285,12 @@ private fun SectionHeader(
                     )
                 }
                 val turn by animateFloatAsState(
-                    targetValue = if (expanded) 90f else 0f,
+                    targetValue = if (expanded) 180f else 0f,
                     animationSpec = SpliitMotion.spatialFast(),
                     label = "section fold",
                 )
                 Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    imageVector = Icons.Outlined.ExpandMore,
                     contentDescription = if (expanded) "Hide $text" else "Show $text",
                     modifier = Modifier
                         .padding(end = SpliitDimens.RowPaddingHorizontal - SpliitDimens.Space50)
@@ -1556,7 +1557,7 @@ private fun GroupMeta(summary: GroupSummary?) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = summary?.let { dateLabel(it.createdAt) } ?: "…",
+            text = summary?.let { DateHeading.short(it.createdAt) } ?: "…",
             style = SpliitType.Secondary,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

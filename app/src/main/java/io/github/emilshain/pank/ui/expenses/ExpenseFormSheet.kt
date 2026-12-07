@@ -273,7 +273,10 @@ fun ExpenseFormSheet(
             asUpdate -> PendingExpense.Kind.UPDATE
             editing == null -> PendingExpense.Kind.CREATE
             waiting?.kind == PendingExpense.Kind.CREATE -> PendingExpense.Kind.CREATE
-            else -> PendingExpense.Kind.UPDATE
+            // The expense being edited is on the server already; every part beside it — a payer
+            // added by editing the bill into several — is an expense the server has not seen.
+            editing.id == key -> PendingExpense.Kind.UPDATE
+            else -> PendingExpense.Kind.CREATE
         }
         container.outbox.put(
             PendingExpense(
@@ -308,7 +311,7 @@ fun ExpenseFormSheet(
         // A bill several people paid for is not one expense: the server takes one payer, so it
         // is written as one expense per payer, each carrying that payer's part of the split.
         // One payer (the ordinary case) is one write, exactly as before.
-        val parts = if (editing == null) draft.multiPayerValues() else null
+        val parts = draft.multiPayerValues()
         val writes: List<Pair<String, io.github.emilshain.pank.data.remote.ExpenseFormValues>> =
             if (parts != null) {
                 // The first part is written under the ID the form previewed the split with, so
@@ -333,40 +336,32 @@ fun ExpenseFormSheet(
                     onSaved()
                     return@launch
                 }
-                if (editing == null) {
-                    // Only what an earlier attempt did not get through: the parts it did write
-                    // are expenses already, and sending them again would duplicate the bill.
-                    ledger.pending(writes).forEach { (id, part) ->
-                        client.call(
-                            // A part sitting on the server that the bill has changed since is
-                            // corrected in place — the same expense, not a second one beside it.
-                            if (ledger.written(id)) {
-                                SpliitApi.updateExpense(
-                                    groupId = group.id,
-                                    expenseId = id,
-                                    values = part,
-                                    byParticipantId = actorId,
-                                )
-                            } else {
-                                SpliitApi.createExpense(
-                                    groupId = group.id,
-                                    values = part,
-                                    byParticipantId = actorId,
-                                    expenseId = id,
-                                )
-                            },
-                        )
-                        ledger.accept(id, part)
-                    }
-                } else {
+                // Only what an earlier attempt did not get through: the parts it did write
+                // are expenses already, and sending them again would duplicate the bill.
+                ledger.pending(writes).forEach { (id, part) ->
+                    // The expense being edited is already on the server, so its part is
+                    // corrected in place; the payers added beside it are new expenses.
+                    val onServer = ledger.written(id) || id == editing?.id
                     client.call(
-                        SpliitApi.updateExpense(
-                            groupId = group.id,
-                            expenseId = editing.id,
-                            values = values,
-                            byParticipantId = actorId,
-                        ),
+                        // A part sitting on the server that the bill has changed since is
+                        // corrected in place — the same expense, not a second one beside it.
+                        if (onServer) {
+                            SpliitApi.updateExpense(
+                                groupId = group.id,
+                                expenseId = id,
+                                values = part,
+                                byParticipantId = actorId,
+                            )
+                        } else {
+                            SpliitApi.createExpense(
+                                groupId = group.id,
+                                values = part,
+                                byParticipantId = actorId,
+                                expenseId = id,
+                            )
+                        },
                     )
+                    ledger.accept(id, part)
                 }
                 // Only once the expense is actually written: a split remembered from a save the
                 // server refused would go on prefilling expenses that never happened.
@@ -553,32 +548,31 @@ fun ExpenseFormSheet(
                     ) {
                         // Spliit stores one payer per expense, and the web app's totals have to
                         // agree with this one's: a bill paid by several people is sent as one
-                        // expense per payer, the split scaled down to each. An edit is a single
-                        // expense already on the server, so the choice is only offered new.
-                        if (editing == null) {
-                            ExpressiveMenuItem(
-                                text = "Several people…",
-                                selected = draft.isMultiPayer,
-                                onClick = {
-                                    payerMenuOpen = false
-                                    if (draft.payerPayments.isEmpty()) {
-                                        draft = draft.copy(
-                                            payerPayments = group.participants.map { participant ->
-                                                PayerPayment(
-                                                    participantId = participant.id,
-                                                    amountText = if (participant.id == draft.paidById) {
-                                                        draft.amountText
-                                                    } else {
-                                                        ""
-                                                    },
-                                                )
-                                            },
-                                        )
-                                    }
-                                    splitPaymentOpen = true
-                                },
-                            )
-                        }
+                        // expense per payer, the split scaled down to each. Editing works the
+                        // same way — the expense already on the server becomes the first payer's
+                        // part, and the other payers are added beside it.
+                        ExpressiveMenuItem(
+                            text = "Multiple payers…",
+                            selected = draft.isMultiPayer,
+                            onClick = {
+                                payerMenuOpen = false
+                                if (draft.payerPayments.isEmpty()) {
+                                    draft = draft.copy(
+                                        payerPayments = group.participants.map { participant ->
+                                            PayerPayment(
+                                                participantId = participant.id,
+                                                amountText = if (participant.id == draft.paidById) {
+                                                    draft.amountText
+                                                } else {
+                                                    ""
+                                                },
+                                            )
+                                        },
+                                    )
+                                }
+                                splitPaymentOpen = true
+                            },
+                        )
                         group.participants.forEach { participant ->
                             ExpressiveMenuItem(
                                 text = participant.name,
