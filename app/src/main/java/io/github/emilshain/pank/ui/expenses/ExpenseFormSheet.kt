@@ -72,8 +72,8 @@ import io.github.emilshain.pank.domain.dateLabel
 import io.github.emilshain.pank.domain.Failures
 import io.github.emilshain.pank.data.remote.TrpcServerException
 import io.github.emilshain.pank.domain.ExpenseFormDraft
-import io.github.emilshain.pank.domain.ExpenseIds
 import io.github.emilshain.pank.domain.ParticipantShare
+import io.github.emilshain.pank.domain.PayerPartLedger
 import io.github.emilshain.pank.domain.PayerPayment
 import io.github.emilshain.pank.ui.theme.ExpandChevron
 import io.github.emilshain.pank.ui.theme.ExpressiveMenu
@@ -135,6 +135,10 @@ fun ExpenseFormSheet(
 
     val client = remember(instanceUrl) { container.client(instanceUrl) }
     val expenseId = editing?.id ?: mintedExpenseId
+    // A bill paid by several people is several creates in a row, and a save can stop between
+    // them. The ledger holds the ID of each part and the parts the server has taken, so pressing
+    // Save again sends what is left instead of the whole bill a second time.
+    val ledger = remember(group.id, editing?.id) { PayerPartLedger(expenseId) }
     val shares = if (draft.showsShareAmounts) draft.shareAmounts(expenseId) else null
     // How wide the amount field has to be. A BasicTextField takes all the width it is given, and
     // centred in a full-width row that would sit the figure half a page away from its symbol;
@@ -251,6 +255,7 @@ fun ExpenseFormSheet(
     suspend fun queue(
         values: io.github.emilshain.pank.data.remote.ExpenseFormValues,
         key: String = expenseId,
+        asUpdate: Boolean = false,
     ) {
         val category = categories.firstOrNull { it.id == values.category }
         // What is waiting decides what this is. An edit to an expense the server has never seen
@@ -258,6 +263,8 @@ fun ExpenseFormSheet(
         // it does not have, and the waiting create would be replaced by a request that fails.
         val waiting = container.outbox.forGroup(group.id).firstOrNull { it.key == key }
         val kind = when {
+            // An expense this bill has already written, waiting to be corrected rather than made.
+            asUpdate -> PendingExpense.Kind.UPDATE
             editing == null -> PendingExpense.Kind.CREATE
             waiting?.kind == PendingExpense.Kind.CREATE -> PendingExpense.Kind.CREATE
             else -> PendingExpense.Kind.UPDATE
@@ -299,10 +306,9 @@ fun ExpenseFormSheet(
         val writes: List<Pair<String, io.github.emilshain.pank.data.remote.ExpenseFormValues>> =
             if (parts != null) {
                 // The first part is written under the ID the form previewed the split with, so
-                // the shares on screen are the shares stored. The rest get IDs of their own.
-                parts.mapIndexed { index, part ->
-                    (if (index == 0) expenseId else ExpenseIds.mint()) to part
-                }
+                // the shares on screen are the shares stored. The rest get IDs of their own,
+                // minted once and kept: a retried save must not write a part twice.
+                ledger.writes(parts)
             } else {
                 listOf(expenseId to values)
             }
@@ -310,15 +316,29 @@ fun ExpenseFormSheet(
         scope.launch {
             try {
                 if (editing == null) {
-                    writes.forEach { (id, part) ->
+                    // Only what an earlier attempt did not get through: the parts it did write
+                    // are expenses already, and sending them again would duplicate the bill.
+                    ledger.pending(writes).forEach { (id, part) ->
                         client.call(
-                            SpliitApi.createExpense(
-                                groupId = group.id,
-                                values = part,
-                                byParticipantId = actorId,
-                                expenseId = id,
-                            ),
+                            // A part sitting on the server that the bill has changed since is
+                            // corrected in place — the same expense, not a second one beside it.
+                            if (ledger.written(id)) {
+                                SpliitApi.updateExpense(
+                                    groupId = group.id,
+                                    expenseId = id,
+                                    values = part,
+                                    byParticipantId = actorId,
+                                )
+                            } else {
+                                SpliitApi.createExpense(
+                                    groupId = group.id,
+                                    values = part,
+                                    byParticipantId = actorId,
+                                    expenseId = id,
+                                )
+                            },
                         )
+                        ledger.accept(id, part)
                     }
                 } else {
                     client.call(
@@ -346,7 +366,11 @@ fun ExpenseFormSheet(
                     // Saved, from the person's side: it is on the list, marked as waiting, and it
                     // survives closing the app. Every part waits under its own ID, so a bill
                     // paid by three people is three waiting expenses, not one overwritten one.
-                    writes.forEach { (id, part) -> queue(part, id) }
+                    // Parts an earlier attempt already wrote are not put in the outbox: they are
+                    // on the server, and a create for them would be refused as a duplicate.
+                    ledger.pending(writes).forEach { (id, part) ->
+                        queue(part, id, asUpdate = ledger.written(id))
+                    }
                     onSaved()
                 } else {
                     failure = Failures.message(error, "Couldn’t save the expense.")
