@@ -336,3 +336,13 @@ Robolectric renders the Compose screens on the JVM: see `app/src/test/java/io/gi
 `FakeSpliitServer`. A screen change that alters what is on screen usually needs its test updated
 in the same commit. `ExpenseListTabTest` has a known flake in the full suite (a
 `ComposeTimeoutException`) and passes on its own.
+
+## F-Droid
+
+The app is prepared for F-Droid, and the listing is not open yet: **do not create releases or tags
+unless asked.** Every rule a change has to keep is in [`docs/FDROID.md`](docs/FDROID.md). The ones
+that bite: `versionCode` and `versionName` stay plain literals in `app/build.gradle.kts` (F-Droid
+reads them statically and never runs Gradle), `versionCode` only ever goes up and brings its own
+`fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, the application id stays
+`io.github.emilshain.pank`, dependencies stay Apache-2.0/MIT, and the fastlane screenshots stay in
+step with the app.

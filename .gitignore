@@ -41,3 +41,7 @@ Thumbs.db
 
 # Machine-specific development notes
 /LOCAL_NOTES.md
+
+# Build artifacts
+*.apk
+*.aab

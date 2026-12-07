@@ -104,13 +104,10 @@ how that instance is configured:
 
 ## Install
 
-1. **F-Droid** — the repository is prepared for it; the listing is not open yet.
-2. **The APK** — download it from [Releases](https://github.com/emilshain/pank/releases) and tap it
-   on the phone. Allow "install unknown apps" for your file manager when asked; Play Protect may
-   offer to scan the file first, which is normal for a sideloaded app.
-
-A group's link is its only credential, so automatic backup is off and the app asks for no
-permission beyond network access.
+Pank is not in a store yet. The F-Droid listing is being prepared, and the first release will be
+published with it — there is no APK to download before then, so the app is built from source for
+now (below). A debug build installs on any Android 8.0+ phone, and can also reach a plain-`http://`
+Spliit instance.
 
 ## Building from source
 
@@ -121,7 +118,7 @@ You need a JDK 21 and an Android SDK with platform 36.
 ./gradlew :app:testDebugUnitTest    # the JVM suite
 ```
 
-The debug build can reach a plain-`http://` Spliit instance; the release build talks HTTPS only.
+The release build talks HTTPS only.
 
 ## Contributing
 
