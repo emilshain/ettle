@@ -56,9 +56,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,7 +93,11 @@ import io.github.emilshain.pank.ui.theme.SpliitType
 import io.github.emilshain.pank.ui.theme.stackedCardShape
 import java.io.File
 import java.io.IOException
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.text.NumberFormat
 import java.time.ZoneOffset
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -149,6 +157,8 @@ fun ExpenseFormSheet(
     val shares = if (draft.showsShareAmounts) draft.shareAmounts(expenseId) else null
     val amountTextStyle = amountStyle(MaterialTheme.colorScheme.onSurface)
     val amountHintStyle = amountStyle(MaterialTheme.colorScheme.onSurfaceVariant)
+    // The figure is written the way this region writes numbers: grouped, with its own separators.
+    val amountGrouping = remember { AmountGrouping() }
     // The band is the field: a figure this large is tapped, not aimed at, so a tap anywhere on
     // the amount's line puts the caret in it.
     val amountFocus = remember { FocusRequester() }
@@ -423,72 +433,79 @@ fun ExpenseFormSheet(
             ) {
                 // The amount leads the form: it is what the expense is, and it is read before
                 // anything else. It sits on the page itself rather than on a plate — the figure
-                // is the loudest thing here without a box drawn around it — and its row is the
-                // field, running the whole width, with the symbol tight against the figure and
-                // the pair centred so the two read as one statement rather than as a label and a
-                // value.
+                // is the loudest thing here without a box drawn around it — in a band with twice
+                // the air of a field, so the title under it reads as the next thought.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        // The amount is the form's one loud thing: it gets a band of the page's
-                        // own space around it rather than the 8dp the fields below share, so
-                        // the title under it reads as the next thought rather than its caption.
-                        .padding(vertical = SpliitDimens.Space400),
+                        // The band is the field: a figure this large is tapped, not aimed at, so a
+                        // tap anywhere on it puts the caret in the amount.
+                        .padding(vertical = SpliitDimens.Space400 + SpliitDimens.Space200)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            amountFocus.requestFocus()
+                            keyboard?.show()
+                        },
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            // The whole band is the target. The field below keeps its own taps;
-                            // this is for the parts of the row the field does not cover.
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) {
-                                amountFocus.requestFocus()
-                                keyboard?.show()
-                            }
-                            .padding(vertical = SpliitDimens.Space100),
-                        // Symbol and figure are one statement, so the pair is centred in the band
-                        // and reads out from the middle rather than hugging the left edge.
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = group.currency,
-                            style = SpliitType.Title,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(SpliitDimens.Space50))
-                        if (draft.conversionRequired) {
+                    if (draft.conversionRequired) {
+                        // A converted amount is read rather than typed, so it is one centred line.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = SpliitDimens.Space100),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = group.currency,
+                                style = SpliitType.Title,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(SpliitDimens.Space50))
                             val total = draft.amountMinorUnits
-                            Box(modifier = Modifier.weight(1f, fill = false)) {
-                                if (total == null) {
-                                    Text(text = "—", style = amountHintStyle)
-                                } else {
-                                    Money(
-                                        value = groupFormatter(group).string(total),
-                                        size = MoneySize.HERO,
-                                    )
-                                }
+                            if (total == null) {
+                                Text(text = "—", style = amountHintStyle)
+                            } else {
+                                Money(
+                                    value = groupFormatter(group).string(total),
+                                    size = MoneySize.HERO,
+                                )
                             }
-                        } else {
-                            BasicTextField(
-                                value = draft.amountText,
-                                onValueChange = { draft = draft.copy(amountText = it) },
-                                textStyle = amountTextStyle,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                // The field is as wide as its figure, so a short amount leaves the
-                                // row centred; a long one may take what the symbol leaves and
-                                // scrolls within itself instead of pushing the symbol off the edge.
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .focusRequester(amountFocus),
-                                decorationBox = { field ->
-                                    // The caret sits at the start of the field; the hint starts a
-                                    // little in from it, in the same place the first digit will.
+                        }
+                    } else {
+                        // The field runs the whole band and draws the symbol inside itself, so the
+                        // two are one centred statement: a short figure sits in the middle of the
+                        // page, and a long one takes the room the symbol leaves and scrolls within
+                        // itself rather than pushing the symbol off the edge.
+                        BasicTextField(
+                            value = draft.amountText,
+                            onValueChange = { draft = draft.copy(amountText = it) },
+                            textStyle = amountTextStyle,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            visualTransformation = amountGrouping,
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = SpliitDimens.Space100)
+                                .focusRequester(amountFocus),
+                            decorationBox = { field ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = group.currency,
+                                        style = SpliitType.Title,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.width(SpliitDimens.Space50))
                                     Box(contentAlignment = Alignment.CenterStart) {
+                                        // The hint starts where the first digit will, and moves
+                                        // with the figure as the pair re-centres.
                                         if (draft.amountText.isEmpty()) {
                                             Text(
                                                 text = "0",
@@ -498,9 +515,9 @@ fun ExpenseFormSheet(
                                         }
                                         field()
                                     }
-                                },
-                            )
-                        }
+                                }
+                            },
+                        )
                     }
                 }
                 problemText(
@@ -1104,9 +1121,9 @@ private fun SplitMode.unitLabel(currency: String): String = when (this) {
  * The amount's type: the display face, larger than the page states any other number, at the
  * regular weight — the figure is the page's subject, and it is stated once rather than shouted.
  *
- * Left-aligned inside the field, with the field itself centred by the row around it: a text field
- * that centres its own (empty) line puts the caret in the middle of the width it was given, which
- * is how the cursor ended up sitting inside the zero.
+ * Aligned to the start of the box that holds it, while the symbol and that box are centred as a
+ * pair: a field that centres its own (empty) line puts the caret in the middle of the width it was
+ * given, which is how the cursor ended up sitting inside the zero.
  */
 @Composable
 private fun amountStyle(color: Color): TextStyle = SpliitType.Display.copy(
@@ -1116,6 +1133,88 @@ private fun amountStyle(color: Color): TextStyle = SpliitType.Display.copy(
     color = color,
     textAlign = TextAlign.Start,
 )
+
+/**
+ * Writes a typed amount the way the region writes numbers: "1234567" reads "1,234,567".
+ *
+ * Only the display is grouped — the field still holds what was typed, so a comma the person did
+ * not type never has to be taken out again before the figure is parsed. The separators and the
+ * group sizes come from the device's locale, which needs no location permission. A calculation
+ * being worked out is left alone: its symbols and brackets are not a figure yet.
+ */
+internal class AmountGrouping(private val locale: Locale = Locale.getDefault()) : VisualTransformation {
+
+    private val symbols = DecimalFormatSymbols(locale)
+    private val decimalSeparator = symbols.decimalSeparator
+    private val groupingSeparator = symbols.groupingSeparator
+    private val groupingSize: Int
+    private val secondaryGroupingSize: Int
+
+    init {
+        // The region decides both the separator and whether it groups in threes or, as the
+        // subcontinent does, in twos after the first three — the pattern says which: "#,##0"
+        // is one repeated group, "#,##,##0" a wide one followed by narrow ones.
+        val pattern = (NumberFormat.getIntegerInstance(locale) as? DecimalFormat)
+            ?.toPattern()
+            ?.substringBefore('.')
+            ?: "#,##0"
+        val groups = pattern.split(',').map { group -> group.count { it == '0' || it == '#' } }
+        groupingSize = groups.lastOrNull()?.takeIf { it > 0 } ?: 3
+        secondaryGroupingSize = groups.getOrNull(groups.size - 2)
+            ?.takeIf { it > 0 && groups.size > 2 }
+            ?: groupingSize
+    }
+
+    override fun filter(text: AnnotatedString): TransformedText {
+        val original = text.text
+        if (original.any { !it.isDigit() && it != decimalSeparator } ||
+            original.count { it == decimalSeparator } > 1
+        ) {
+            return TransformedText(text, OffsetMapping.Identity)
+        }
+
+        val wholeLength = original.indexOf(decimalSeparator).let { if (it >= 0) it else original.length }
+
+        // The digits a separator goes before, counted from the right in the region's groups.
+        val breaks = HashSet<Int>()
+        var end = wholeLength
+        var size = groupingSize
+        while (end > size) {
+            breaks.add(end - size)
+            end -= size
+            size = secondaryGroupingSize
+        }
+
+        val builder = StringBuilder(original.length + breaks.size)
+        val originToTransformed = IntArray(original.length + 1)
+        val transformedToOrigin = IntArray(original.length + breaks.size + 1) { original.length }
+        var out = 0
+        for (i in original.indices) {
+            if (i in breaks) {
+                transformedToOrigin[out] = i
+                builder.append(groupingSeparator)
+                out++
+            }
+            originToTransformed[i] = out
+            transformedToOrigin[out] = i
+            builder.append(original[i])
+            out++
+        }
+        originToTransformed[original.length] = out
+        transformedToOrigin[out] = original.length
+
+        return TransformedText(
+            AnnotatedString(builder.toString(), text.spanStyles, text.paragraphStyles),
+            object : OffsetMapping {
+                override fun originalToTransformed(offset: Int): Int =
+                    originToTransformed[offset.coerceIn(0, original.length)]
+
+                override fun transformedToOriginal(offset: Int): Int =
+                    transformedToOrigin[offset.coerceIn(0, out)]
+            },
+        )
+    }
+}
 
 private fun groupFormatter(group: Group): io.github.emilshain.pank.domain.MoneyFormatter =
     io.github.emilshain.pank.domain.MoneyFormatter(group.currency, group.currencyCode)

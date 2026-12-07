@@ -4,7 +4,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.AnnotatedString
 import io.github.emilshain.pank.AppContainer
 import io.github.emilshain.pank.data.local.PendingExpense
 import io.github.emilshain.pank.data.local.RecentGroup
@@ -27,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Instant
+import java.util.Locale
 
 /**
  * The expense form: it refuses a save the server would reject, and the split picker decides what
@@ -239,6 +242,59 @@ class ExpenseFormSheetTest {
         assertEquals(PendingExpense.Kind.CREATE, waiting.kind)
         assertEquals("Taxi to the airport", waiting.title)
         assertEquals(1200, waiting.amount)
+    }
+
+    /**
+     * The symbol and the figure are one statement, and that statement sits in the middle of the
+     * page: a short amount is not a value pinned under a label at the left edge.
+     */
+    @Test
+    fun theAmountSitsInTheMiddleOfItsBand() {
+        show(
+            server = FakeSpliitServer(),
+            draft = ExpenseFormDraft.creatingIn(group),
+            onSaved = {},
+        )
+
+        val page = compose.onAllNodes(isRoot())
+            .fetchSemanticsNodes()
+            .maxBy { it.size.width }
+            .boundsInRoot
+        // The figure is drawn inside the field, so it is read from the unmerged tree: merged, the
+        // field's own box answers for everything in it.
+        val hint = compose.onNodeWithText("0", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        assertTrue(
+            "the figure sits at ${hint.center.x}px on a ${page.width}px page",
+            kotlin.math.abs(hint.center.x - page.center.x) < page.width * 0.2f,
+        )
+    }
+
+    /** The figure is written the way the region writes numbers, with its own separators. */
+    @Test
+    fun aLongAmountIsWrittenInTheRegionsGroups() {
+        assertEquals("1,234,567", AmountGrouping(Locale.US).filter(AnnotatedString("1234567")).text.text)
+        assertEquals(
+            "1.234.567,8",
+            AmountGrouping(Locale.GERMANY).filter(AnnotatedString("1234567,8")).text.text,
+        )
+    }
+
+    /** A calculation under the caret is not a figure yet, so it is left alone. */
+    @Test
+    fun aCalculationIsLeftUngrouped() {
+        assertEquals("12+3", AmountGrouping(Locale.US).filter(AnnotatedString("12+3")).text.text)
+    }
+
+    /** Every separator the person did not type is invisible to the caret. */
+    @Test
+    fun theCaretFollowsTheFigureThroughItsSeparators() {
+        val mapping = AmountGrouping(Locale.US).filter(AnnotatedString("1234567")).offsetMapping
+        for (offset in 0..7) {
+            assertEquals(offset, mapping.transformedToOriginal(mapping.originalToTransformed(offset)))
+        }
     }
 
     private companion object {
