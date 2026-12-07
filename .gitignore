@@ -38,3 +38,6 @@ Thumbs.db
 # Gradle build output
 /dist/
 /make-apk.cmd
+
+# Machine-specific development notes
+/LOCAL_NOTES.md

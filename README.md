@@ -1,26 +1,20 @@
-# Pank - Spliit Client
+# Pank
 
-An Android client for [Spliit](https://spliit.app) — the free, open-source
-[Splitwise](https://www.splitwise.com) alternative — written in Kotlin with Jetpack Compose on
+An Android client for [Spliit](https://spliit.app), the free and open-source
+[Splitwise](https://www.splitwise.com) alternative — written in Kotlin with Jetpack Compose, in
 Material 3 Expressive.
 
-There are no accounts, no analytics and no backend of its own: a group lives on the Spliit
-instance its link points at, and the app is one more member of that group, reading and writing the
-same data through the instance's tRPC API. Point it at `https://spliit.app`, or at a Spliit server
-you run yourself.
-
-It began as a 1:1 port of the iOS app ([spliit-app/spliit-ios](https://github.com/spliit-app/spliit-ios)),
-which remains the reference for behaviour and layout, against the web app's own API
-([spliit-app/spliit](https://github.com/spliit-app/spliit)).
+There are no accounts, no analytics and no backend of its own. A group lives on the Spliit instance
+its link points at, and the app is one more member of that group: it reads and writes the same data
+through that instance's API. Point it at `https://spliit.app`, or at a Spliit server you run
+yourself.
 
 ## Screens
-
-Captured on the API 30 emulator against the fake instance in `tools/fake-spliit`.
 
 | | |
 |:---:|:---:|
 | <img src="docs/images/groups.png" width="260" alt="The groups list"> | <img src="docs/images/expenses.png" width="260" alt="A group's expense list"> |
-| **Groups** — every group, the ones you starred first | **Expenses** — a group's spending by day, who paid, and what each row means for you |
+| **Groups** — every group, what you owe across all of them, and the ones you starred first | **Expenses** — a group's spending by day, who paid, and what each row means for you |
 | <img src="docs/images/balances.png" width="260" alt="The balances tab"> | <img src="docs/images/totals.png" width="260" alt="The totals tab"> |
 | **Balances** — what everyone is owed or owes, and the fewest payments that settle it | **Totals** — what the group spent, your own part of it, and the breakdown by participant |
 
@@ -40,6 +34,8 @@ Captured on the API 30 emulator against the fake instance in `tools/fake-spliit`
 ### Expenses
 
 - [x] Add an expense — description, amount, date, payer, category and subcategory
+- [x] A bill paid by several people: add the payers on the page, and the app says what is still to
+      allocate
 - [x] Split four ways: **Evenly**, **By amount**, **By shares**, **By percentage**
 - [x] Select all or none of the participants at once, and save a split as the default
 - [x] Mark an expense as a reimbursement
@@ -72,10 +68,12 @@ Captured on the API 30 emulator against the fake instance in `tools/fake-spliit`
 
 ### The app itself
 
-- [x] Material 3 Expressive, with skeletons rather than spinners while a page loads
+- [x] Material 3 Expressive throughout — springs for motion, tonal surfaces, and the large corner
+      shapes — with skeletons rather than spinners while a page loads
 - [x] Light, dark, or follow the system
-- [x] Material You colours from the wallpaper on Android 12+, or one of four app palettes — Iris,
+- [x] Material You colours from the wallpaper on Android 12+, or one of four palettes — Iris,
       Lagoon, Ember, Meadow — or Spliit's own emerald palette
+- [x] Amounts are written the way your region writes numbers, as you type
 - [x] Adaptive launcher icon
 
 ### Not in this app
@@ -97,186 +95,47 @@ how that instance is configured:
 | Nothing in particular | Groups, expenses, balances, settling, activity, CSV |
 | A recent version (the statistics procedures) | The Totals tab — an older instance answers "No totals on this server" |
 | `ENABLE_EXPENSE_DOCUMENTS` with `S3_UPLOAD_*` | Attaching receipt photos. Without it the app says the server doesn't accept them, rather than blaming the network |
-| `ENABLE_RECEIPT_EXTRACT` + `OPENAI_API_KEY` | **Not used.** See above. |
-
-The release build talks HTTPS only. A plain-`http://` development instance is reachable from the
-**debug** build alone; see [`docs/LOCAL_TESTING.md`](docs/LOCAL_TESTING.md).
 
 ## Compatibility
 
-- `minSdk = 26` (Android 8.0), `targetSdk = 36`, `compileSdk = 36`
-- Core library desugaring for `java.time`
-- No Android 12+ only APIs; dynamic colour is used where it exists and a palette fills in where it
-  does not
+- `minSdk = 26` — Android 8.0 and newer
+- `targetSdk`/`compileSdk` 36
 - The release APK is about 2.3 MB
 
-## Install on a phone
+## Install
 
-`minSdk = 26`, so any phone on Android 8.0 or newer runs it. Download the APK from
-[Releases](https://github.com/emilshain/pank/releases), or build it yourself below.
+1. **F-Droid** — the repository is prepared for it; the listing is not open yet.
+2. **The APK** — download it from [Releases](https://github.com/emilshain/pank/releases) and tap it
+   on the phone. Allow "install unknown apps" for your file manager when asked; Play Protect may
+   offer to scan the file first, which is normal for a sideloaded app.
 
-Install with the phone plugged in and USB debugging on (Developer options → USB debugging):
+A group's link is its only credential, so automatic backup is off and the app asks for no
+permission beyond network access.
 
-```sh
-adb devices                  # confirm the phone is listed and authorised
-adb install -r spliit-1.0.0-release.apk
-```
+## Building from source
 
-Without adb — copy the file over (USB file transfer, cloud drive, email) and tap it in
-**Files → Downloads**, allowing "install unknown apps" for the Files app when prompted. Play
-Protect may ask to scan a sideloaded app first; that is normal.
-
-Two things to know:
-
-- A debug build and a release build are signed with different keys, so one will not install over
-  the other (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). Uninstall first.
-- Only the debug build can reach a plain-`http://` instance.
-
-### Build the APK
-
-The local scripts build, align and sign it in one step. They are git-ignored because they carry
-this machine's tool paths:
+You need a JDK 21 and an Android SDK with platform 36.
 
 ```sh
-bash run-local.sh apk         # dist/spliit-1.0.0-release.apk, for spliit.app groups
-bash run-local.sh apk debug   # dist/spliit-1.0.0-debug.apk, for a local http server
+./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest    # the JVM suite
 ```
 
-Or double-click `make-apk.cmd` (and `make-apk.cmd debug` for the debug build).
+The debug build can reach a plain-`http://` Spliit instance; the release build talks HTTPS only.
 
-By hand:
+## Contributing
 
-```sh
-export JAVA_HOME="C:/Users/EmilShain/Code/spliit-workspace/.tooling/jdk21"
-export ANDROID_HOME="C:/Users/EmilShain/Code/spliit-workspace/.tooling/sdk"
-
-./gradlew :app:assembleRelease
-
-BT="$ANDROID_HOME/build-tools/35.0.0"
-KS="C:/Users/EmilShain/Code/spliit-workspace/.tooling/keys/spliit-test.jks"
-
-mkdir -p dist
-"$BT/zipalign.exe" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk dist/aligned.apk
-"$BT/apksigner.bat" sign --ks "$KS" --ks-key-alias spliit \
-  --ks-pass pass:spliitdev --key-pass pass:spliitdev \
-  --out dist/spliit-1.0.0-release.apk dist/aligned.apk
-rm dist/aligned.apk
-```
-
-The `.exe` / `.bat` suffixes are not optional in Git Bash: `apksigner` on its own is not found, and
-an unsigned APK will not install. The release is signed with the local test key in
-`../.tooling/keys/spliit-test.jks`, which is a throwaway rather than a Play-ready key — keep that
-keystore if later builds should upgrade over this one.
-
-## Toolchain
-
-Everything builds from the workspace without a system-wide SDK install:
-
-| Component | Version | Location |
-|---|---|---|
-| JDK | Temurin 21 | `../.tooling/jdk21` (via `org.gradle.java.home`) |
-| Android SDK | platform 36, build-tools 35.0.0 | `../.tooling/sdk` (via `local.properties`) |
-| Gradle | 8.13 (wrapper) | `./gradlew` |
-| AGP / Kotlin | 8.13.2 / 2.3.21 | `build.gradle.kts` |
-| Compose BOM / Material 3 | 2026.06.01 / 1.4.0 | `app/build.gradle.kts` |
-
-```sh
-./gradlew :app:assembleDebug
-```
-
-`org.gradle.java.home` only applies to the build daemon, so a shell whose default JDK is not 21
-must also export the launcher's JDK:
-
-```sh
-export JAVA_HOME="C:/Users/EmilShain/Code/spliit-workspace/.tooling/jdk21"
-export ANDROID_HOME="C:/Users/EmilShain/Code/spliit-workspace/.tooling/sdk"
-```
-
-`local.properties` is git-ignored; a fresh clone needs its own `sdk.dir`.
-
-## Testing
-
-```sh
-./gradlew :app:testDebugUnitTest :app:assembleDebug -Dspliit.skipLive=true
-```
-
-`-Dspliit.skipLive=true` skips the tests that talk to the real `spliit.app`. Everything else runs on
-the JVM: the logic as plain unit tests, and the screens rendered by Robolectric. `ExpenseListTabTest`
-has a known flake in the full suite (a `ComposeTimeoutException`) and passes on its own.
-
-## Running it against a local instance
-
-`bash run-local.sh` boots an emulator and a fake Spliit instance built from the test fixtures, then
-builds, installs and launches the app against it. The manual equivalent, and the gotchas that cost
-time the first run, are in [`docs/LOCAL_TESTING.md`](docs/LOCAL_TESTING.md).
-
-```sh
-node tools/fake-spliit/server.mjs     # http://0.0.0.0:8790
-# then, in the app: Add by link →
-# http://10.0.2.2:8790/groups/sh__QL0eGqn-fw98LhAtW
-```
-
-`tools/fake-spliit/` answers the procedures the app uses — groups, expenses (with search), balances,
-statistics, activity, categories — and the document upload handshake (`/api/s3-upload` plus
-`/uploads`), so a receipt photo can be attached and viewed without touching real object storage.
-
-## Documentation
-
-| File | What is in it |
-| --- | --- |
-| `README.md` | This: what the app is, what it does, how to build and install it |
-| [`AGENTS.md`](AGENTS.md) | How to work on the code: UI conventions, motion, colour roles, offline, receipts, tests |
-| [`docs/AUDIT.md`](docs/AUDIT.md) | The audit of the iOS app this port follows: design tokens, API contract, screens |
-| [`docs/LOCAL_TESTING.md`](docs/LOCAL_TESTING.md) | Emulator, fake instance, and how to drive the app from the command line |
+Issues and pull requests are welcome. [`AGENTS.md`](AGENTS.md) describes how the code is organised:
+the UI conventions, motion, colour roles, offline queue and tests.
 
 ## Related projects
 
-- [spliit-app/spliit](https://github.com/spliit-app/spliit) — the web app and the API this talks to
-- [spliit-app/spliit-ios](https://github.com/spliit-app/spliit-ios) — the iOS app this ports
+- [spliit-app/spliit](https://github.com/spliit-app/spliit) — the Spliit web app and the API this
+  client talks to
 - [sharneng/spliit2go](https://github.com/sharneng/spliit2go) — an independent Flutter client
-
-The workspace this repo is developed in keeps read-only clones of those beside it, which is where
-the layout, palette and API details were read from:
-
-```
-spliit-workspace/
-  ref-spliit-ios/    # SwiftUI reference (UI + logic source of truth)
-  ref-spliit-web/    # Next.js backend (tRPC contract + Prisma schema)
-  ref-spliit2go/     # independent Flutter client (second opinion on the API)
-  pank/              # this repository
-```
-
-## On F-Droid
-
-The repository is set up to be built and published by F-Droid:
-
-- **MIT-licensed** — [`LICENSE`](LICENSE), with the upstream projects credited there
-- **Nothing proprietary** — Compose, AndroidX, OkHttp, Coil, kotlinx-serialization and
-  material-kolor are all Apache-2.0 or MIT. No Play Services, no Firebase, no Crashlytics, no ads,
-  no analytics, no self-update
-- **Builds from a clean clone** — the only local settings are `JAVA_HOME` and `local.properties`;
-  no JDK path and no signing key is committed
-- **Two normal permissions** — `INTERNET` and `ACCESS_NETWORK_STATE` — and nothing else
-  user-facing: the third entry in the built manifest is the signature-level
-  `…DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` that AndroidX adds for its own broadcast receivers,
-  which no other app can hold
-- **Store metadata** — `fastlane/metadata/android/en-US/` holds the title, short and full
-  descriptions, the changelog, the 512 px icon and the screenshots F-Droid reads for the listing
-
-Signing a release yourself: `./gradlew :app:assembleRelease` reads `keystore.properties` from the
-repository root — `storeFile`, `storePassword`, `keyAlias`, `keyPassword` — and signs with that key.
-The file is gitignored and the key stays outside the repository. Without it the same task still
-builds; the APK is then `app-release-unsigned.apk`, which is what a clean clone and F-Droid's
-builder see.
-
-Releasing for it: bump `versionCode` above the previous one, add
-`fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, and tag the commit — F-Droid builds
-from the tag. The application id is `io.github.emilshain.pank`; 1.0.0 shipped as
-`io.github.emilshain.spliit`, and before that as `app.spliit`, which named a domain this client does
-not own. Changing the id means a new listing: the old one cannot be upgraded over.
 
 ## Licence
 
 MIT — see [`LICENSE`](LICENSE). This client is © 2026 Emil Shain. Spliit itself is MIT-licensed,
-© 2023 Sebastien Castiel, and so is the iOS app this port follows; both are credited in the licence
-file.
+© 2023 Sebastien Castiel; the app is an independent client for it, not affiliated with or endorsed
+by the Spliit project.

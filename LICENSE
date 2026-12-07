@@ -2,11 +2,9 @@ MIT License
 
 Copyright (c) 2026 Emil Shain
 
-Pank - Spliit Client is a client for Spliit, and a port of the Spliit iOS app. Those projects are
-MIT-licensed too:
-
-  Spliit        — Copyright (c) 2023 Sebastien Castiel — https://github.com/spliit-app/spliit
-  Spliit for iOS — https://github.com/spliit-app/spliit-ios
+Pank is an independent Android client for Spliit, the free and open-source Splitwise alternative
+(https://spliit.app). Spliit is MIT-licensed, Copyright (c) 2023 Sebastien Castiel. This app is not
+affiliated with, or endorsed by, the Spliit project.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
 associated documentation files (the "Software"), to deal in the Software without restriction,
