@@ -424,8 +424,9 @@ fun ExpenseFormSheet(
                 // The amount leads the form: it is what the expense is, and it is read before
                 // anything else. It sits on the page itself rather than on a plate — the figure
                 // is the loudest thing here without a box drawn around it — and its row is the
-                // field, running the whole width, with the symbol tight against the figure so
-                // the two read as one statement rather than as a label and a value.
+                // field, running the whole width, with the symbol tight against the figure and
+                // the pair centred so the two read as one statement rather than as a label and a
+                // value.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -447,6 +448,9 @@ fun ExpenseFormSheet(
                                 keyboard?.show()
                             }
                             .padding(vertical = SpliitDimens.Space100),
+                        // Symbol and figure are one statement, so the pair is centred in the band
+                        // and reads out from the middle rather than hugging the left edge.
+                        horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -454,10 +458,10 @@ fun ExpenseFormSheet(
                             style = SpliitType.Title,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.width(SpliitDimens.Space100))
+                        Spacer(Modifier.width(SpliitDimens.Space50))
                         if (draft.conversionRequired) {
                             val total = draft.amountMinorUnits
-                            Box(modifier = Modifier.weight(1f)) {
+                            Box(modifier = Modifier.weight(1f, fill = false)) {
                                 if (total == null) {
                                     Text(text = "—", style = amountHintStyle)
                                 } else {
@@ -475,11 +479,11 @@ fun ExpenseFormSheet(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                // The field takes what the symbol leaves, so a long figure types
-                                // into the whole width of the page and scrolls within it instead
-                                // of pushing the symbol off the edge.
+                                // The field is as wide as its figure, so a short amount leaves the
+                                // row centred; a long one may take what the symbol leaves and
+                                // scrolls within itself instead of pushing the symbol off the edge.
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(1f, fill = false)
                                     .focusRequester(amountFocus),
                                 decorationBox = { field ->
                                     // The caret sits at the start of the field; the hint starts a
