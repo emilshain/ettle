@@ -935,6 +935,8 @@ private fun GroupsList(
             section: Section,
             members: List<RecentGroup>,
             icon: ImageVector? = null,
+            /** Whether this section folds at all — only the archive does. */
+            foldable: Boolean = false,
             collapsed: Boolean = false,
         ) {
             val leavingHere = handover?.takeIf { it.section == section }
@@ -959,8 +961,9 @@ private fun GroupsList(
                     headerPresence,
                     members.map { it.groupId },
                     icon,
-                    // Only a section with something to hide is a fold.
-                    expandable = collapsed,
+                    // A fold stays a fold once it is open: a heading that was only clickable
+                    // while shut could be opened and then never closed again.
+                    expandable = foldable,
                     expanded = !collapsed,
                     count = if (collapsed) members.size else 0,
                 ),
@@ -1006,6 +1009,7 @@ private fun GroupsList(
             Section.Archived,
             archived,
             Icons.Outlined.Archive,
+            foldable = true,
             collapsed = !archivedOpen,
         )
     }

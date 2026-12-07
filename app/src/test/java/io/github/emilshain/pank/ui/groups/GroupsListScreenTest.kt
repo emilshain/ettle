@@ -90,6 +90,13 @@ class GroupsListScreenTest {
 
         compose.onNodeWithText("Old flat").assertIsDisplayed()
 
+        // And it closes again: a heading that folded only on the way open was a one-way door.
+        compose.onNodeWithText("Archived").performClick()
+        compose.mainClock.advanceTimeBy(1_000L)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Old flat").assertDoesNotExist()
+
         // The welcome screen is for a list with nothing in it, and this one has three groups.
         compose.onNodeWithText("Welcome to Pank").assertDoesNotExist()
     }

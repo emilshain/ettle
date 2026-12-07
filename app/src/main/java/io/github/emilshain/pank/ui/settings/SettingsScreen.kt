@@ -84,7 +84,7 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 /** Which page of the settings the screen is showing. Nested pages are one level deep. */
-private enum class SettingsPage { Root, Appearance, Server, Donate }
+private enum class SettingsPage { Root, Appearance, Server, Donate, About }
 
 /**
  * The app's settings, in the shape ArchiveTune's are: a title, then groups of cards where the
@@ -125,6 +125,7 @@ fun SettingsScreen(
                 onOpenAppearance = { page = SettingsPage.Appearance },
                 onOpenServer = { page = SettingsPage.Server },
                 onOpenDonate = { page = SettingsPage.Donate },
+                onOpenAbout = { page = SettingsPage.About },
                 region = region,
                 container = container,
             )
@@ -143,6 +144,8 @@ fun SettingsScreen(
                 region = region,
                 onBack = { page = SettingsPage.Root },
             )
+
+            SettingsPage.About -> AboutPage(onBack = { page = SettingsPage.Root })
         }
     }
 }
@@ -154,30 +157,27 @@ private fun SettingsPage(
     onOpenAppearance: () -> Unit,
     onOpenServer: () -> Unit,
     onOpenDonate: () -> Unit,
+    onOpenAbout: () -> Unit,
     region: Donations.Region,
     container: AppContainer,
 ) {
     val theme by container.appearance.theme.collectAsState(initial = ThemeChoice.System)
     val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Spliit)
-    val context = LocalContext.current
 
+    // Four things to open, and a heading over each of them would be a second name for a row
+    // that already has one. The gap between stacks is what tells them apart.
     SettingsScaffold(title = title, onBack = onBack) {
-        // Theme and colour are one page, so they are one row. Two doorways onto the same room
-        // asked the person to guess which one held what.
-        SettingsSection("Appearance") {
+        SettingsSection(null) {
             SettingsRow(
                 first = true,
-                last = true,
+                last = false,
                 icon = Icons.Outlined.Palette,
                 title = "Appearance",
                 subtitle = "${theme.label()} · ${palette.label()}",
                 onClick = onOpenAppearance,
             )
-        }
-
-        SettingsSection("Server") {
             SettingsRow(
-                first = true,
+                first = false,
                 last = true,
                 icon = Icons.Outlined.Storage,
                 title = "Default server",
@@ -187,7 +187,7 @@ private fun SettingsPage(
             )
         }
 
-        SettingsSection("Support") {
+        SettingsSection(null) {
             SettingsRow(
                 first = true,
                 last = true,
@@ -205,48 +205,60 @@ private fun SettingsPage(
             )
         }
 
-        SettingsSection("About") {
-            // One row per place, once: two links that land in the same place are the same link
-            // and are not drawn twice.
-            val links = listOf(
-                AboutLink("GitHub", "@emilshain", Icons.Outlined.Code, Donations.GITHUB_URL),
-                AboutLink(
-                    "Source code",
-                    "github.com/emilshain/pank",
-                    null,
-                    Donations.SOURCE_URL,
-                ),
-                AboutLink(
-                    "Report an issue",
-                    "github.com/emilshain/pank/issues",
-                    null,
-                    Donations.ISSUES_URL,
-                ),
-                AboutLink(
-                    "Latest release",
-                    "github.com/emilshain/pank/releases",
-                    null,
-                    Donations.RELEASES_URL,
-                ),
-            ).distinctBy { it.url }
+        SettingsSection(null) {
+            SettingsRow(
+                first = true,
+                last = true,
+                icon = Icons.Outlined.Info,
+                title = "About Pank",
+                subtitle = "GitHub, source code and issues",
+                onClick = onOpenAbout,
+            )
+        }
+    }
+}
 
+/** What this app is, and where its code, its bugs and its releases live. */
+@Composable
+private fun AboutPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    // One row per place, once: two links that land in the same place are the same link and are
+    // not drawn twice.
+    val links = listOf(
+        AboutLink("GitHub", "@emilshain", Icons.Outlined.Code, Donations.GITHUB_URL),
+        AboutLink("Source code", "github.com/emilshain/pank", null, Donations.SOURCE_URL),
+        AboutLink(
+            "Report an issue",
+            "github.com/emilshain/pank/issues",
+            null,
+            Donations.ISSUES_URL,
+        ),
+        AboutLink(
+            "Latest release",
+            "github.com/emilshain/pank/releases",
+            null,
+            Donations.RELEASES_URL,
+        ),
+    ).distinctBy { it.url }
+
+    SettingsScaffold(title = "About", onBack = onBack) {
+        SettingsSection(null) {
+            SettingsRow(
+                first = true,
+                last = false,
+                title = "Pank",
+                subtitle = "A Spliit client for Android",
+            )
             links.forEachIndexed { index, link ->
                 SettingsRow(
-                    first = index == 0,
-                    last = false,
+                    first = false,
+                    last = index == links.lastIndex,
                     icon = link.icon,
                     title = link.title,
                     subtitle = link.subtitle,
                     onClick = { openLink(context, link.url) },
                 )
             }
-            SettingsRow(
-                first = false,
-                last = true,
-                icon = Icons.Outlined.Info,
-                title = "Pank",
-                subtitle = "A Spliit client for Android",
-            )
         }
     }
 }
@@ -286,7 +298,7 @@ private fun DonatePage(
         )
 
         if (Donations.offersUpi(region)) {
-            SettingsSection("UPI") {
+            SettingsSection(null) {
                 SettingsRow(
                     first = true,
                     last = true,
@@ -309,7 +321,7 @@ private fun DonatePage(
         }
 
         if (Donations.offersKofi(region)) {
-            SettingsSection("Ko-fi") {
+            SettingsSection(null) {
                 SettingsRow(
                     first = true,
                     last = true,
@@ -348,7 +360,7 @@ private fun AppearancePage(
     val offersDynamicColor = SpliitPalette.supportsDynamicColor
 
     SettingsScaffold(title = "Appearance", onBack = onBack) {
-        SettingsSection("Theme") {
+        SettingsSection(null) {
             ThemeChoice.entries.forEachIndexed { index, option ->
                 SettingsRow(
                     first = index == 0,
@@ -362,11 +374,13 @@ private fun AppearancePage(
             }
         }
 
-        if (offersDynamicColor) {
-            SettingsSection("Wallpaper") {
+        // The two switches that change how the app behaves rather than what it looks like in
+        // one of its colours: where the palette comes from, and how much it moves.
+        SettingsSection(null) {
+            if (offersDynamicColor) {
                 SettingsRow(
                     first = true,
-                    last = true,
+                    last = false,
                     title = "Use my wallpaper's colours",
                     subtitle = "Match the phone's palette instead of a template",
                     onClick = {
@@ -382,13 +396,8 @@ private fun AppearancePage(
                     },
                 )
             }
-        }
-
-        // The switch the rest of this page's motion is read from. Above the template picker so
-        // it is found before the colours, and in its own section because it is not a colour.
-        SettingsSection("Motion") {
             SettingsRow(
-                first = true,
+                first = !offersDynamicColor,
                 last = true,
                 icon = Icons.Outlined.Speed,
                 title = "Reduce motion",
@@ -409,7 +418,7 @@ private fun AppearancePage(
 
         // Templates are colours, so they are picked as colours: a swatch of the palette itself,
         // not a row that happens to be about one. The reference app's picker does the same.
-        SettingsSection("Colour template") {
+        SettingsSection(null) {
             PaletteSwatches(
                 selected = palette,
                 onSelect = { option -> scope.launch { container.appearance.setPalette(option) } },
@@ -460,7 +469,7 @@ private fun ServerPage(
     }
 
     SettingsScaffold(title = "Server", onBack = onBack) {
-        SettingsSection("Default server") {
+        SettingsSection(null) {
             SettingsRow(
                 first = true,
                 last = true,
@@ -471,7 +480,7 @@ private fun ServerPage(
         }
 
         if (known.size > 1) {
-            SettingsSection("Servers you have used") {
+            SettingsSection(null) {
                 known.forEachIndexed { index, url ->
                     SettingsRow(
                         first = index == 0,
@@ -486,7 +495,7 @@ private fun ServerPage(
 
         // A server nobody has used yet: self-hosted, so its address is the only thing this app
         // could be told about it.
-        SettingsSection("Add a server") {
+        SettingsSection(null) {
             OutlinedTextField(
                 value = address,
                 onValueChange = {
