@@ -1,5 +1,9 @@
 package io.github.emilshain.pank.ui.settings
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.telephony.TelephonyManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
@@ -25,11 +29,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Speed
@@ -38,10 +44,12 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,11 +62,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.AppContainer
 import io.github.emilshain.pank.data.local.AppearancePalette
 import io.github.emilshain.pank.data.local.ThemeChoice
+import io.github.emilshain.pank.domain.Donations
 import io.github.emilshain.pank.domain.ServerInstance
 import io.github.emilshain.pank.ui.theme.SpliitDimens
 import io.github.emilshain.pank.ui.theme.SpliitMotion
@@ -68,10 +79,11 @@ import io.github.emilshain.pank.ui.theme.SpliitType
 import io.github.emilshain.pank.ui.theme.pressScale
 import io.github.emilshain.pank.ui.theme.stackedCardPadding
 import io.github.emilshain.pank.ui.theme.stackedCardShape
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /** Which page of the settings the screen is showing. Nested pages are one level deep. */
-private enum class SettingsPage { Root, Appearance, Server }
+private enum class SettingsPage { Root, Appearance, Server, Donate }
 
 /**
  * The app's settings, in the shape ArchiveTune's are: a title, then groups of cards where the
@@ -87,6 +99,9 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     var page by remember { mutableStateOf(SettingsPage.Root) }
+    // Read once, above the pages: the row that opens the donation page and the page itself
+    // must agree on which way of donating exists, and neither is worth asking twice.
+    val region = rememberDonationRegion()
 
     BackHandler(enabled = page != SettingsPage.Root) { page = SettingsPage.Root }
 
@@ -108,6 +123,8 @@ fun SettingsScreen(
                 onBack = onBack,
                 onOpenAppearance = { page = SettingsPage.Appearance },
                 onOpenServer = { page = SettingsPage.Server },
+                onOpenDonate = { page = SettingsPage.Donate },
+                region = region,
                 container = container,
             )
 
@@ -120,6 +137,11 @@ fun SettingsScreen(
                 container = container,
                 onBack = { page = SettingsPage.Root },
             )
+
+            SettingsPage.Donate -> DonatePage(
+                region = region,
+                onBack = { page = SettingsPage.Root },
+            )
         }
     }
 }
@@ -130,27 +152,24 @@ private fun SettingsPage(
     onBack: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenServer: () -> Unit,
+    onOpenDonate: () -> Unit,
+    region: Donations.Region,
     container: AppContainer,
 ) {
     val theme by container.appearance.theme.collectAsState(initial = ThemeChoice.System)
     val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Spliit)
+    val context = LocalContext.current
 
     SettingsScaffold(title = title, onBack = onBack) {
+        // Theme and colour are one page, so they are one row. Two doorways onto the same room
+        // asked the person to guess which one held what.
         SettingsSection("Appearance") {
             SettingsRow(
                 first = true,
-                last = false,
-                icon = Icons.Outlined.DarkMode,
-                title = "Theme",
-                subtitle = theme.label(),
-                onClick = onOpenAppearance,
-            )
-            SettingsRow(
-                first = false,
                 last = true,
                 icon = Icons.Outlined.Palette,
-                title = "Colour",
-                subtitle = palette.label(),
+                title = "Appearance",
+                subtitle = "${theme.label()} · ${palette.label()}",
                 onClick = onOpenAppearance,
             )
         }
@@ -167,13 +186,130 @@ private fun SettingsPage(
             )
         }
 
+        SettingsSection("Support") {
+            SettingsRow(
+                first = true,
+                last = true,
+                icon = Icons.Outlined.FavoriteBorder,
+                // What the page will offer, said before it is opened: where the phone says
+                // India the row is about UPI, everywhere else about Ko-fi, and a phone that
+                // will not say gets both.
+                title = "Donate",
+                subtitle = when (region) {
+                    Donations.Region.India -> "UPI · ${Donations.UPI_ID}"
+                    Donations.Region.Elsewhere -> "Ko-fi · ko-fi.com/emilshain"
+                    Donations.Region.Unknown -> "Ko-fi or UPI"
+                },
+                onClick = onOpenDonate,
+            )
+        }
+
         SettingsSection("About") {
             SettingsRow(
                 first = true,
+                last = false,
+                icon = Icons.Outlined.Code,
+                title = "GitHub",
+                subtitle = "@emilshain",
+                onClick = { openLink(context, Donations.GITHUB_URL) },
+            )
+            SettingsRow(
+                first = false,
+                last = false,
+                title = "Source code",
+                subtitle = "github.com/emilshain/pank",
+                onClick = { openLink(context, Donations.SOURCE_URL) },
+            )
+            SettingsRow(
+                first = false,
                 last = true,
                 icon = Icons.Outlined.Info,
                 title = "Pank",
                 subtitle = "A Spliit client for Android",
+            )
+        }
+    }
+}
+
+/**
+ * Giving the app something back, in the way that suits where the person is.
+ *
+ * Neither way is shown on its own guesswork: India is UPI, everywhere else is Ko-fi, and a
+ * phone that cannot name its country gets both rather than an either-or this app made up.
+ */
+@Composable
+private fun DonatePage(
+    region: Donations.Region,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    var problem by remember { mutableStateOf<String?>(null) }
+
+    fun open(uri: String) {
+        val opened = runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
+        }.isSuccess
+        problem = if (opened) null else "No app on this phone can open that."
+    }
+
+    SettingsScaffold(title = "Donate", onBack = onBack) {
+        Text(
+            text = "Pank is free and has no ads, and keeps nothing about you. If it has been " +
+                "useful, you can buy it a coffee.",
+            style = SpliitType.Secondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(
+                start = SpliitDimens.ScreenGutter,
+                end = SpliitDimens.ScreenGutter,
+                top = SpliitDimens.Space150,
+            ),
+        )
+
+        if (Donations.offersUpi(region)) {
+            SettingsSection("UPI") {
+                SettingsRow(
+                    first = true,
+                    last = true,
+                    title = "Pay with UPI",
+                    subtitle = Donations.UPI_ID,
+                    onClick = { open(Donations.upiUri()) },
+                )
+            }
+            Text(
+                text = "Opens whichever UPI app is on your phone, with the amount left for you " +
+                    "to enter.",
+                style = SpliitType.Secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(
+                    start = SpliitDimens.ScreenGutter,
+                    end = SpliitDimens.ScreenGutter,
+                    top = SpliitDimens.Space100,
+                ),
+            )
+        }
+
+        if (Donations.offersKofi(region)) {
+            SettingsSection("Ko-fi") {
+                SettingsRow(
+                    first = true,
+                    last = true,
+                    title = "Buy me a coffee",
+                    subtitle = "ko-fi.com/emilshain",
+                    onClick = { open(Donations.KOFI_URL) },
+                )
+            }
+        }
+
+        if (problem != null) {
+            Text(
+                text = problem.orEmpty(),
+                style = SpliitType.Secondary,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(
+                    start = SpliitDimens.ScreenGutter,
+                    end = SpliitDimens.ScreenGutter,
+                    top = SpliitDimens.Space100,
+                ),
             )
         }
     }
@@ -271,21 +407,109 @@ private fun ServerPage(
     val baseUrl by container.serverSettings.baseUrl.collectAsState(
         initial = ServerInstance.DEFAULT_BASE_URL,
     )
+    // Everywhere this list already has a group, plus spliit.app — the same list the create form
+    // offers, so a self-hosted server is picked here and there the same way.
+    var known by remember { mutableStateOf(listOf(ServerInstance.DEFAULT_BASE_URL)) }
+    var address by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(baseUrl) { known = container.knownInstances() }
+
+    fun use(url: String) {
+        if (isSaving) return
+        isSaving = true
+        scope.launch {
+            if (container.serverSettings.setBaseUrl(url)) {
+                address = ""
+                problem = null
+            }
+            isSaving = false
+            known = container.knownInstances()
+        }
+    }
+
+    fun addAddress() {
+        val normalized = ServerInstance.normalize(address)
+        if (normalized == null) {
+            problem = "That doesn’t look like a web address. Try something like " +
+                "spliit.example.com."
+            return
+        }
+        use(normalized)
+    }
 
     SettingsScaffold(title = "Server", onBack = onBack) {
         SettingsSection("Default server") {
             SettingsRow(
                 first = true,
                 last = true,
-                title = baseUrl.removePrefix("https://").removePrefix("http://"),
+                title = ServerInstance.displayName(baseUrl),
                 subtitle = "New groups are created here unless another server is picked",
                 selected = true,
             )
         }
 
+        if (known.size > 1) {
+            SettingsSection("Servers you have used") {
+                known.forEachIndexed { index, url ->
+                    SettingsRow(
+                        first = index == 0,
+                        last = index == known.lastIndex,
+                        title = ServerInstance.displayName(url),
+                        selected = url.trimEnd('/') == baseUrl.trimEnd('/'),
+                        onClick = { use(url) },
+                    )
+                }
+            }
+        }
+
+        // A server nobody has used yet: self-hosted, so its address is the only thing this app
+        // could be told about it.
+        SettingsSection("Add a server") {
+            OutlinedTextField(
+                value = address,
+                onValueChange = {
+                    address = it
+                    problem = null
+                },
+                label = { Text("spliit.example.com") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrectEnabled = false,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SpliitDimens.ScreenGutter),
+            )
+            if (problem != null) {
+                Text(
+                    text = problem.orEmpty(),
+                    style = SpliitType.Secondary,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(
+                        start = SpliitDimens.ScreenGutter,
+                        end = SpliitDimens.ScreenGutter,
+                        top = SpliitDimens.Space100,
+                    ),
+                )
+            }
+            Spacer(modifier = Modifier.height(SpliitDimens.Space100))
+            SettingsRow(
+                first = true,
+                last = true,
+                title = "Use this server",
+                subtitle = "Make it the one new groups are created on",
+                showsChevron = false,
+                onClick = { addAddress() },
+            )
+        }
+
         Text(
-            text = "A group stays on the server it was created on. Groups from different " +
-                "Spliit servers sit in the same list.",
+            text = "A group stays on the server it was created on, so changing this never " +
+                "moves the groups you already have. Groups from different Spliit servers sit " +
+                "in the same list.",
             style = SpliitType.Secondary,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(
@@ -295,7 +519,7 @@ private fun ServerPage(
             ),
         )
 
-        if (baseUrl != ServerInstance.DEFAULT_BASE_URL) {
+        if (!ServerInstance.isDefault(baseUrl)) {
             SettingsSection(null) {
                 SettingsRow(
                     first = true,
@@ -306,6 +530,30 @@ private fun ServerPage(
             }
         }
     }
+}
+
+/**
+ * Where the phone is, as the donation page needs to know it — from the SIM, the network and the
+ * language, never from a location permission.
+ */
+@Composable
+private fun rememberDonationRegion(): Donations.Region {
+    val context = LocalContext.current
+    return remember(context) {
+        val telephony = runCatching {
+            context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+        }.getOrNull()
+        Donations.region(
+            simCountry = runCatching { telephony?.simCountryIso }.getOrNull(),
+            networkCountry = runCatching { telephony?.networkCountryIso }.getOrNull(),
+            localeCountry = Locale.getDefault().country,
+        )
+    }
+}
+
+/** Hands a link to whatever app claims it — a browser for the profile, a UPI app for the payment. */
+private fun openLink(context: Context, url: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 }
 
 @Composable
