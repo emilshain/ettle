@@ -6,6 +6,7 @@ import android.net.Uri
 import android.telephony.TelephonyManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -205,21 +206,40 @@ private fun SettingsPage(
         }
 
         SettingsSection("About") {
-            SettingsRow(
-                first = true,
-                last = false,
-                icon = Icons.Outlined.Code,
-                title = "GitHub",
-                subtitle = "@emilshain",
-                onClick = { openLink(context, Donations.GITHUB_URL) },
-            )
-            SettingsRow(
-                first = false,
-                last = false,
-                title = "Source code",
-                subtitle = "github.com/emilshain/pank",
-                onClick = { openLink(context, Donations.SOURCE_URL) },
-            )
+            // One row per place, once: two links that land in the same place are the same link
+            // and are not drawn twice.
+            val links = listOf(
+                AboutLink("GitHub", "@emilshain", Icons.Outlined.Code, Donations.GITHUB_URL),
+                AboutLink(
+                    "Source code",
+                    "github.com/emilshain/pank",
+                    null,
+                    Donations.SOURCE_URL,
+                ),
+                AboutLink(
+                    "Report an issue",
+                    "github.com/emilshain/pank/issues",
+                    null,
+                    Donations.ISSUES_URL,
+                ),
+                AboutLink(
+                    "Latest release",
+                    "github.com/emilshain/pank/releases",
+                    null,
+                    Donations.RELEASES_URL,
+                ),
+            ).distinctBy { it.url }
+
+            links.forEachIndexed { index, link ->
+                SettingsRow(
+                    first = index == 0,
+                    last = false,
+                    icon = link.icon,
+                    title = link.title,
+                    subtitle = link.subtitle,
+                    onClick = { openLink(context, link.url) },
+                )
+            }
             SettingsRow(
                 first = false,
                 last = true,
@@ -551,6 +571,14 @@ private fun rememberDonationRegion(): Donations.Region {
     }
 }
 
+/** One destination in the About group: what it is called, where it goes, and its own mark. */
+private data class AboutLink(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector?,
+    val url: String,
+)
+
 /** Hands a link to whatever app claims it — a browser for the profile, a UPI app for the payment. */
 private fun openLink(context: Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -734,7 +762,8 @@ private fun SettingsRow(
                 if (onClick != null) {
                     Modifier.clickable(
                         interactionSource = interaction,
-                        indication = null,
+                        // A settings row is a button, and a button says so when it is pressed.
+                        indication = LocalIndication.current,
                         onClick = onClick,
                     )
                 } else {

@@ -21,6 +21,10 @@ object Donations {
 
     const val SOURCE_URL = "https://github.com/emilshain/pank"
 
+    const val ISSUES_URL = "https://github.com/emilshain/pank/issues/new"
+
+    const val RELEASES_URL = "https://github.com/emilshain/pank/releases/latest"
+
     /** Where the phone says it is. [Unknown] is a reason to offer both ways, not a guess. */
     enum class Region { India, Elsewhere, Unknown }
 

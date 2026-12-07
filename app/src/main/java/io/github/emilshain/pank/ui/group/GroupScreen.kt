@@ -1060,6 +1060,9 @@ fun GroupScreen(
             receiptsEnabled = model.receiptsSupported,
             instanceUrl = model.instanceUrl ?: ServerInstance.DEFAULT_BASE_URL,
             actorId = model.actorId,
+            // The page has already learnt that this instance is not answering. That is what
+            // saving must go on — not a fresh attempt that waits out the timeout again.
+            readsFailed = model.expensesFailure != null || model.isOffline,
             onDismiss = { sheet = null },
             onSaved = {
                 sheet = null

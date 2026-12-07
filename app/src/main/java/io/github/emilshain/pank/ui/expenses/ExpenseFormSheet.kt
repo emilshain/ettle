@@ -117,6 +117,12 @@ fun ExpenseFormSheet(
     /** The instance this group is on: an expense is written to the server the group is on. */
     instanceUrl: String,
     actorId: String?,
+    /**
+     * Whether the page behind the form has just failed to read this group. When it has, saving
+     * does not try the instance again: it is kept in the outbox and sent once the group can be
+     * read, rather than holding the form open for a timeout that already failed.
+     */
+    readsFailed: Boolean = false,
     onDismiss: () -> Unit,
     onSaved: () -> Unit,
 ) {
@@ -315,6 +321,18 @@ fun ExpenseFormSheet(
         isSaving = true
         scope.launch {
             try {
+                if (readsFailed) {
+                    // The list just failed to load, so this instance is not answering now. A
+                    // write to it would wait out the whole network timeout only to end up
+                    // where the read did, and the person would watch "Saving…" for it. The
+                    // parts are kept instead, and the reload that follows the save sends them
+                    // the moment the group reads again.
+                    ledger.pending(writes).forEach { (id, part) ->
+                        queue(part, id, asUpdate = ledger.written(id))
+                    }
+                    onSaved()
+                    return@launch
+                }
                 if (editing == null) {
                     // Only what an earlier attempt did not get through: the parts it did write
                     // are expenses already, and sending them again would duplicate the bill.
