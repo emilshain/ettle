@@ -137,7 +137,6 @@ fun ExpenseFormSheet(
     var failure by remember { mutableStateOf<String?>(null) }
     var datePickerOpen by remember { mutableStateOf(false) }
     var payerMenuOpen by remember { mutableStateOf(false) }
-    var splitPaymentOpen by remember { mutableStateOf(false) }
     var uploadingReceipt by remember { mutableStateOf(false) }
     var receiptFailure by remember { mutableStateOf<String?>(null) }
 
@@ -584,7 +583,6 @@ fun ExpenseFormSheet(
                                         },
                                     )
                                 }
-                                splitPaymentOpen = true
                             },
                         )
                         group.participants.forEach { participant ->
@@ -603,12 +601,55 @@ fun ExpenseFormSheet(
                     }
                 }
                 problemText(draft, hasAttemptedSave, ExpenseFormDraft.Problem.PayerMissing)
-                if (hasAttemptedSave) {
-                    draft.problems.filter {
-                        it is ExpenseFormDraft.Problem.PayerAmountNotANumber ||
-                            it is ExpenseFormDraft.Problem.PayerAmountNotPositive ||
-                            it is ExpenseFormDraft.Problem.PayerAmountsDoNotSumToTotal
-                    }.forEach { FieldError(it.message) }
+
+                // What each payer put in, on the page itself rather than behind a dialog: the
+                // amounts being typed and the figure they have to add up to belong on one
+                // screen, so the sum can be watched while it is being built.
+                if (draft.payerPayments.isNotEmpty()) {
+                    Text(
+                        text = "What each person put in. Together they must be the whole expense.",
+                        style = SpliitType.Secondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    group.participants.forEach { participant ->
+                        val payment = draft.payerPayments
+                            .firstOrNull { it.participantId == participant.id }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(SpliitDimens.Space150),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = participant.name,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                            )
+                            OutlinedTextField(
+                                value = payment?.amountText.orEmpty(),
+                                onValueChange = { text ->
+                                    val payments = draft.payerPayments.toMutableList()
+                                    val index = payments
+                                        .indexOfFirst { it.participantId == participant.id }
+                                    val entry = PayerPayment(participant.id, text)
+                                    if (index >= 0) payments[index] = entry else payments += entry
+                                    draft = draft.copy(payerPayments = payments)
+                                },
+                                singleLine = true,
+                                placeholder = { Text("0") },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Decimal,
+                                ),
+                                modifier = Modifier.width(132.dp),
+                            )
+                        }
+                    }
+                    PayerAllocationHint(draft, group)
+                    if (hasAttemptedSave) {
+                        draft.problems.filter {
+                            it is ExpenseFormDraft.Problem.PayerAmountNotANumber ||
+                                it is ExpenseFormDraft.Problem.PayerAmountNotPositive
+                        }.forEach { FieldError(it.message) }
+                    }
                 }
 
                 CategoryPicker(
@@ -652,6 +693,8 @@ fun ExpenseFormSheet(
                         }
                     }
                 }
+
+                SplitStatus(draft, hasAttemptedSave, group)
 
                 // The people being split between are one stack of cards, the same as a day's
                 // expenses in the list: shared sides take the small corner, the ends take the
@@ -760,8 +803,6 @@ fun ExpenseFormSheet(
                     }
                 }
 
-                SplitFooter(draft, hasAttemptedSave, group)
-
                 HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
 
                 OutlinedTextField(
@@ -821,15 +862,6 @@ fun ExpenseFormSheet(
         }
     }
 
-    if (splitPaymentOpen) {
-        SplitPaymentDialog(
-            draft = draft,
-            group = group,
-            onChange = { draft = it },
-            onDismiss = { splitPaymentOpen = false },
-        )
-    }
-
     if (datePickerOpen) {
         val state = rememberDatePickerState(
             initialSelectedDateMillis = draft.expenseDate
@@ -872,107 +904,94 @@ fun ExpenseFormSheet(
 }
 
 /**
- * What each person put in, for a bill paid by more than one of them.
+ * How far the split being typed is from covering the bill, as money or as percent.
  *
- * Spliit has one payer per expense, so these amounts are not stored on one — they are what the
- * expense is split into when it is saved, one part per payer. The sum is the whole point: the
- * dialog states it, and the form refuses to save until the payments make up the expense, because
- * a part nobody paid is money the group would lose.
+ * Only the remainder is stated. How much has already been allocated is the sum of the rows on
+ * screen, so printing it too would be saying the same figure twice. Over the total is an error:
+ * the parts have to be the expense, not more than it.
+ *
+ * It sits above the rows rather than under them: the figure being typed is watched against it,
+ * and a note that has scrolled off the bottom is a note nobody reads while typing.
  */
 @Composable
-private fun SplitPaymentDialog(
-    draft: ExpenseFormDraft,
-    group: Group,
-    onChange: (ExpenseFormDraft) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val formatter = groupFormatter(group)
+private fun SplitStatus(draft: ExpenseFormDraft, hasAttemptedSave: Boolean, group: Group) {
+    val problem = if (hasAttemptedSave) {
+        draft.problems.firstOrNull {
+            it is ExpenseFormDraft.Problem.AmountsDoNotSumToTotal ||
+                it is ExpenseFormDraft.Problem.PercentagesDoNotSumTo100 ||
+                it is ExpenseFormDraft.Problem.NoParticipantsSelected ||
+                it is ExpenseFormDraft.Problem.ShareNotPositive ||
+                it is ExpenseFormDraft.Problem.ShareNotANumber
+        }
+    } else {
+        null
+    }
+    if (problem != null) {
+        FieldError(problem.message)
+        return
+    }
+
+    val remainder = draft.unallocated
+    val text = when {
+        remainder == null || remainder == 0 -> draft.splitMode.explanation
+
+        draft.splitMode == SplitMode.BY_AMOUNT -> {
+            val amount = groupFormatter(group).string(kotlin.math.abs(remainder))
+            if (remainder > 0) "$amount still to allocate." else "$amount over the total."
+        }
+
+        draft.splitMode == SplitMode.BY_PERCENTAGE -> {
+            val percent = kotlin.math.abs(remainder) / 100.0
+            val label = if (percent % 1.0 == 0.0) percent.toInt().toString() else percent.toString()
+            if (remainder > 0) "$label% still to allocate." else "$label% over 100%."
+        }
+
+        else -> draft.splitMode.explanation
+    }
+    Text(
+        text = text,
+        style = SpliitType.Secondary,
+        color = if (remainder != null && remainder < 0) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+    )
+}
+
+/**
+ * What the payers' parts still leave of the bill.
+ *
+ * Spliit has one payer per expense, so these amounts are not stored on one — they are what the
+ * expense is split into when it is saved, one part per payer. The sum is the whole point, and it
+ * is said as what is missing: what has been put in is the sum of the fields just above.
+ */
+@Composable
+private fun PayerAllocationHint(draft: ExpenseFormDraft, group: Group) {
     val total = draft.amountMinorUnits
-    val paid = draft.payerAmounts.sumOf { it.second }
-    val remaining = total?.let { it - paid }
+    if (total == null) {
+        Text(
+            text = "Enter the amount first.",
+            style = SpliitType.Secondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
 
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Who paid?") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "Enter what each person put in. Together they must be the whole expense.",
-                    style = SpliitType.Secondary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                group.participants.forEach { participant ->
-                    val payment = draft.payerPayments
-                        .firstOrNull { it.participantId == participant.id }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = participant.name,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                        )
-                        OutlinedTextField(
-                            value = payment?.amountText.orEmpty(),
-                            onValueChange = { text ->
-                                val payments = draft.payerPayments.toMutableList()
-                                val index = payments
-                                    .indexOfFirst { it.participantId == participant.id }
-                                val entry = PayerPayment(participant.id, text)
-                                if (index >= 0) payments[index] = entry else payments += entry
-                                onChange(draft.copy(payerPayments = payments))
-                            },
-                            singleLine = true,
-                            placeholder = { Text("0") },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Decimal,
-                            ),
-                            modifier = Modifier.width(120.dp),
-                        )
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (total == null) {
-                            "Enter the amount first."
-                        } else {
-                            "${formatter.string(paid)} of ${formatter.string(total)}"
-                        },
-                        style = SpliitType.Secondary,
-                        color = if (remaining == null) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else if (remaining == 0) {
-                            LocalSpliitColors.current.moneyPositive
-                        } else {
-                            MaterialTheme.colorScheme.error
-                        },
-                    )
-                }
-            }
+    val remaining = total - draft.payerAmounts.sumOf { it.second }
+    val text = when {
+        remaining > 0 -> "${groupFormatter(group).string(remaining)} still to allocate."
+        remaining < 0 -> "${groupFormatter(group).string(-remaining)} over the total."
+        else -> "Every part is allocated."
+    }
+    Text(
+        text = text,
+        style = SpliitType.Secondary,
+        color = when {
+            remaining < 0 -> MaterialTheme.colorScheme.error
+            remaining > 0 -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> LocalSpliitColors.current.moneyPositive
         },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    // The largest payment names the row's payer. With one payer left in the
-                    // list it is simply that person, and the expense is an ordinary one.
-                    draft.payerAmounts.maxByOrNull { it.second }?.let { (id, _) ->
-                        onChange(draft.copy(paidById = id))
-                    }
-                    onDismiss()
-                },
-            ) { Text("Done") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -1035,54 +1054,6 @@ private fun ParticipantRow(
                 size = MoneySize.ROW,
             )
         }
-    }
-}
-
-@Composable
-private fun SplitFooter(draft: ExpenseFormDraft, hasAttemptedSave: Boolean, group: Group) {
-    val problem = if (hasAttemptedSave) {
-        draft.problems.firstOrNull {
-            it is ExpenseFormDraft.Problem.AmountsDoNotSumToTotal ||
-                it is ExpenseFormDraft.Problem.PercentagesDoNotSumTo100 ||
-                it is ExpenseFormDraft.Problem.NoParticipantsSelected ||
-                it is ExpenseFormDraft.Problem.ShareNotPositive ||
-                it is ExpenseFormDraft.Problem.ShareNotANumber
-        }
-    } else {
-        null
-    }
-
-    val remainder = draft.unallocated
-    when {
-        problem != null -> FieldError(problem.message)
-
-        remainder != null && remainder != 0 -> {
-            val text = when (draft.splitMode) {
-                SplitMode.BY_AMOUNT -> {
-                    val amount = groupFormatter(group).string(kotlin.math.abs(remainder))
-                    if (remainder > 0) "$amount still to allocate." else "$amount over the total."
-                }
-
-                SplitMode.BY_PERCENTAGE -> {
-                    val percent = kotlin.math.abs(remainder) / 100.0
-                    val label = if (percent % 1.0 == 0.0) percent.toInt().toString() else percent.toString()
-                    if (remainder > 0) "$label% still to allocate." else "$label% over 100%."
-                }
-
-                else -> ""
-            }
-            Text(
-                text = text,
-                style = SpliitType.Secondary,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        else -> Text(
-            text = draft.splitMode.explanation,
-            style = SpliitType.Secondary,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
