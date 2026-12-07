@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,12 +50,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -146,17 +148,12 @@ fun ExpenseFormSheet(
     // Save again sends what is left instead of the whole bill a second time.
     val ledger = remember(group.id, editing?.id) { PayerPartLedger(expenseId) }
     val shares = if (draft.showsShareAmounts) draft.shareAmounts(expenseId) else null
-    // How wide the amount field has to be. A BasicTextField takes all the width it is given, and
-    // centred in a full-width row that would sit the figure half a page away from its symbol;
-    // measured from the text itself, the two are one statement in the middle of the page.
     val amountTextStyle = amountStyle(MaterialTheme.colorScheme.onSurface)
     val amountHintStyle = amountStyle(MaterialTheme.colorScheme.onSurfaceVariant)
-    val amountMeasurer = rememberTextMeasurer()
-    val amountWidth = with(LocalDensity.current) {
-        amountMeasurer
-            .measure(draft.amountText.ifEmpty { "0" }, amountTextStyle)
-            .size.width.toDp()
-    }
+    // The band is the field: a figure this large is tapped, not aimed at, so a tap anywhere on
+    // the amount's line puts the caret in it.
+    val amountFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
     // The photograph the camera is writing to, between the tap and its result.
     var cameraTarget by remember { mutableStateOf<Uri?>(null) }
@@ -427,9 +424,9 @@ fun ExpenseFormSheet(
             ) {
                 // The amount leads the form: it is what the expense is, and it is read before
                 // anything else. It sits on the page itself rather than on a plate — the figure
-                // is the loudest thing here without a box drawn around it — and it is centred,
-                // with the group's symbol beside it, so it reads as one statement in a band of
-                // its own space.
+                // is the loudest thing here without a box drawn around it — and its row is the
+                // field, running the whole width, with the symbol tight against the figure so
+                // the two read as one statement rather than as a label and a value.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -437,24 +434,39 @@ fun ExpenseFormSheet(
                         // own space around it rather than the 8dp the fields below share, so
                         // the title under it reads as the next thought rather than its caption.
                         .padding(vertical = SpliitDimens.Space400),
-                    contentAlignment = Alignment.Center,
                 ) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            // The whole band is the target. The field below keeps its own taps;
+                            // this is for the parts of the row the field does not cover.
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
+                                amountFocus.requestFocus()
+                                keyboard?.show()
+                            }
+                            .padding(vertical = SpliitDimens.Space100),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
                     ) {
                         Text(
                             text = group.currency,
                             style = SpliitType.Title,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.width(SpliitDimens.Space150))
+                        Spacer(Modifier.width(SpliitDimens.Space100))
                         if (draft.conversionRequired) {
                             val total = draft.amountMinorUnits
-                            if (total == null) {
-                                Text(text = "—", style = amountHintStyle)
-                            } else {
-                                Money(value = groupFormatter(group).string(total), size = MoneySize.HERO)
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (total == null) {
+                                    Text(text = "—", style = amountHintStyle)
+                                } else {
+                                    Money(
+                                        value = groupFormatter(group).string(total),
+                                        size = MoneySize.HERO,
+                                    )
+                                }
                             }
                         } else {
                             BasicTextField(
@@ -464,13 +476,15 @@ fun ExpenseFormSheet(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                // Sized to the figure itself, plus a little room for the caret.
-                                modifier = Modifier.width(amountWidth + 3.dp),
+                                // The field takes what the symbol leaves, so a long figure types
+                                // into the whole width of the page and scrolls within it instead
+                                // of pushing the symbol off the edge.
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(amountFocus),
                                 decorationBox = { field ->
                                     // The caret sits at the start of the field; the hint starts a
-                                    // little in from it. Centred, the two were in the same place —
-                                    // an empty amount showed a cursor in the middle of its own
-                                    // placeholder, as if the zero had been typed.
+                                    // little in from it, in the same place the first digit will.
                                     Box(contentAlignment = Alignment.CenterStart) {
                                         if (draft.amountText.isEmpty()) {
                                             Text(

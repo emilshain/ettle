@@ -209,8 +209,17 @@ fun GroupsListScreen(
         selection.retain(model.groups.mapTo(HashSet()) { it.groupId })
     }
 
-    // Back leaves the selection before it leaves the screen.
-    BackHandler(enabled = selection.active) { selection.clear() }
+    // Back closes what is open here before it leaves the screen: first a selection, which is a
+    // job about the list, then the search field, which is a mode over it.
+    BackHandler(enabled = selection.active || searching) {
+        when {
+            selection.active -> selection.clear()
+            else -> {
+                searching = false
+                query = ""
+            }
+        }
+    }
 
     fun starSelection() {
         val chosen = model.groups.filter { it.groupId in selection.ids }
