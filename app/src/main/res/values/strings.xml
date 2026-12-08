@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The launcher's label, and only that: a drawer full of long names is read at a glance,
-         so the app is "Pank" there. The full name is the store listing's and the README's,
+         so the app is "Ettle" there. The full name is the store listing's and the README's,
          where there is room to say what it is a client for. -->
-    <string name="app_name">Pank</string>
+    <string name="app_name">Ettle</string>
 </resources>

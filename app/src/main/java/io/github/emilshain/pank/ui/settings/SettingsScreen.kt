@@ -198,9 +198,9 @@ private fun SettingsPage(
                 // will not say gets both.
                 title = "Donate",
                 subtitle = when (region) {
-                    Donations.Region.India -> "Support Pank over UPI"
-                    Donations.Region.Elsewhere -> "Support Pank on Ko-fi"
-                    Donations.Region.Unknown -> "Support Pank"
+                    Donations.Region.India -> "Support Ettle over UPI"
+                    Donations.Region.Elsewhere -> "Support Ettle on Ko-fi"
+                    Donations.Region.Unknown -> "Support Ettle"
                 },
                 onClick = onOpenDonate,
             )
@@ -211,7 +211,7 @@ private fun SettingsPage(
                 first = true,
                 last = true,
                 icon = Icons.Outlined.Info,
-                title = "About Pank",
+                title = "About Ettle",
                 subtitle = "Version, source and support",
                 onClick = onOpenAbout,
             )
@@ -228,7 +228,7 @@ private fun AboutPage(onBack: () -> Unit) {
     val links = listOf(
         AboutLink(
             "Source code",
-            "Read how Pank is built",
+            "Read how Ettle is built",
             Icons.Outlined.Code,
             Donations.SOURCE_URL,
         ),
@@ -248,7 +248,7 @@ private fun AboutPage(onBack: () -> Unit) {
 
     SettingsScaffold(title = "About", onBack = onBack) {
         Text(
-            text = "Pank is a free Spliit client for Android. No ads, no accounts of its own, " +
+            text = "Ettle is a free Spliit client for Android. No ads, no accounts of its own, " +
                 "and nothing about you kept on the phone.",
             style = SpliitType.Secondary,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -296,7 +296,7 @@ private fun DonatePage(
 
     SettingsScaffold(title = "Donate", onBack = onBack) {
         Text(
-            text = "Pank is free and has no ads, and keeps nothing about you. If it has been " +
+            text = "Ettle is free and has no ads, and keeps nothing about you. If it has been " +
                 "useful, you can buy it a coffee.",
             style = SpliitType.Secondary,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

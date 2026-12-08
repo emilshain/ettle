@@ -433,7 +433,7 @@ fun GroupsListScreen(
                 // group you already have is something you look for rather than something you add.
                 TopAppBar(
                     title = {
-                        Text(text = "Pank", style = SpliitType.Title, modifier = leavingTheBar)
+                        Text(text = "Ettle", style = SpliitType.Title, modifier = leavingTheBar)
                     },
                     actions = {
                         IconButton(
@@ -533,7 +533,7 @@ fun GroupsListScreen(
             } else if (model.groups.isEmpty()) {
                 EmptyState(
                     art = EmptyStateArt.Logo,
-                    title = "Welcome to Pank",
+                    title = "Welcome to Ettle",
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),

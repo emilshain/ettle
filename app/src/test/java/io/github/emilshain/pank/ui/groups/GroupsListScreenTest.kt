@@ -41,7 +41,7 @@ class GroupsListScreenTest {
             }
         }
 
-        compose.onNodeWithText("Welcome to Pank").assertIsDisplayed()
+        compose.onNodeWithText("Welcome to Ettle").assertIsDisplayed()
         compose.onNodeWithText("Create group").assertIsDisplayed()
         compose.onNodeWithText("Add by link").assertIsDisplayed()
     }
@@ -98,7 +98,7 @@ class GroupsListScreenTest {
         compose.onNodeWithText("Old flat").assertDoesNotExist()
 
         // The welcome screen is for a list with nothing in it, and this one has three groups.
-        compose.onNodeWithText("Welcome to Pank").assertDoesNotExist()
+        compose.onNodeWithText("Welcome to Ettle").assertDoesNotExist()
     }
 
     private companion object {

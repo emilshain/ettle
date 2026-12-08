@@ -1,4 +1,4 @@
-Pank is a client for Spliit, the free and open-source Splitwise alternative: shared expenses for trips,
+Ettle is a client for Spliit, the free and open-source Splitwise alternative: shared expenses for trips,
 households and anything else people pay for together.
 
 There are no accounts, no analytics and no backend of the app's own. A group lives on the Spliit

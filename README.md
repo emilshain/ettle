@@ -1,4 +1,4 @@
-# Pank
+# Ettle
 
 An Android client for [Spliit](https://spliit.app), the free and open-source
 [Splitwise](https://www.splitwise.com) alternative — written in Kotlin with Jetpack Compose, in
@@ -104,7 +104,7 @@ how that instance is configured:
 
 ## Install
 
-Pank is not in a store yet. The F-Droid listing is being prepared, and the first release will be
+Ettle is not in a store yet. The F-Droid listing is being prepared, and the first release will be
 published with it — there is no APK to download before then, so the app is built from source for
 now (below). A debug build installs on any Android 8.0+ phone, and can also reach a plain-`http://`
 Spliit instance.

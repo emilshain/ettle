@@ -2,4 +2,4 @@ A group opens on its expenses instead of waiting for the other tabs, and an empt
 group leaves its skeleton as soon as its list answers instead of loading forever. Swiping a row now
 needs a swipe that carries it nearly all the way — a quick flick still does it — and the card comes
 home while the list moves it to its new section, rather than one after the other. The launcher shows
-"Pank".
+"Ettle".

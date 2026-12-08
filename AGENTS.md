@@ -3,7 +3,7 @@
 Read this before changing anything here. It records the conventions the app already follows, so
 new work matches instead of drifting.
 
-`pank` is a Kotlin/Compose port of the iOS Spliit app, on Material 3 with an expressive
+Ettle is a Kotlin/Compose port of the iOS Spliit app, on Material 3 with an expressive
 treatment. UI only: no accounts, no analytics, no backend of its own.
 
 ## Build and check

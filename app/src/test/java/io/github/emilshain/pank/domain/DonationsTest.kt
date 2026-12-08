@@ -55,7 +55,7 @@ class DonationsTest {
     @Test
     fun `the UPI link names the payee and the currency, and encodes its note`() {
         assertEquals(
-            "upi://pay?pa=emil-96@nyes&pn=Pank&cu=INR&tn=Support%20Pank",
+            "upi://pay?pa=emil-96@nyes&pn=Ettle&cu=INR&tn=Support%20Ettle",
             Donations.upiUri(),
         )
     }

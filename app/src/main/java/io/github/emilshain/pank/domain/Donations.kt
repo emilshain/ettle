@@ -64,8 +64,8 @@ object Donations {
      * rather than this app guessing at one. The payee's ID is left as written — the `@` is part
      * of it — and the note is percent-encoded so a space cannot break the query.
      */
-    fun upiUri(note: String = "Support Pank"): String {
+    fun upiUri(note: String = "Support Ettle"): String {
         val encoded = URLEncoder.encode(note, StandardCharsets.UTF_8).replace("+", "%20")
-        return "upi://pay?pa=$UPI_ID&pn=Pank&cu=INR&tn=$encoded"
+        return "upi://pay?pa=$UPI_ID&pn=Ettle&cu=INR&tn=$encoded"
     }
 }
