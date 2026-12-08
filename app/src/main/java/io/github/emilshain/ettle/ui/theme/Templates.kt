@@ -16,13 +16,15 @@ import com.materialkolor.dynamicColorScheme
  * the five surface containers, outline, error — comes out of the engine, which is what makes the
  * template survive both light and dark and keeps `on-` colours legible on their containers.
  *
- * [AppearancePalette.Spliit] is deliberately not generated: it is the port's own palette from the
- * iOS app, and it stays hand-authored.
+ * Two templates are deliberately not generated: [AppearancePalette.Spliit] is the port's own
+ * palette from the iOS app, and [AppearancePalette.Mono] is the monochrome one, whose whole point
+ * is a hand-tuned neutral ladder rather than a hue the engine would saturate.
  */
 object PaletteTemplates {
 
     /** Seed colours, one hue per template. Expressive keeps the chroma high enough to sing. */
     fun seed(palette: AppearancePalette): Color = when (palette) {
+        AppearancePalette.Mono -> MonoPalette.Seed
         AppearancePalette.Spliit -> SpliitPalette.AccentLight
         AppearancePalette.Iris -> Color(0xFF6750A4)
         AppearancePalette.Lagoon -> Color(0xFF00696D)
@@ -37,6 +39,7 @@ object PaletteTemplates {
     /** The scheme a template draws with, in the mode asked for. */
     @Composable
     fun scheme(palette: AppearancePalette, dark: Boolean): ColorScheme = when (palette) {
+        AppearancePalette.Mono -> MonoPalette.scheme(dark)
         AppearancePalette.Spliit -> SpliitPalette.scheme(dark)
         else -> dynamicColorScheme(
             seedColor = seed(palette),

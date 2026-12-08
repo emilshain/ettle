@@ -37,7 +37,7 @@ private const val GROUP_DETAIL = "group/{groupId}?settings={settings}"
 fun SpliitApp(container: AppContainer) {
     val choice by container.appearance.theme.collectAsState(initial = ThemeChoice.System)
     val dynamicColor by container.appearance.dynamicColor.collectAsState(initial = true)
-    val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Spliit)
+    val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Mono)
     val reduceMotion by container.appearance.reduceMotion.collectAsState(initial = false)
     // Told before any screen below composes, so the next animation a screen starts already has
     // the right answer. Motion in flight finishes on the spec it started with.

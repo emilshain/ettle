@@ -17,14 +17,18 @@ enum class ThemeChoice { System, Light, Dark }
 
 /**
  * The colour templates offered when the wallpaper is not the source of the palette: either the
- * phone cannot do adaptive colour, or the switch is off. [Spliit] is the app's own palette; the
- * rest are seed colours the M3 engine turns into a full expressive scheme, one per hue: the cool
- * trio of Iris (violet), Lagoon (teal) and Ocean (blue); the warm trio of Ember (red), Clay
- * (terracotta) and Gold (amber); and Meadow (green) and Rose (pink).
+ * phone cannot do adaptive colour, or the switch is off.
  *
- * Templates are appended, never reordered: the chosen one is remembered by name.
+ * [Mono] comes first because it is the default: the mark's own black and white, with only money,
+ * error and the monograms keeping a colour. [Spliit] is the port's palette from the iOS app, hand
+ * authored like Mono; the rest are seed colours the M3 engine turns into a full expressive
+ * scheme, one per hue: the cool trio of Iris (violet), Lagoon (teal) and Ocean (blue); the warm
+ * trio of Ember (red), Clay (terracotta) and Gold (amber); and Meadow (green) and Rose (pink).
+ *
+ * Templates are remembered by name, so a stored choice survives any reordering; Mono was put
+ * first as the default rather than appended for the same reason.
  */
-enum class AppearancePalette { Spliit, Iris, Lagoon, Ember, Meadow, Rose, Gold, Ocean, Clay }
+enum class AppearancePalette { Mono, Spliit, Iris, Lagoon, Ember, Meadow, Rose, Gold, Ocean, Clay }
 
 /**
  * How the app should look, remembered on this device.
@@ -58,7 +62,7 @@ class AppearanceSettings(private val dataStore: DataStore<Preferences>) {
     val palette: Flow<AppearancePalette> = dataStore.data.map { preferences ->
         AppearancePalette.entries.firstOrNull {
             it.name.equals(preferences[PALETTE], ignoreCase = true)
-        } ?: AppearancePalette.Spliit
+        } ?: AppearancePalette.Mono
     }
 
     /**

@@ -421,7 +421,7 @@ object SpliitType {
 fun SpliitTheme(
     dark: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
-    palette: AppearancePalette = AppearancePalette.Spliit,
+    palette: AppearancePalette = AppearancePalette.Mono,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current

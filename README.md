@@ -71,8 +71,9 @@ yourself.
 - [x] Material 3 Expressive throughout — springs for motion, tonal surfaces, and the large corner
       shapes — with skeletons rather than spinners while a page loads
 - [x] Light, dark, or follow the system
-- [x] Material You colours from the wallpaper on Android 12+, or one of four palettes — Iris,
-      Lagoon, Ember, Meadow — or Spliit's own emerald palette
+- [x] Material You colours from the wallpaper on Android 12+, or a palette of your own picking:
+      Mono (the default — the mark's black and white, with money and errors keeping their colour),
+      Spliit's emerald, or the generated Iris, Lagoon, Ember, Meadow, Rose, Gold, Ocean and Clay
 - [x] Amounts are written the way your region writes numbers, as you type
 - [x] Adaptive launcher icon
 
