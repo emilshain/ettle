@@ -434,7 +434,21 @@ fun GroupsListScreen(
                 // group you already have is something you look for rather than something you add.
                 TopAppBar(
                     title = {
-                        Text(text = "Ettle", style = SpliitType.Title, modifier = leavingTheBar)
+                        Row(
+                            modifier = leavingTheBar,
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            // The mark is taller than it is wide (46.89 by 66), so its height
+                            // sets the size and its width follows, level with the title's x-height.
+                            Image(
+                                painter = painterResource(R.drawable.ic_mark),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.size(width = 18.dp, height = 26.dp),
+                            )
+                            Text(text = "Ettle", style = SpliitType.Title)
+                        }
                     },
                     actions = {
                         IconButton(
