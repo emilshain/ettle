@@ -1,20 +1,28 @@
-Ettle is a client for Spliit, the free and open-source Splitwise alternative: shared expenses for trips,
-households and anything else people pay for together.
+Ettle is a client for Spliit, the free and open-source shared-expenses app: trips, households and
+anything else people pay for together.
 
 There are no accounts, no analytics and no backend of the app's own. A group lives on the Spliit
 instance its link points at — the official https://spliit.app, or a server you run yourself — and
 the app is one more member of that group, reading and writing the same data through the instance's
 API.
 
+One group, every screen
+- A group lives on the Spliit instance its link points at, so the same group opens in the Spliit
+  web app in a browser, on another Android phone, or on anyone else's device: same expenses, same
+  balances, same activity
+- Nothing to set up twice: no account, no export between devices, no second copy of the ledger
+
 Groups
 - Create a group with its currency and participants, or join one by pasting its link
 - Star, archive and search your groups; share a group's link or copy it
-- Import and export expenses as CSV in Splitwise's format
+- Import and export expenses as CSV, including the file Splitwise exports
 
 Expenses
 - Add an expense with a description, amount, date, payer and category
+- Several payers on one bill: say who paid what, and the page tracks what is still to allocate
 - Split it evenly, by amount, by shares or by percentage, and keep a split as the default
-- Mark a reimbursement, add notes, and attach photos of a receipt
+- Mark a reimbursement, add notes, and attach photos of a receipt (on spliit.app or on a
+  self-hosted instance with document storage turned on)
 - Edit and delete, with an undo bar for a deletion
 - Search a group's expenses and filter by who paid
 
@@ -33,8 +41,9 @@ Without a network
 
 The app itself
 - Material 3 Expressive, with skeletons rather than spinners while a page loads
-- Light, dark, or follow the system; Material You colours from the wallpaper on Android 12+, or one
-  of the app's own palettes
+- Light, dark, or follow the system
+- Your phone's own colours (Material You) by default on Android 12 and newer, or one of the app's
+  own palettes on older phones
 
 No permissions beyond network access, no tracking, no advertising. Auto Backup is off: a group's
 link is its only credential, so it stays on the phone.

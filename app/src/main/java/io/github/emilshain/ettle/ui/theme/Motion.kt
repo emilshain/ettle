@@ -50,7 +50,7 @@ object SpliitMotion {
     /**
      * When true, every spec below collapses to [snap]: the same states, reached in one frame.
      *
-     * ArchiveTune's "Disable animations" switch, which is what this is modelled on. It is a
+     * The "Reduce motion" switch in the app's settings, which is what this is modelled on. It is a
      * process-wide flag rather than a composition local because a spec is built in a dozen
      * places that are not composables (an `AnimatedVisibility`'s enter and exit, a lazy list's
      * placement spec, a swipe's settle) and threading a parameter through all of them would make

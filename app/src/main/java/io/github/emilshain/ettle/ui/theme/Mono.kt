@@ -8,29 +8,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * The app's default template: the mark's own black and white, with the few colours that carry a
- * meaning.
+ * The app's default template: the mark's own black and white, with the colours that read.
  *
- * The logo is a white ticket on a near-black plate, so that is the whole surface ladder here — a
- * paper page and near-black ink in light mode, the plate itself and white ink in dark mode. Every
- * role is a step on that one neutral ramp, which is what makes the app look like the mark and
- * what keeps M3 Expressive's tone-first elevation working: containers still rise by getting
- * lighter (dark) or greyer (light), so a card, the tab track and the page stay three levels with
- * no shadows at all.
+ * The surfaces are the logo — a paper page and near-black ink in light mode, the plate itself and
+ * white ink in dark mode — and every container is a step on that one neutral ladder, so M3
+ * Expressive's tone-first elevation still works: a card, the tab track and the page stay three
+ * levels apart without a shadow.
  *
- * It is not paint-the-screen-grey, though. Three things keep a colour, because each one is a
- * reading rather than a decoration:
+ * It is not black-and-white-and-nothing: three kinds of colour stay, because each is a reading
+ * rather than a decoration.
  *
+ * - **The accent.** `primary` is the app's emerald, so the add button, the picked pill, the name
+ *   in the header and the mark are recognisably Ettle rather than grey. On a phone that cannot do
+ *   wallpaper colour, this is what the app looks like out of the box.
  * - **Money.** Owed and owing are green and red on every template (see `semanticTint` in
- *   `Palette.kt`), and this one does not make them an exception: a monochrome ledger is a ledger
- *   you cannot read at a glance.
+ *   `Palette.kt`), and the numbers a ledger exists for keep that direction here too.
  * - **Error.** Destructive actions stay red for the same reason.
- * - **The accent.** `primary` is neutral on purpose, so the app reads as the logo; the green
- *   arrives where it means something instead of everywhere.
  *
- * The eight monogram tones are deliberately spread across the ramp — near-white through mid grey
- * to near-black — so participants stay apart within one group instead of all wearing the same
- * grey.
+ * The eight monogram tones are deliberately spread — two greens, greys from near-white to
+ * near-black, and the error container — so participants stay apart within one group instead of
+ * all wearing the same grey.
  *
  * The seed is the ink, which is what the palette swatch shows.
  */
@@ -40,14 +37,16 @@ object MonoPalette {
     val Seed = Color(0xFF1F1F1F)
 
     private val Light = lightColorScheme(
-        primary = Color(0xFF1F1F1F),
+        // The app's own emerald: the one colour that means "this is Ettle and this is the thing
+        // to press". Everything structural around it is neutral.
+        primary = Color(0xFF04664F),
         onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFE8E8E8),
-        onPrimaryContainer = Color(0xFF131313),
-        secondary = Color(0xFF4F4F4F),
+        primaryContainer = Color(0xFFCDEEE1),
+        onPrimaryContainer = Color(0xFF04352A),
+        secondary = Color(0xFF4F5B57),
         onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFCDCDCD),
-        onSecondaryContainer = Color(0xFF161616),
+        secondaryContainer = Color(0xFFCDD4D0),
+        onSecondaryContainer = Color(0xFF161C1A),
         tertiary = Color(0xFF5C5C5C),
         onTertiary = Color(0xFFFFFFFF),
         tertiaryContainer = Color(0xFFB0B0B0),
@@ -71,18 +70,18 @@ object MonoPalette {
         outlineVariant = Color(0xFFDDDDDD),
         inverseSurface = Color(0xFF1F1F1F),
         inverseOnSurface = Color(0xFFF5F5F5),
-        surfaceTint = Color(0xFF1F1F1F),
+        surfaceTint = Color(0xFF04664F),
     )
 
     private val Dark = darkColorScheme(
-        primary = Color(0xFFF5F4F2),
-        onPrimary = Color(0xFF14120F),
-        primaryContainer = Color(0xFF3A3735),
-        onPrimaryContainer = Color(0xFFF2F0ED),
-        secondary = Color(0xFFC9C6C3),
-        onSecondary = Color(0xFF1A1817),
-        secondaryContainer = Color(0xFF4E4A47),
-        onSecondaryContainer = Color(0xFFEFECE9),
+        primary = Color(0xFF10B981),
+        onPrimary = Color(0xFF00382A),
+        primaryContainer = Color(0xFF12352A),
+        onPrimaryContainer = Color(0xFF9FEBCB),
+        secondary = Color(0xFFB7C4BF),
+        onSecondary = Color(0xFF22302B),
+        secondaryContainer = Color(0xFF3B4743),
+        onSecondaryContainer = Color(0xFFE4ECE8),
         tertiary = Color(0xFFA9A5A1),
         onTertiary = Color(0xFF171513),
         tertiaryContainer = Color(0xFF625D59),
@@ -107,7 +106,7 @@ object MonoPalette {
         outlineVariant = Color(0xFF3A3634),
         inverseSurface = Color(0xFFF2F1F0),
         inverseOnSurface = Color(0xFF1C1B1A),
-        surfaceTint = Color(0xFFF5F4F2),
+        surfaceTint = Color(0xFF10B981),
     )
 
     @Composable

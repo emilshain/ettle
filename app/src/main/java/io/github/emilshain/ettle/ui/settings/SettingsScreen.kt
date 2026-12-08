@@ -88,7 +88,7 @@ import kotlinx.coroutines.launch
 private enum class SettingsPage { Root, Appearance, Server, Donate, About }
 
 /**
- * The app's settings, in the shape ArchiveTune's are: a title, then groups of cards where the
+ * The app's settings: a title, then groups of cards where the
  * cards in a group touch and share small corners, and a tap rounds the whole card out.
  *
  * Every row is a card of the same stack rather than a line inside one card, so the pressed row

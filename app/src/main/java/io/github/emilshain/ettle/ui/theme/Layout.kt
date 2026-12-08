@@ -45,8 +45,8 @@ object SpliitDimens {
     /**
      * The two corners a card owns, and the two it shares with the card beside it.
      *
-     * 28 takes Material's expressive "extra large" corner, the one ArchiveTune's settings cards
-     * use, so a card reads as the same object on both apps. The shared corner is a quarter of it:
+     * 28 takes Material's expressive "extra large" corner, which is what every settings card
+     * uses, so a card reads as the same object wherever it is. The shared corner is a quarter of it:
      * the join between two cards is a fold, not a cut.
      */
     val CardCorner = 20.dp
@@ -167,7 +167,7 @@ fun equalCornersOnPress(shape: Shape, pressed: Boolean): Shape {
 /**
  * The same card, picked: every corner rounds out to the large one while the card is pressed.
  *
- * This is the move ArchiveTune's settings cards make. In a stack a card shares small corners with
+ * This is the move the settings cards make. In a stack a card shares small corners with
  * its neighbours, so it reads as part of a group rather than a tile; the moment it is touched it
  * claims all four corners back, which says "this one" before the screen behind it has changed.
  * The corners are animated, not snapped, so letting go puts the card back into the stack on the

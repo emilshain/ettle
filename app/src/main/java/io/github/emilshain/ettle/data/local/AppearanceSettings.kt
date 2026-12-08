@@ -70,7 +70,7 @@ class AppearanceSettings(private val dataStore: DataStore<Preferences>) {
      *
      * Off by default: the motion is the app's design, not a decoration, and a phone that can draw
      * it should show it. It is here for older or slower phones, and for anyone the movement
-     * bothers — the same switch ArchiveTune puts in its appearance settings.
+     * bothers.
      */
     val reduceMotion: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[REDUCE_MOTION] ?: false

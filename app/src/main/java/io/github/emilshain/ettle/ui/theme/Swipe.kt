@@ -72,7 +72,7 @@ enum class SwipeSide { StartToEnd, EndToStart }
  *
  * Two things can follow, and they leave the list differently:
  *
- * - An action that takes the row animates the card out first, with ArchiveTune's entrance run
+ * - An action that takes the row animates the card out first, with the entrance animation
  *   backwards — it shrinks to 94%, drops a little and fades — and the card comes back with that
  *   entrance if the row is still there afterwards.
  * - An action that keeps the row still moves it, to another section of the same list. By the
@@ -314,8 +314,8 @@ private val SwipeIconSize = 22.dp
 /** How far the glyph stays from the edge it comes in from, until the strip centres it. */
 private val SwipeIconInset = 20.dp
 
-/** How far the card travels while it appears or disappears. ArchiveTune's reveal offset. */
+/** How far the card travels while it appears or disappears. The reveal offset. */
 private val RevealOffset = 28.dp
 
-/** The size the card starts and ends at: 94% of itself. ArchiveTune's reveal scale. */
+/** The size the card starts and ends at: 94% of itself. The reveal scale. */
 private const val RevealStartScale = 0.94f

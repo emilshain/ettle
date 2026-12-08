@@ -1,13 +1,26 @@
 # Ettle
 
-An Android client for [Spliit](https://spliit.app), the free and open-source
-[Splitwise](https://www.splitwise.com) alternative — written in Kotlin with Jetpack Compose, in
-Material 3 Expressive.
+An Android client for [Spliit](https://spliit.app) — shared expenses for trips, households and
+anything else people pay for together — written in Kotlin with Jetpack Compose, in Material 3
+Expressive.
 
 There are no accounts, no analytics and no backend of its own. A group lives on the Spliit instance
 its link points at, and the app is one more member of that group: it reads and writes the same data
 through that instance's API. Point it at `https://spliit.app`, or at a Spliit server you run
 yourself.
+
+## One group, every screen
+
+A group is not a copy inside this app. It is the group on the Spliit instance, so the same group
+opens in the Spliit web app in a browser, on another Android phone, and on any device someone else
+is using — same expenses, same balances, same activity. Add an expense here and it is already there
+when the others open the group; they add one and it is here on the next refresh, or straight from
+the saved copy if the network is down.
+
+That also means nothing to set up twice: no account to create, no data to export between devices,
+and no second version of the ledger to reconcile. The group link is the whole of the setup, and it
+is the whole of the access — which is why the app never uploads it anywhere and turns Auto Backup
+off.
 
 ## Screens
 
@@ -29,18 +42,20 @@ yourself.
 - [x] Search your groups
 - [x] Share the group link, or copy it
 - [x] Edit the group's name and currency, and delete it
-- [x] Import and export expenses as CSV in Splitwise's format
+- [x] Import and export expenses as CSV — the file Splitwise exports can be imported straight in,
+      and the file written here opens in any spreadsheet
 
 ### Expenses
 
 - [x] Add an expense — description, amount, date, payer, category and subcategory
-- [x] A bill paid by several people: add the payers on the page, and the app says what is still to
-      allocate
+- [x] **Several payers on one bill**: add each person who paid and how much, and the page keeps
+      saying what is still left to allocate
 - [x] Split four ways: **Evenly**, **By amount**, **By shares**, **By percentage**
 - [x] Select all or none of the participants at once, and save a split as the default
 - [x] Mark an expense as a reimbursement
 - [x] Notes on an expense
-- [x] Attach photos of a receipt, taken with the camera or picked from storage
+- [x] Attach photos of a receipt, taken with the camera or picked from storage — on
+      `https://spliit.app` or on a self-hosted instance that has document storage turned on
 - [x] Edit and delete an expense, with an undo bar for a deletion
 - [x] Search a group's expenses, and filter the list by who paid
 
@@ -71,37 +86,39 @@ yourself.
 - [x] Material 3 Expressive throughout — springs for motion, tonal surfaces, and the large corner
       shapes — with skeletons rather than spinners while a page loads
 - [x] Light, dark, or follow the system
-- [x] Material You colours from the wallpaper on Android 12+, or a palette of your own picking:
-      Mono (the default — the mark's black and white, with money and errors keeping their colour),
-      Spliit's emerald, or the generated Iris, Lagoon, Ember, Meadow, Rose, Gold, Ocean and Clay
+- [x] Your phone's own colours (Material You) by default on Android 12 and newer, so the app sits
+      in the phone's palette; older phones and anyone who turns that off get a template:
+      **Mono** — the mark's black and white, with the accent, money and errors keeping their
+      colour — Spliit's emerald, or Iris, Lagoon, Ember, Meadow, Rose, Gold, Ocean or Clay
 - [x] Amounts are written the way your region writes numbers, as you type
 - [x] Adaptive launcher icon
+- [x] About 2.5 MB, and nothing running in the background
 
 ### Not in this app
 
 | Feature | Why |
 | --- | --- |
-| **AI receipt scanning** (fill an expense from a photo) | Spliit's `ENABLE_RECEIPT_EXTRACT` needs an OpenAI key from whoever runs the instance. The app never asks for a key and never ships a model call. Attaching a photo of a receipt works; reading the numbers off it does not. |
-| **Accounts, sign-in, sync between devices** | Spliit has no accounts. A group link *is* the access, and the instance is the only copy of the data. |
+| **AI receipt scanning** (fill an expense from a photo) | Spliit's `ENABLE_RECEIPT_EXTRACT` needs an AI key from whoever runs the instance. The app never asks for a key and never ships a model call. Attaching a photo of a receipt works; reading the numbers off it does not. |
+| **Accounts and sign-in** | Spliit has no accounts. A group link *is* the access, and the instance is the only copy of the data. |
 | **Translations** | English only for now. |
-| **Splitwise import** | The CSV export Splitwise produces is imported, but there is no connected Splitwise account to sign into. |
+| **A connected Splitwise account** | None to sign into: the app reads and writes Spliit groups, and only Splitwise's CSV export is imported from it. |
 
 ## What the app needs from the server
 
-Any Spliit instance, including `https://spliit.app` and a self-hosted one. Some features depend on
-how that instance is configured:
+Any Spliit instance, including `https://spliit.app` and one you host yourself. Some features depend
+on how that instance is configured:
 
 | On the instance | In the app |
 | --- | --- |
 | Nothing in particular | Groups, expenses, balances, settling, activity, CSV |
 | A recent version (the statistics procedures) | The Totals tab — an older instance answers "No totals on this server" |
-| `ENABLE_EXPENSE_DOCUMENTS` with `S3_UPLOAD_*` | Attaching receipt photos. Without it the app says the server doesn't accept them, rather than blaming the network |
+| `ENABLE_EXPENSE_DOCUMENTS` and `S3_UPLOAD_*` set | Adding receipt photos. This works the same on a self-hosted server as on `https://spliit.app` — the app uploads the picture to the instance, not to anyone else. Without it the app says the server doesn't accept them, rather than blaming the network |
 
 ## Compatibility
 
 - `minSdk = 26` — Android 8.0 and newer
 - `targetSdk`/`compileSdk` 36
-- The release APK is about 2.3 MB
+- The release APK is about 2.5 MB
 
 ## Install
 
@@ -130,7 +147,6 @@ the UI conventions, motion, colour roles, offline queue and tests.
 
 - [spliit-app/spliit](https://github.com/spliit-app/spliit) — the Spliit web app and the API this
   client talks to
-- [sharneng/spliit2go](https://github.com/sharneng/spliit2go) — an independent Flutter client
 
 ## Licence
 
