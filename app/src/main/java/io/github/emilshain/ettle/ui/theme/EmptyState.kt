@@ -120,7 +120,7 @@ fun EmptyState(
 @Composable
 private fun Artwork(art: EmptyStateArt) {
     val accent = MaterialTheme.colorScheme.primary
-    // The brand mark is the transparent artwork (ettle_alpha.svg), so it is drawn as itself,
+    // The brand mark is the transparent artwork (docs/art/ettle_alpha.svg), so it is drawn as itself,
     // tinted: no backdrop shape. The glyphs that stand for something missing keep theirs, since
     // it is the shape that says which kind of page this is.
     if (art is EmptyStateArt.Logo) {

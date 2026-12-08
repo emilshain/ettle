@@ -51,8 +51,8 @@ These are the things F-Droid reads statically from the repository — it does no
 | `images/icon.png` | 512 px store icon |
 | `images/phoneScreenshots/1–4.png` | Groups, expenses, balances, totals |
 
-`images/icon.png` is rendered from `ettle.svg` at 512 px: the plate filled with `#0C0A09`,
-the mark in white. The in-app mark is the transparent `ettle_alpha.svg`, and it is never used as an
+`images/icon.png` is rendered from `docs/art/ettle.svg` at 512 px: the plate filled with `#0C0A09`,
+the mark in white. The in-app mark is the transparent `docs/art/ettle_alpha.svg`, and it is never used as an
 icon — the icon always carries its plate.
 
 Keep the screenshots in step with the app: they are taken on the `spliit_api34` emulator at
