@@ -266,9 +266,34 @@ class ExpenseFormSheetTest {
             .fetchSemanticsNode()
             .boundsInRoot
 
+        // The symbol sits to the left of the figure, so the pair centres within half a symbol of
+        // the page's middle - and a figure left against the edge is far outside that.
         assertTrue(
             "the figure sits at ${hint.center.x}px on a ${page.width}px page",
-            kotlin.math.abs(hint.center.x - page.center.x) < page.width * 0.2f,
+            kotlin.math.abs(hint.center.x - page.center.x) < page.width * 0.06f,
+        )
+    }
+
+    /** A typed figure is drawn on the page's centre too, not under the symbol at the left edge. */
+    @Test
+    fun aTypedAmountSitsInTheMiddleOfItsBand() {
+        show(
+            server = FakeSpliitServer(),
+            draft = ExpenseFormDraft.creatingIn(group).copy(amountText = "83"),
+            onSaved = {},
+        )
+
+        val page = compose.onAllNodes(isRoot())
+            .fetchSemanticsNodes()
+            .maxBy { it.size.width }
+            .boundsInRoot
+        val figure = compose.onNodeWithText("83", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        assertTrue(
+            "the figure sits at ${figure.center.x}px on a ${page.width}px page",
+            kotlin.math.abs(figure.center.x - page.center.x) < page.width * 0.06f,
         )
     }
 

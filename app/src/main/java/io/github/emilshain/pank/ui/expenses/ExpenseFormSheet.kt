@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -55,9 +56,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.OffsetMapping
@@ -491,29 +494,74 @@ fun ExpenseFormSheet(
                                 .fillMaxWidth()
                                 .padding(vertical = SpliitDimens.Space100)
                                 .focusRequester(amountFocus),
+                            // A text field fills the width it is offered, so a Row that centres
+                            // its children never moves them: the field took the whole line and the
+                            // figure began at the left edge. The figure is therefore given the
+                            // width its drawn text needs — the symbol and that box are what the
+                            // Row centres, and the pair sits on the middle of the page.
                             decorationBox = { field ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = group.currency,
+                                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                    val measurer = rememberTextMeasurer()
+                                    val density = LocalDensity.current
+                                    val symbolWidth = measurer.measure(
+                                        text = AnnotatedString(group.currency),
                                         style = SpliitType.Title,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Spacer(Modifier.width(SpliitDimens.Space50))
-                                    Box(contentAlignment = Alignment.CenterStart) {
-                                        // The hint starts where the first digit will, and moves
-                                        // with the figure as the pair re-centres.
-                                        if (draft.amountText.isEmpty()) {
-                                            Text(
-                                                text = "0",
-                                                style = amountHintStyle,
-                                                modifier = Modifier.padding(start = 2.dp),
-                                            )
+                                        maxLines = 1,
+                                    ).size.width
+                                    // Grouped, because the separators are drawn too.
+                                    val shown = amountGrouping
+                                        .filter(AnnotatedString(draft.amountText))
+                                        .text
+                                    val figureWidth = if (shown.isEmpty()) {
+                                        // Nothing typed yet: the box holds the hint.
+                                        measurer.measure(
+                                            text = AnnotatedString("0"),
+                                            style = amountHintStyle,
+                                            maxLines = 1,
+                                        ).size.width
+                                    } else {
+                                        measurer.measure(
+                                            text = shown,
+                                            style = amountTextStyle,
+                                            maxLines = 1,
+                                        ).size.width
+                                    }
+                                    // A couple of pixels past the last digit, so its caret is visible.
+                                    val caret = with(density) { 2.dp.roundToPx() }
+                                    val gap = with(density) { SpliitDimens.Space50.roundToPx() }
+                                    // A figure too long for the page keeps the room the symbol leaves
+                                    // and scrolls within it, rather than pushing the symbol off.
+                                    val room = (constraints.maxWidth - symbolWidth - gap)
+                                        .coerceAtLeast(caret)
+                                    val fieldWidth = with(density) {
+                                        (figureWidth + caret).coerceIn(caret, room).toDp()
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = group.currency,
+                                            style = SpliitType.Title,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Spacer(Modifier.width(SpliitDimens.Space50))
+                                        Box(
+                                            modifier = Modifier.width(fieldWidth),
+                                            contentAlignment = Alignment.CenterStart,
+                                        ) {
+                                            // The hint starts where the first digit will, and moves
+                                            // with the figure as the pair re-centres.
+                                            if (draft.amountText.isEmpty()) {
+                                                Text(
+                                                    text = "0",
+                                                    style = amountHintStyle,
+                                                    modifier = Modifier.padding(start = 2.dp),
+                                                )
+                                            }
+                                            field()
                                         }
-                                        field()
                                     }
                                 }
                             },
