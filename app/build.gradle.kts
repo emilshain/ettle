@@ -24,11 +24,11 @@ val keystoreProperties = Properties().apply {
 val hasReleaseKey = keystoreProperties.getProperty("storeFile") != null
 
 android {
-    namespace = "io.github.emilshain.pank"
+    namespace = "io.github.emilshain.ettle"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.emilshain.pank"
+        applicationId = "io.github.emilshain.ettle"
         minSdk = 26
         targetSdk = 36
         // Each release F-Droid publishes needs a versionCode higher than the last.

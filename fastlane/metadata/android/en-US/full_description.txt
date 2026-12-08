@@ -39,4 +39,4 @@ The app itself
 No permissions beyond network access, no tracking, no advertising. Auto Backup is off: a group's
 link is its only credential, so it stays on the phone.
 
-The source is at https://github.com/emilshain/pank under the MIT licence.
+The source is at https://github.com/emilshain/ettle under the MIT licence.

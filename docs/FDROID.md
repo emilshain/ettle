@@ -10,7 +10,7 @@ so a listing keeps working once it is opened.
 - The old `v1.0.2` GitHub release has been removed so the next release is a clean, single one.
 - The history before it shipped as `io.github.emilshain.spliit` (1.0.0) and `app.spliit`, which
   named a domain this client does not own. Those are earlier identities, not this listing:
-  `io.github.emilshain.pank` is the stable id from here on.
+  `io.github.emilshain.ettle` is the stable id from here on.
 
 ## Rules for every change
 
@@ -21,7 +21,7 @@ These are the things F-Droid reads statically from the repository — it does no
    makes F-Droid's auto-update either miss a release or refuse the build.
 2. **`versionCode` only goes up.** Every published version needs a higher `versionCode` than the
    last, and its own `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
-3. **A stable application id.** `applicationId = "io.github.emilshain.pank"`. Changing it means a
+3. **A stable application id.** `applicationId = "io.github.emilshain.ettle"`. Changing it means a
    new listing: the previous one cannot be upgraded over.
 4. **FOSS only.** Every dependency is Apache-2.0 or MIT — Compose, AndroidX, OkHttp, Coil,
    kotlinx-serialization, material-kolor. No Play Services, no Firebase, no Crashlytics, no ads, no

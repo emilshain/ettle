@@ -1,4 +1,4 @@
-Renamed to Pank - Spliit Client, with a new app id (io.github.emilshain.pank). The release build is
+Renamed to Ettle - Spliit Client, with a new app id (io.github.emilshain.ettle). The release build is
 now signed from keystore.properties, the fastlane listing has its icon, and two things from using
 1.0.0 are fixed: a swiped row comes home before it re-sorts, and a participant's share sits under
 their name instead of at the bottom of the card.

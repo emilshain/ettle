@@ -72,7 +72,7 @@ Two things that cost time the first run:
 - Use Node, not Bun: Bun's HTTP server dropped responses to OkHttp keep-alive connections, which
   surfaces in the app as `unexpected end of stream on http://10.0.2.2:8790/...`.
 - Restarting the server while the app is open leaves OkHttp holding a dead pooled connection; the
-  next screen fails the same way. Force-stop the app (`adb shell am force-stop io.github.emilshain.pank`) or
+  next screen fails the same way. Force-stop the app (`adb shell am force-stop io.github.emilshain.ettle`) or
   wait for OkHttp to evict it.
 
 ## 3. Install and point it at the instance
@@ -87,7 +87,7 @@ whole subnet.
 ```sh
 ./gradlew :app:assembleDebug
 adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
-adb -s emulator-5554 shell am start -n io.github.emilshain.pank/.MainActivity
+adb -s emulator-5554 shell am start -n io.github.emilshain.ettle/.MainActivity
 ```
 
 Then, in the app: **Add by link** and paste
@@ -125,7 +125,7 @@ Two things `input` cannot drive on this image:
 - **The camera app's save step** works, but on a fresh boot it sometimes writes a 0-byte file to the
   URI it was given, which the app correctly reports as unreadable. `adb shell pm clear
   com.android.camera2` and one more capture clears it up. The proof that a capture worked is in
-  `run-as io.github.emilshain.pank ls -l cache/receipts` (a JPEG of tens of KB rather than 0) and in the fake
+  `run-as io.github.emilshain.ettle ls -l cache/receipts` (a JPEG of tens of KB rather than 0) and in the fake
   server's log (`POST /api/s3-upload`, then `POST /uploads`).
 
 ## 5. Screens that were checked this way
