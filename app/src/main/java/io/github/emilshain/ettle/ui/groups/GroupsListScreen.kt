@@ -101,6 +101,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -623,6 +624,9 @@ private fun StartupMark(visible: Boolean) {
             Image(
                 painter = painterResource(R.drawable.ic_mark),
                 contentDescription = null,
+                // The mark is transparent artwork: on the page background it needs a role to
+                // stand on, or it disappears into a light theme.
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
                 modifier = Modifier.size(84.dp),
             )
         }
