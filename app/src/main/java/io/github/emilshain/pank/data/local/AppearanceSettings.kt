@@ -18,9 +18,13 @@ enum class ThemeChoice { System, Light, Dark }
 /**
  * The colour templates offered when the wallpaper is not the source of the palette: either the
  * phone cannot do adaptive colour, or the switch is off. [Spliit] is the app's own palette; the
- * rest are seed colours the M3 engine turns into a full expressive scheme.
+ * rest are seed colours the M3 engine turns into a full expressive scheme, one per hue: the cool
+ * trio of Iris (violet), Lagoon (teal) and Ocean (blue); the warm trio of Ember (red), Clay
+ * (terracotta) and Gold (amber); and Meadow (green) and Rose (pink).
+ *
+ * Templates are appended, never reordered: the chosen one is remembered by name.
  */
-enum class AppearancePalette { Spliit, Iris, Lagoon, Ember, Meadow }
+enum class AppearancePalette { Spliit, Iris, Lagoon, Ember, Meadow, Rose, Gold, Ocean, Clay }
 
 /**
  * How the app should look, remembered on this device.

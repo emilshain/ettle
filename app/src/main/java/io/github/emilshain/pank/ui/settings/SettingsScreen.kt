@@ -9,8 +9,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -658,71 +657,105 @@ private fun SettingsScaffold(
 }
 
 /**
- * The five templates as swatches of their own colour: a disc per template, a tick on the chosen
- * one, and the name under it. Nothing here is a card — a card says "a row of settings", and a
- * row is exactly what a choice between five colours is not.
+ * The templates as swatches of their own colour: a disc per template, a tick on the chosen one,
+ * and the name under it. Nothing here is a card — a card says "a row of settings", and a row is
+ * exactly what a choice between colours is not.
+ *
+ * The swatches are a grid, not a run of chips: every cell is the same width and how many fit
+ * across follows the page, so a phone lays four out per line with the last line holding its
+ * columns instead of a ragged tail, and a tablet lays them all in one row.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PaletteSwatches(
     selected: AppearancePalette,
     onSelect: (AppearancePalette) -> Unit,
 ) {
-    FlowRow(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SpliitDimens.ScreenGutter),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        AppearancePalette.entries.forEach { option ->
-            val seed = PaletteTemplates.seed(option)
-            val chosen = option == selected
-            val interaction = remember { MutableInteractionSource() }
-            val pressed by interaction.collectIsPressedAsState()
+        // The room a disc and the name under it need, and the air between two cells.
+        val cell = 72.dp
+        val gap = 12.dp
+        val columns = ((maxWidth + gap) / (cell + gap)).toInt().coerceIn(3, 6)
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .pressScale(interaction, pressedScale = 0.94f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = null,
-                        onClick = { onSelect(option) },
-                    )
-                    .padding(4.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(seed),
-                    )
-                    if (chosen) {
-                        Icon(
-                            imageVector = Icons.Outlined.Check,
-                            contentDescription = "Selected",
-                            // White on a dark swatch, ink on a light one, so the tick is always
-                            // the thing you see first.
-                            tint = if (seed.luminance() > 0.5f) Color.Black else Color.White,
-                            modifier = Modifier.size(22.dp),
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            AppearancePalette.entries.chunked(columns).forEach { line ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    line.forEach { option ->
+                        PaletteSwatch(
+                            option = option,
+                            chosen = option == selected,
+                            onSelect = onSelect,
+                            modifier = Modifier.weight(1f),
                         )
                     }
+                    // A short last line keeps its columns: the cells it does not fill are held
+                    // empty, so its discs stay under the ones above them.
+                    repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
                 }
-                Text(
-                    text = option.label(),
-                    style = SpliitType.Secondary,
-                    color = if (chosen) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+            }
+        }
+    }
+}
+
+/** One template: its colour, a tick when it is the chosen one, and its name. */
+@Composable
+private fun PaletteSwatch(
+    option: AppearancePalette,
+    chosen: Boolean,
+    onSelect: (AppearancePalette) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val seed = PaletteTemplates.seed(option)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .pressScale(interaction, pressedScale = 0.94f)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = { onSelect(option) },
+            )
+            .padding(vertical = 4.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(seed),
+            )
+            if (chosen) {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = "Selected",
+                    // White on a dark swatch, ink on a light one, so the tick is always the
+                    // thing you see first.
+                    tint = if (seed.luminance() > 0.5f) Color.Black else Color.White,
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
+        Text(
+            text = option.label(),
+            style = SpliitType.Secondary,
+            maxLines = 1,
+            color = if (chosen) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
     }
 }
 
@@ -867,4 +900,8 @@ private fun AppearancePalette.label(): String = when (this) {
     AppearancePalette.Lagoon -> "Lagoon"
     AppearancePalette.Ember -> "Ember"
     AppearancePalette.Meadow -> "Meadow"
+    AppearancePalette.Rose -> "Rose"
+    AppearancePalette.Gold -> "Gold"
+    AppearancePalette.Ocean -> "Ocean"
+    AppearancePalette.Clay -> "Clay"
 }

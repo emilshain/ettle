@@ -114,6 +114,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.pank.AppContainer
 import io.github.emilshain.pank.data.local.ActiveParticipant
@@ -148,7 +149,6 @@ import io.github.emilshain.pank.ui.theme.EmptyStateArt
 import io.github.emilshain.pank.ui.theme.ExpressiveMenu
 import io.github.emilshain.pank.ui.theme.ExpressiveMenuItem
 import io.github.emilshain.pank.ui.theme.ParticipantDot
-import io.github.emilshain.pank.ui.theme.SkeletonBox
 import io.github.emilshain.pank.ui.theme.SkeletonCard
 import io.github.emilshain.pank.ui.theme.SkeletonLine
 import io.github.emilshain.pank.ui.theme.SkeletonRow
@@ -632,16 +632,29 @@ fun GroupScreen(
                                 )
                             }
                         } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = if (destination == GroupDestination.SEARCH) {
-                                    "Search"
-                                } else {
-                                    group?.name.orEmpty()
-                                },
-                                style = SpliitType.RowTitle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            val current = group
+                            if (destination == GroupDestination.SEARCH) {
+                                Text(
+                                    text = "Search",
+                                    style = SpliitType.RowTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            } else if (current != null) {
+                                Text(
+                                    text = current.name,
+                                    style = SpliitType.RowTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            } else {
+                                // The bar keeps the name's place while the group is on its way,
+                                // rather than emptying itself: a bar with nothing in it reads as
+                                // a group that lost its name, not as one about to be named. A
+                                // group read before answers from its cache, so this line is only
+                                // ever the first visit.
+                                SkeletonLine(modifier = Modifier.width(132.dp), height = 18.dp)
+                            }
                             // What the group is, where the screen's own tabs can't say it.
                             // Shrunk rather than removed, so opening search does not make the
                             // whole page jump up by a line. It leaves for search, where the
@@ -885,7 +898,8 @@ fun GroupScreen(
                     ),
             ) {
                 when {
-                    group == null && model.isLoadingGroup -> GroupPageSkeleton()
+                    group == null && model.isLoadingGroup ->
+                        GroupPageSkeleton(topInset = headerInset)
 
                     group == null && model.didFailToLoad -> EmptyState(
                         art = EmptyStateArt.Icon(Icons.Outlined.Warning, EmptyArtShape.Sunny),
@@ -1880,32 +1894,27 @@ private fun Fact(label: String, value: String) {
     }
 }
 
-/** The group page before its group arrives: title, tab track, first rows. */
+/**
+ * The group page before its group arrives: the first rows, under the bar's own loading line.
+ *
+ * [topInset] is the header's height, which every real page takes as its own top padding. Without
+ * it the placeholders were drawn from the top of the window — behind the bar and the tabs — so a
+ * page that had not loaded yet looked like one already scrolled down. The bar and the tabs are
+ * drawn over this page, so the skeleton does not draw them again.
+ */
 @Composable
-private fun GroupPageSkeleton() {
-    Column(modifier = Modifier.fillMaxSize()) {
-        SkeletonLine(
-            modifier = Modifier.padding(start = 20.dp, top = 20.dp),
-            widthFraction = 0.45f,
-            height = 26.dp,
-        )
-        SkeletonBox(
-            modifier = Modifier
-                .padding(
-                    start = SpliitDimens.ScreenGutter,
-                    end = SpliitDimens.ScreenGutter,
-                    top = SpliitDimens.CardPadding + SpliitDimens.CardSpacing / 2,
-                )
-                .fillMaxWidth()
-                .height(44.dp),
-            shape = RoundedCornerShape(50),
-        )
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            repeat(5) { SkeletonRow() }
-        }
+private fun GroupPageSkeleton(topInset: Dp = 0.dp) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = topInset + 20.dp,
+            ),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        repeat(5) { SkeletonRow() }
     }
 }
 

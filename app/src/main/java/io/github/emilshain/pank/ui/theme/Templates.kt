@@ -28,6 +28,10 @@ object PaletteTemplates {
         AppearancePalette.Lagoon -> Color(0xFF00696D)
         AppearancePalette.Ember -> Color(0xFFB3402A)
         AppearancePalette.Meadow -> Color(0xFF386A20)
+        AppearancePalette.Rose -> Color(0xFF9C3F5E)
+        AppearancePalette.Gold -> Color(0xFF7A5A00)
+        AppearancePalette.Ocean -> Color(0xFF1A5EA8)
+        AppearancePalette.Clay -> Color(0xFF8A5334)
     }
 
     /** The scheme a template draws with, in the mode asked for. */
