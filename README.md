@@ -123,10 +123,10 @@ on how that instance is configured:
 
 ## Install
 
-Ettle is not in a store yet. The F-Droid listing is being prepared, and the first release will be
-published with it — there is no APK to download before then, so the app is built from source for
-now (below). A debug build installs on any Android 8.0+ phone, and can also reach a plain-`http://`
-Spliit instance.
+Ettle is not in a store yet. The first beta, `1.0.0-beta1`, is on the
+[releases page](https://github.com/emilshain/ettle/releases) as a signed APK for Android 8.0 and
+newer; the F-Droid listing comes with the first stable release. A debug build installs on any
+Android 8.0+ phone, and can also reach a plain-`http://` Spliit instance.
 
 ## Building from source
 

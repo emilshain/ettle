@@ -1,0 +1,3 @@
+First beta of Ettle.
+
+The app is called Ettle everywhere, with a new icon and mark. The default look is Spliit's green on grey, white and black, with the money green and red kept and groups and people in colour; on Android 12 and newer your phone's own colours are still used first. Groups work as before: expenses with several payers, four ways to split, receipt photos, totals, balances, CSV import and export, and offline reading with edits sent when the connection returns.
