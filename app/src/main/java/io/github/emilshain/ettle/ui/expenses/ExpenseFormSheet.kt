@@ -178,42 +178,44 @@ fun ExpenseFormSheet(
     /**
      * Reads the photograph and sends it, trying each of [candidates] in turn.
      *
-     * A camera is asked to write the picture into a file this app owns, but it may hand back a
-     * URI of its own as well, and that one is not always readable here — the grant belongs to the
-     * camera, not to this form. So both are tried: the one the camera returned, then the file it
-     * was told to write into.
+     * Every file picked is uploaded in turn, and each one that succeeds joins the expense even
+     * if another fails, so one bad file does not lose the rest. Failures are gathered and shown
+     * together at the end.
      */
     fun upload(candidates: List<Uri>) {
         uploadingReceipt = true
         receiptFailure = null
         scope.launch {
+            val failures = mutableListOf<String>()
             try {
-                val photo = withContext(Dispatchers.IO) {
-                    var refused: Exception? = null
-                    val found = candidates.firstNotNullOfOrNull { candidate ->
-                        try {
+                for (candidate in candidates) {
+                    try {
+                        val photo = withContext(Dispatchers.IO) {
                             ReceiptPhotos.read(context, candidate)
-                        } catch (error: Exception) {
-                            // Kept rather than dropped: a photo that cannot be read is worth a
-                            // reason, and "couldn't be opened" is not one when it could.
-                            refused = error
-                            null
                         }
+                        val document = client.uploadDocument(
+                            bytes = photo.bytes,
+                            mimeType = photo.mimeType,
+                            fileName = photo.fileName,
+                            width = photo.width,
+                            height = photo.height,
+                        )
+                        draft = draft.copy(documents = draft.documents + document)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        failures += Failures.message(error, "Couldn’t add a receipt.")
                     }
-                    found ?: throw refused ?: IllegalArgumentException("That photo couldn’t be opened.")
                 }
-                val document = client.uploadDocument(
-                    bytes = photo.bytes,
-                    mimeType = photo.mimeType,
-                    fileName = photo.fileName,
-                    width = photo.width,
-                    height = photo.height,
-                )
-                draft = draft.copy(documents = draft.documents + document)
+                if (failures.isNotEmpty()) {
+                    receiptFailure = if (failures.size == 1) {
+                        failures.single()
+                    } else {
+                        "${failures.size} receipts couldn’t be added. ${failures.first()}"
+                    }
+                }
             } catch (error: CancellationException) {
                 throw error
-            } catch (error: Exception) {
-                receiptFailure = Failures.message(error, "Couldn’t add the receipt.")
             } finally {
                 uploadingReceipt = false
             }
@@ -231,7 +233,22 @@ fun ExpenseFormSheet(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
-        val chosen = listOfNotNull(result.data?.data, cameraTarget).distinct()
+        val data = result.data
+        // Several files at once: the picker returns them as a clip of URIs when more than one
+        // is chosen, and as a single URI when one is. A camera shot counts on its own: it is
+        // in neither place, only in the file it was asked to write into.
+        val picked = mutableListOf<Uri>()
+        val clip = data?.clipData
+        if (clip != null) {
+            for (index in 0 until clip.itemCount) {
+                clip.getItemAt(index).uri?.let { picked += it }
+            }
+        }
+        data?.data?.let { picked += it }
+        (listOfNotNull(cameraTarget)).forEach { camera ->
+            if (camera !in picked && picked.isEmpty()) picked += camera
+        }
+        val chosen = picked.distinct()
         if (chosen.isNotEmpty()) upload(chosen)
     }
 
@@ -254,6 +271,7 @@ fun ExpenseFormSheet(
         val files = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
         receiptPicker.launch(
             Intent.createChooser(files, "Add a receipt").apply {

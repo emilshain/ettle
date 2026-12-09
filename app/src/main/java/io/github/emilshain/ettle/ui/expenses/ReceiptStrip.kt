@@ -69,6 +69,16 @@ fun ReceiptStrip(
 }
 
 /**
+ * How far a receipt may be zoomed in, and how far double-tap zooms.
+ *
+ * Four times the screen size is enough to read the smallest print on a receipt photo, and
+ * past it the picture only gets soft, so the pinch stops there. Double-tap goes to half of
+ * that, which lands on the part the reader tapped without losing the whole page.
+ */
+private const val MaxReceiptZoom = 4f
+private const val DoubleTapReceiptZoom = 2f
+
+/**
  * One receipt, opened to read: full screen over a dim background, with a close button.
  * Pinch to zoom, drag to pan, double-tap to zoom in or out. Zoom runs on the app springs.
  */
@@ -105,7 +115,7 @@ fun ReceiptPreview(document: ExpenseDocument, onDismiss: () -> Unit) {
         return Offset(value.x.coerceIn(-limit, limit), value.y.coerceIn(-limit, limit))
     }
     val transformableState = rememberTransformableState { zoomChange, panChange, _ ->
-        val next = (targetScale * zoomChange).coerceIn(1f, 5f)
+        val next = (targetScale * zoomChange).coerceIn(1f, MaxReceiptZoom)
         targetScale = next
         targetOffset = clampOffset(targetOffset + panChange, next)
     }
@@ -137,7 +147,7 @@ fun ReceiptPreview(document: ExpenseDocument, onDismiss: () -> Unit) {
                                 targetOffset = Offset.Zero
                             } else {
                                 val center = Offset(containerSize.width / 2f, containerSize.height / 2f)
-                                val zoom = 2.5f
+                                val zoom = DoubleTapReceiptZoom
                                 targetScale = zoom
                                 targetOffset = clampOffset(
                                     Offset((tap.x - center.x) * (1f - zoom), (tap.y - center.y) * (1f - zoom)),
