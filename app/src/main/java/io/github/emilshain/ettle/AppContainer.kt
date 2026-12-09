@@ -3,6 +3,7 @@ package io.github.emilshain.ettle
 import android.content.Context
 import io.github.emilshain.ettle.data.local.AppearanceSettings
 import io.github.emilshain.ettle.data.local.ConnectivityMonitor
+import io.github.emilshain.ettle.data.local.CurrencyPreference
 import io.github.emilshain.ettle.data.local.ExpenseOutbox
 import io.github.emilshain.ettle.data.local.GroupCache
 import io.github.emilshain.ettle.data.local.PlainHttpConsent
@@ -34,6 +35,8 @@ class AppContainer(
     plainHttpConsentStore: PlainHttpConsent = PlainHttpConsent(context.applicationContext),
     /** How the app should look: following the phone, or light/dark as chosen on the home screen. */
     appearanceSettingsStore: AppearanceSettings = AppearanceSettings(context.applicationContext),
+    /** The currency the last group was made in, so the next form opens there. */
+    private val currencyStore: CurrencyPreference = CurrencyPreference(context.applicationContext),
     /** Where HTTP goes: the default client in the app, a canned instance in a test. */
     private val callFactory: Call.Factory = TrpcClient.defaultCallFactory,
     /** The last good read of each group, so its page opens with no network. */
@@ -59,6 +62,35 @@ class AppContainer(
      * store: nothing is written to disk and losing it costs one round trip.
      */
     var lastGroupSummaries: Map<String, GroupSummary> = emptyMap()
+
+    /**
+     * The currency the last group was made in, read once at start.
+     *
+     * The create form is filled in on its first frame, and a form that opened in the region's
+     * currency and then changed under the person's eyes would be worse than one that waits.
+     * [prepare] fills this in before any screen reads it.
+     */
+    var lastGroupCurrencyCode: String? = null
+        private set
+
+    /** That currency in this language, or null until a group has been made. */
+    fun lastGroupCurrency(locale: java.util.Locale = java.util.Locale.getDefault()):
+        io.github.emilshain.ettle.domain.CurrencyInfo? =
+        lastGroupCurrencyCode?.let { io.github.emilshain.ettle.domain.CurrencyCatalog.named(it, locale) }
+
+    /**
+     * Remembers the currency a group was just saved in, so the next one starts there.
+     *
+     * Called for a created group and for an edited one: moving a group to another currency is
+     * the same statement about what this person's money is in. A typed symbol is not a currency
+     * this can remember, and is skipped.
+     */
+    suspend fun noteCurrencyUsed(code: String?) {
+        val trimmed = code?.trim().orEmpty()
+        if (trimmed.length != 3) return
+        currencyStore.set(trimmed)
+        lastGroupCurrencyCode = trimmed.uppercase(java.util.Locale.ROOT)
+    }
 
     /** Where a group with no address of its own is taken to be, and where new ones start. */
     val defaultInstanceUrl: Flow<String> = serverSettings.baseUrl
@@ -109,5 +141,6 @@ class AppContainer(
      */
     suspend fun prepare() {
         recentGroups.stampInstances(defaultInstance())
+        lastGroupCurrencyCode = currencyStore.last()
     }
 }

@@ -351,6 +351,19 @@ class ExpenseFormDraftTest {
         assertFalse(draft.isSplitWorthRemembering)
     }
 
+    /**
+     * A figure typed as a sum is a total once the field is left, and a plain one is not touched.
+     */
+    @Test
+    fun `a calculation in the amount becomes its answer`() {
+        assertEquals("18.00", draft(amount = "12+3*2").resolvedAmountText())
+        assertEquals("7.50", draft(amount = "(2+3)*1.5").resolvedAmountText())
+        // A plain amount is left exactly as typed, so nothing is padded under the caret.
+        assertEquals("30", draft(amount = "30").resolvedAmountText())
+        // An unfinished one stays as it is, and stays invalid, rather than becoming a number.
+        assertEquals("2+", draft(amount = "2+").resolvedAmountText())
+    }
+
     // MARK: - Currency conversion
 
     private fun converted() = draft(amount = "").copy(

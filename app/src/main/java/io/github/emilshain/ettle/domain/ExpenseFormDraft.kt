@@ -111,6 +111,17 @@ data class ExpenseFormDraft(
         }
 
     /**
+     * What the amount field should hold once the person has finished with it.
+     *
+     * A bill typed as "12.50*3" is a total, not a typo: the field resolves it when it is left,
+     * under the ordinary rules — brackets, then × and ÷, then + and −. A plain number comes back
+     * untouched, so nothing is rounded or padded under the caret, and an expression that cannot
+     * be read comes back untouched too, which leaves the "not a number" message where it belongs.
+     */
+    fun resolvedAmountText(): String =
+        MoneyFormatter.calculatedText(amountText, locale, minorUnitDigits) ?: amountText
+
+    /**
      * What each payer actually put in, in minor units, in the order it was typed.
      *
      * A payer with a blank amount is one who is not paying, not one paying nothing: a form that

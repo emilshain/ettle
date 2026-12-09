@@ -167,12 +167,19 @@ data class GroupFormDraft(
     companion object {
 
         /**
-         * A new group, denominated in the currency the device is set to — the answer for most
-         * groups, and one the picker is there to change for the rest. Falls back to the dollar,
-         * which is what the web app defaults to when nothing else says otherwise.
+         * A new group, denominated in [preferred] — the currency the last one was made in — or,
+         * until there is one, in the currency the region is set to. The picker is there to
+         * change either for the rest. Falls back to the dollar, which is what the web app
+         * defaults to when nothing else says otherwise.
+         *
+         * A region, not a location: the locale's currency needs no permission and is what the
+         * phone already knows.
          */
-        fun newGroup(locale: Locale = Locale.getDefault()): GroupFormDraft {
-            val currency = CurrencyCatalog.device(locale)
+        fun newGroup(
+            locale: Locale = Locale.getDefault(),
+            preferred: CurrencyInfo? = null,
+        ): GroupFormDraft {
+            val currency = preferred ?: CurrencyCatalog.device(locale)
             return GroupFormDraft(
                 currency = currency?.symbol ?: "$",
                 currencyCode = currency?.code,

@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -165,6 +166,9 @@ fun ExpenseFormSheet(
     // The band is the field: a figure this large is tapped, not aimed at, so a tap anywhere on
     // the amount's line puts the caret in it.
     val amountFocus = remember { FocusRequester() }
+    // Whether the caret was in the amount a frame ago: a calculation is worked out when the
+    // field is left, so it must know that it was entered rather than merely seen.
+    var amountWasFocused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
     // The photograph the camera is writing to, between the tap and its result.
@@ -315,6 +319,9 @@ fun ExpenseFormSheet(
     }
 
     fun save() {
+        // A figure that is still an expression is a figure the person meant: work it out before
+        // the form is read, so Save does not need the field to be left first.
+        draft = draft.copy(amountText = draft.resolvedAmountText())
         hasAttemptedSave = true
         val values = draft.formValues ?: return
         // A bill several people paid for is not one expense: the server takes one payer, so it
@@ -493,7 +500,17 @@ fun ExpenseFormSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = SpliitDimens.Space100)
-                                .focusRequester(amountFocus),
+                                .focusRequester(amountFocus)
+                                // Tapping the next field, a button or the page itself leaves the
+                                // amount; that is when a calculation in it becomes its answer.
+                                .onFocusChanged { state ->
+                                    if (state.isFocused) {
+                                        amountWasFocused = true
+                                    } else if (amountWasFocused) {
+                                        amountWasFocused = false
+                                        draft = draft.copy(amountText = draft.resolvedAmountText())
+                                    }
+                                },
                             // A text field fills the width it is offered, so a Row that centres
                             // its children never moves them: the field took the whole line and the
                             // figure began at the left edge. The figure is therefore given the
@@ -1220,13 +1237,18 @@ internal class AmountGrouping(private val locale: Locale = Locale.getDefault()) 
 
     override fun filter(text: AnnotatedString): TransformedText {
         val original = text.text
-        if (original.any { !it.isDigit() && it != decimalSeparator } ||
-            original.count { it == decimalSeparator } > 1
+        // Either separator, because the keyboard and the person disagree with the region often
+        // enough to matter: a decimal point typed on a phone set to a comma region (or the other
+        // way round) is a decimal point, and refusing it dropped the grouping for the whole
+        // figure. Two separators in one number is still not a number.
+        if (original.any { !it.isDigit() && it != '.' && it != ',' } ||
+            original.count { it == '.' || it == ',' } > 1
         ) {
             return TransformedText(text, OffsetMapping.Identity)
         }
 
-        val wholeLength = original.indexOf(decimalSeparator).let { if (it >= 0) it else original.length }
+        val separatorAt = original.indexOfFirst { it == '.' || it == ',' }
+        val wholeLength = if (separatorAt >= 0) separatorAt else original.length
 
         // The digits a separator goes before, counted from the right in the region's groups.
         val breaks = HashSet<Int>()
@@ -1250,7 +1272,8 @@ internal class AmountGrouping(private val locale: Locale = Locale.getDefault()) 
             }
             originToTransformed[i] = out
             transformedToOrigin[out] = i
-            builder.append(original[i])
+            // The region's own decimal separator, whichever one was typed.
+            builder.append(if (i == separatorAt) decimalSeparator else original[i])
             out++
         }
         originToTransformed[original.length] = out

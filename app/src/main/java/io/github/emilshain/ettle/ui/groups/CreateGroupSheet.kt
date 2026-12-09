@@ -86,7 +86,11 @@ fun CreateGroupSheet(
     val isEditing = editingGroup != null
 
     var draft by remember(editingGroup?.id) {
-        mutableStateOf(editingGroup?.let { GroupFormDraft.editing(it) } ?: GroupFormDraft.newGroup())
+        mutableStateOf(
+            editingGroup?.let { GroupFormDraft.editing(it) }
+                // The last currency a group was made in, or the region's until there is one.
+                ?: GroupFormDraft.newGroup(preferred = container.lastGroupCurrency()),
+        )
     }
     // Where the form opens: the last instance a group was deliberately created on.
     var instance by remember {
@@ -138,6 +142,8 @@ fun CreateGroupSheet(
                     groupName = values.name,
                     instanceURL = instanceUrl,
                 )
+                // What the next group should start in, whether this one was made or moved.
+                container.noteCurrencyUsed(values.currencyCode)
                 container.recentGroups.remember(group)
                 onSaved(group)
             } catch (error: CancellationException) {

@@ -307,6 +307,24 @@ class ExpenseFormSheetTest {
         )
     }
 
+    /**
+     * A decimal typed with the other separator is still a decimal.
+     *
+     * A keyboard and a region disagree often enough to matter, and the figure used to lose its
+     * grouping the moment one appeared.
+     */
+    @Test
+    fun eitherSeparatorEndsTheWholePart() {
+        assertEquals(
+            "1.234,56",
+            AmountGrouping(Locale.GERMANY).filter(AnnotatedString("1234.56")).text.text,
+        )
+        assertEquals(
+            "1,234.56",
+            AmountGrouping(Locale.US).filter(AnnotatedString("1234,56")).text.text,
+        )
+    }
+
     /** A calculation under the caret is not a figure yet, so it is left alone. */
     @Test
     fun aCalculationIsLeftUngrouped() {

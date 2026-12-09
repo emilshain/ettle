@@ -136,6 +136,15 @@ class GroupFormDraftTest {
         assertEquals("$", american.currency)
     }
 
+    @Test
+    fun `a new group starts in the last currency one was made in`() {
+        val chf = requireNotNull(CurrencyCatalog.named("CHF", Locale.US))
+        val remembered = GroupFormDraft.newGroup(Locale.US, preferred = chf)
+
+        assertEquals("CHF", remembered.currencyCode)
+        assertEquals(chf.symbol, remembered.currency)
+    }
+
     /** The symbol beside every amount and the code the amounts are in have to agree. */
     @Test
     fun `picking a currency sets the symbol as well as the code`() {
