@@ -55,8 +55,8 @@ instance that predates a procedure does. The fixture set is the "Weekend in Lisb
 three participants.
 
 It also speaks the document upload handshake, so a receipt photo can be attached and seen without
-an S3 bucket: `POST /api/s3-upload` answers a presigned policy, `POST /uploads` takes the multipart
-file and keeps its bytes in memory, and `GET /uploads/<key>` serves them back to Coil.
+an S3 bucket: `POST /api/s3-upload` answers a signed PUT, `PUT /uploads/<key>` keeps the bytes in
+memory, and `GET /uploads/<key>` serves them back to Coil.
 
 Run it with `FAKE_DISABLE_UPLOADS=1` to answer `503` on `/api/s3-upload` instead, which is what a
 real instance without `ENABLE_EXPENSE_DOCUMENTS` does. The app asks that endpoint once per server
@@ -126,7 +126,7 @@ Two things `input` cannot drive on this image:
   URI it was given, which the app correctly reports as unreadable. `adb shell pm clear
   com.android.camera2` and one more capture clears it up. The proof that a capture worked is in
   `run-as io.github.emilshain.ettle ls -l cache/receipts` (a JPEG of tens of KB rather than 0) and in the fake
-  server's log (`POST /api/s3-upload`, then `POST /uploads`).
+  server's log (`POST /api/s3-upload`, then `PUT /uploads/<key>`).
 
 ## 5. Screens that were checked this way
 

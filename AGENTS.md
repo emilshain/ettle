@@ -193,10 +193,13 @@ How documents work, since the difference from "the app's database" matters:
   `S3_UPLOAD_ENDPOINT`. Postgres only ever holds `{ id, url, width, height }`. If an instance has
   the feature off, it has no bucket to sign for; the app shows "This Spliit server doesn't accept
   receipt photos" rather than pretending the network failed.
-- The browser reaches the bucket through `next-s3-upload`: a presigned POST policy from
-  `POST /api/s3-upload`, then the file straight to S3. `TrpcClient.uploadDocument` is that same
-  exchange, so a photo taken here lands where a photo taken on the web lands and every member
-  sees it. Keep the policy fields in the order the server sent them and put `file` last.
+- The browser reaches the bucket through `next-s3-upload`: a signed PUT URL from
+  `POST /api/s3-upload`, then the file straight to the bucket. `TrpcClient.uploadDocument` is that
+  same exchange, so a photo taken here lands where a photo taken on the web lands and every member
+  sees it. The request asks with `{"_nextS3":{"strategy":"presigned"}}`; the reply is
+  `{ key, bucket, region, url }`, plus `endpoint` on a non-AWS bucket. `url` is used verbatim —
+  re-deriving it would drop the signature — and the readable address is
+  `<endpoint>/<bucket>/<key>`, or `https://<bucket>.s3.<region>.amazonaws.com/<key>`.
 - `domain/ReceiptPhoto.kt` makes a picked photo uploadable: upright from EXIF, long edge sampled
   near 1800px, JPEG under Spliit's 5 MB ceiling, and it reports the width and height the server
   stores. Run it off the main thread.

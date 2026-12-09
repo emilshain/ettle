@@ -244,9 +244,9 @@ const server = createServer((request, response) => {
       response.end(text);
     };
 
-    // The receipt flow: the app asks for an upload policy, posts the photo to the URL it names,
-    // then reads the document back from `<url>/<key>`. Nothing is signed here — the bytes are kept
-    // in memory so the thumbnail the app draws is really the photograph it just sent.
+    // The receipt flow: the app asks for a signed upload, PUTs the photo to the URL it names,
+    // then reads the document back from `<endpoint>/<bucket>/<key>`. Nothing is signed here — the
+    // bytes are kept in memory so the thumbnail the app draws is really the one it just sent.
     if (url.pathname === "/api/s3-upload") {
       // A real instance without `ENABLE_EXPENSE_DOCUMENTS` has no bucket to sign for and answers
       // with an error. `FAKE_DISABLE_UPLOADS=1` reproduces that, so the app's per-server feature
@@ -255,43 +255,28 @@ const server = createServer((request, response) => {
         send(JSON.stringify({ error: "Expense documents are disabled on this instance." }), 503);
         return;
       }
+      // The reply `next-s3-upload` gives for `{"_nextS3":{"strategy":"presigned"}}`: the PUT
+      // target with its signature in the query, plus where the object will be readable. The
+      // bucket is a path here, so `<endpoint>/<bucket>/<key>` is the address the app derives.
       const key = `receipt-${++uploadCount}.jpg`;
-      send(JSON.stringify({ url: `http://${request.headers.host}/uploads`, fields: { key } }));
+      const host = `http://${request.headers.host}`;
+      send(JSON.stringify({
+        key,
+        bucket: "uploads",
+        region: "us-east-1",
+        endpoint: host,
+        url: `${host}/uploads/${key}`,
+      }));
       return;
     }
 
-    if (url.pathname === "/uploads" && request.method === "POST") {
-      const boundaryMatch = /boundary=([^;]+)/.exec(request.headers["content-type"] || "");
-      const boundary = `--${(boundaryMatch?.[1] || "").trim().replace(/^"|"$/g, "")}`;
-      let key = null;
-      let photo = null;
-      let type = "image/jpeg";
-      let at = body.indexOf(boundary);
-      while (at !== -1) {
-        const next = body.indexOf(boundary, at + boundary.length);
-        const part = body.subarray(at + boundary.length, next === -1 ? body.length : next);
-        const headerEnd = part.indexOf("\r\n\r\n");
-        if (headerEnd !== -1) {
-          const header = part.subarray(0, headerEnd).toString("utf8");
-          if (/name="key"/.test(header)) {
-            key = part.subarray(headerEnd + 4).toString("utf8").trim();
-          }
-          if (/name="file"/.test(header)) {
-            const declared = /content-type:\s*([^\r]+)/i.exec(header);
-            if (declared) type = declared[1].trim();
-            photo = part.subarray(headerEnd + 4, part.length - 2);
-          }
-        }
-        at = next;
-      }
-      if (!key || !photo) {
-        console.log("  -> upload refused (no key or no file)");
-        response.writeHead(400);
-        response.end("bad upload");
-        return;
-      }
-      uploads.set(key, { bytes: photo, type });
-      console.log(`  -> stored ${key} (${photo.length} bytes)`);
+    if (url.pathname.startsWith("/uploads/") && request.method === "PUT") {
+      const key = url.pathname.slice("/uploads/".length);
+      uploads.set(key, {
+        bytes: body,
+        type: request.headers["content-type"] || "image/jpeg",
+      });
+      console.log(`  -> stored ${key} (${body.length} bytes)`);
       response.writeHead(204);
       response.end();
       return;

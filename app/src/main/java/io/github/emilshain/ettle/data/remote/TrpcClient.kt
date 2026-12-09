@@ -17,7 +17,6 @@ import okhttp3.ConnectionSpec
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -212,26 +211,18 @@ class TrpcClient(
      * Whether this instance can store receipt photographs at all.
      *
      * Spliit turns expense documents on with `ENABLE_EXPENSE_DOCUMENTS` and an S3 bucket; with
-     * either missing, `/api/s3-upload` has no policy to sign for and answers with an error. Asking
-     * it for one is the only way a client can tell — the flag is server-side and not part of any
-     * tRPC response — so this asks once per process and remembers the answer. No file is sent:
-     * the policy is the request's whole answer, and a policy nobody uses stores nothing.
+     * either missing, `/api/s3-upload` has nothing to sign and answers with an error. Asking it
+     * for one is the only way a client can tell — the flag is server-side and not part of any
+     * tRPC call — so this asks once per process and remembers the answer. No file is sent: the
+     * signature is the request's whole answer, and a signature nobody uses stores nothing.
      *
      * A network failure is not a verdict: the server may well accept photos, and hiding the
      * feature because a request timed out would be wrong. Only an answer from the server counts.
      */
     suspend fun supportsDocuments(): Boolean {
         documentsSupported?.let { return it }
-        val probe = buildJsonObject {
-            put("filename", "receipt-probe.jpg")
-            put("contentType", "image/jpeg")
-        }
-        val request = Request.Builder()
-            .url(plainUrl("api/s3-upload"))
-            .post(probe.toString().toRequestBody("application/json".toMediaType()))
-            .build()
         val supported = try {
-            execute(request).first in 200..299
+            signature("receipt-probe.jpg", "image/jpeg") != null
         } catch (error: IOException) {
             return true
         }
@@ -248,11 +239,11 @@ class TrpcClient(
      * Spliit keeps the bytes in the instance's own object storage — S3, or anything S3-compatible
      * — and only the resulting URL in its database, which is what every group member reads back.
      * There is no storage of ours and no key of anyone's: the web app goes through
-     * `next-s3-upload`, which asks `/api/s3-upload` for a presigned POST policy and sends the file
-     * straight to the bucket. This is the same exchange, so a photo taken here lands exactly where
-     * one taken in the browser lands.
+     * `next-s3-upload`, which asks `/api/s3-upload` to sign a PUT and sends the file straight to
+     * the bucket. This is the same exchange, so a photo taken here lands exactly where one taken
+     * in the browser lands.
      *
-     * An instance with expense documents switched off has no bucket to sign for, so the policy
+     * An instance with expense documents switched off has no bucket to sign for, so the signature
      * request is what fails; that is reported as the feature being unavailable rather than as a
      * network error, because a person can do nothing about the latter.
      */
@@ -263,34 +254,15 @@ class TrpcClient(
         width: Int,
         height: Int,
     ): ExpenseDocument {
-        val policy = buildJsonObject {
-            put("filename", fileName)
-            put("contentType", mimeType)
-        }
-        val policyRequest = Request.Builder()
-            .url(plainUrl("api/s3-upload"))
-            .post(policy.toString().toRequestBody("application/json".toMediaType()))
+        val signed = signature(fileName, mimeType) ?: throw TrpcClientException(UNAVAILABLE)
+
+        // The signature is in the URL's query and covers the method and the host, so this sends
+        // the bytes as they are and no header the web app does not send.
+        val uploadRequest = Request.Builder()
+            .url(signed.url)
+            .put(bytes.toRequestBody(mimeType.toMediaType()))
+            .header("Cache-Control", CACHE_LIFETIME)
             .build()
-
-        val (policyStatus, policyBody) = execute(policyRequest)
-        if (policyStatus !in 200..299) throw unavailableFor(policyStatus)
-
-        val body = runCatching { Json.parseToJsonElement(policyBody).jsonObject }
-            .getOrElse { throw TrpcClientException("The server sent no upload policy.", it) }
-
-        val postUrl = body["url"]?.jsonPrimitive?.contentOrNull
-            ?: throw TrpcClientException(UNAVAILABLE)
-        val fields = body["fields"]?.jsonObject ?: throw TrpcClientException(UNAVAILABLE)
-
-        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
-        for ((name, value) in fields) {
-            form.addFormDataPart(name, value.jsonPrimitive.contentOrNull.orEmpty())
-        }
-        // The policy signs the fields above as they came: nothing may be added or reordered
-        // between them and the file, which is why the file goes on last.
-        form.addFormDataPart("file", fileName, bytes.toRequestBody(mimeType.toMediaType()))
-
-        val uploadRequest = Request.Builder().url(postUrl).post(form.build()).build()
         val (uploadStatus, uploadBody) = execute(uploadRequest)
         if (uploadStatus !in 200..299) {
             throw TrpcClientException(
@@ -298,14 +270,75 @@ class TrpcClient(
             )
         }
 
-        val key = fields["key"]?.jsonPrimitive?.contentOrNull
-            ?: throw TrpcClientException("The server stored the photo without a name.")
         return ExpenseDocument(
             id = newDocumentId(),
-            url = postUrl.trimEnd('/') + "/" + key,
+            url = signed.publicUrl,
             width = width,
             height = height,
         )
+    }
+
+    /**
+     * Asks the instance to sign one upload, or answers null when the reply is not a signature.
+     *
+     * `_nextS3` picks `next-s3-upload`'s presigned strategy. Without it the route mints temporary
+     * S3 credentials instead, which an instance behind a non-AWS bucket cannot always issue.
+     */
+    private suspend fun signature(fileName: String, mimeType: String): SignedUpload? {
+        val ask = buildJsonObject {
+            put("filename", fileName)
+            put("filetype", mimeType)
+            put("_nextS3", buildJsonObject { put("strategy", "presigned") })
+        }
+        val request = Request.Builder()
+            .url(plainUrl("api/s3-upload"))
+            .post(ask.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        val (status, body) = execute(request)
+        if (status !in 200..299) throw unavailableFor(status)
+        return SignedUpload.parse(body)
+    }
+
+    /** One signed PUT, as `/api/s3-upload` answers it. */
+    private data class SignedUpload(
+        val url: String,
+        val key: String,
+        val bucket: String,
+        val region: String?,
+        val endpoint: String?,
+    ) {
+        /**
+         * Where the object will be readable once it is there. The route signs a request and knows
+         * no address, so both clients derive it: path style for a configured endpoint, the
+         * bucket's own host for AWS.
+         */
+        val publicUrl: String
+            get() {
+                val custom = endpoint?.takeIf { it.isNotBlank() && it != "undefined" }
+                return if (custom != null) {
+                    custom.trimEnd('/') + "/" + bucket + "/" + key
+                } else {
+                    "https://" + bucket + ".s3." + (region ?: "") + ".amazonaws.com/" + key
+                }
+            }
+
+        companion object {
+            fun parse(body: String): SignedUpload? {
+                val json = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    ?: return null
+                val url = json["url"]?.jsonPrimitive?.contentOrNull ?: return null
+                val key = json["key"]?.jsonPrimitive?.contentOrNull ?: return null
+                val bucket = json["bucket"]?.jsonPrimitive?.contentOrNull ?: return null
+                return SignedUpload(
+                    url = url,
+                    key = key,
+                    bucket = bucket,
+                    region = json["region"]?.jsonPrimitive?.contentOrNull,
+                    endpoint = json["endpoint"]?.jsonPrimitive?.contentOrNull,
+                )
+            }
+        }
     }
 
     private fun unavailableFor(status: Int): TrpcClientException =
@@ -332,6 +365,9 @@ class TrpcClient(
         const val UNAVAILABLE = "This Spliit server doesn’t accept receipt photos."
 
         private const val DOCUMENT_ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+        /** Twenty years, which an object named after its creation can safely claim. */
+        private const val CACHE_LIFETIME = "max-age=630720000"
 
         /**
          * `OkHttpClient` default is 10 seconds, which a person reads as the app having hung.
