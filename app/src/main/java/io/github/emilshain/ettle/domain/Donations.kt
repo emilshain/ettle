@@ -1,7 +1,6 @@
 package io.github.emilshain.ettle.domain
 
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 /**
  * How somebody can support the app, and which of the two ways suits where they are.
@@ -65,7 +64,10 @@ object Donations {
      * of it — and the note is percent-encoded so a space cannot break the query.
      */
     fun upiUri(note: String = "Support Ettle"): String {
-        val encoded = URLEncoder.encode(note, StandardCharsets.UTF_8).replace("+", "%20")
+        // The `Charset` overload only exists from Android 13. Below that it is a NoSuchMethodError,
+        // which no `runCatching` can catch and which took the whole app down on the tap. The
+        // charset name is the overload every Android has, and it cannot fail for UTF-8.
+        val encoded = URLEncoder.encode(note, "UTF-8").replace("+", "%20")
         return "upi://pay?pa=$UPI_ID&pn=Ettle&cu=INR&tn=$encoded"
     }
 }
