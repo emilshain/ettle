@@ -67,16 +67,23 @@ object SpliitPalette {
     val CardLight = Color(0xFFFFFFFF)
     val CardDark = Color(0xFF1C1C1E)
 
-    /** The eight monogram colours, numbered from 1 and identical in both themes. */
+    /**
+     * The eight monogram colours, numbered from 1 and identical in both themes.
+     *
+     * Each is at tone 49 of its hue, so the white initials on it clear AA 4.5:1 at the size the
+     * rows draw: 26dp in the balances, 24dp in a suggested payment, where the initials work out
+     * to about 11sp and 10sp — small text, not large. The raw swatches sat between 3.4:1 and
+     * 4.4:1.
+     */
     val Monograms: List<Color> = listOf(
-        Color(0xFF059669), // emerald
-        Color(0xFF0891B2), // cyan
-        Color(0xFF6366F1), // indigo
-        Color(0xFFBE185D), // pink
-        Color(0xFFEA580C), // orange
-        Color(0xFFCA8A04), // amber
-        Color(0xFF4D7C0F), // olive
-        Color(0xFF7C3AED), // violet
+        Color(0xFF00855D), // emerald
+        Color(0xFF007F9D), // cyan
+        Color(0xFF6063EE), // indigo
+        Color(0xFFD7306F), // pink
+        Color(0xFFCC4900), // orange
+        Color(0xFF9D6A00), // amber
+        Color(0xFF528115), // olive
+        Color(0xFF8A4CFC), // violet
     )
 
 

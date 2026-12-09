@@ -85,11 +85,9 @@ class PaletteTemplatesTest {
             }
             pair("$mode empty-state icon on its tile", colors.brandOnAccentSoft, colors.brandAccentSoft)
             for (index in colors.monogramFills.indices) {
-                // Spliit's fills are drawn with a large bold initial, which AA measures at 3:1;
-                // the templates that read their fills out of a scheme are held to 4.5:1.
-                if (palette != AppearancePalette.Default) {
-                    pair("$mode monogram $index", colors.monogramOn(index), colors.monogramFill(index))
-                }
+                // The initials are about 10-11sp in the balance and suggested-payment rows, so
+                // they are small text and owe AA 4.5:1 like everything else.
+                pair("$mode monogram $index", colors.monogramOn(index), colors.monogramFill(index))
                 // The expense list's tile: the payer's ink on a translucent wash of that ink,
                 // over the card.
                 val tile = colors.monogramInk(index).copy(alpha = SpliitTranslucency.IconTile)
