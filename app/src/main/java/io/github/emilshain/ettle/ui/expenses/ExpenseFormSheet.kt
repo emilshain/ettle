@@ -85,7 +85,7 @@ import io.github.emilshain.ettle.domain.ParticipantShare
 import io.github.emilshain.ettle.domain.PayerPartLedger
 import io.github.emilshain.ettle.domain.PayerPayment
 import io.github.emilshain.ettle.ui.theme.ExpandChevron
-import androidx.compose.material.icons.outlined.DeleteOutline
+import io.github.emilshain.ettle.ui.theme.DeleteOutlineSymbol
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenu
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenuItem
 import io.github.emilshain.ettle.domain.ReceiptPhotos
@@ -941,7 +941,7 @@ fun ExpenseFormSheet(
                             }
                         },
                     ) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Icon(DeleteOutlineSymbol, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(8.dp))
                         Text("Delete expense", color = MaterialTheme.colorScheme.error)
                     }

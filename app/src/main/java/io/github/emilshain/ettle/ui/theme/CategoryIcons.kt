@@ -1,7 +1,7 @@
 package io.github.emilshain.ettle.ui.theme
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
+import io.github.emilshain.ettle.ui.theme.DeleteOutlineSymbol
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
@@ -105,7 +105,7 @@ object CategoryIcons {
         "Utilities/Cleaning" to Icons.Filled.AutoAwesome,
         "Utilities/Electricity" to Icons.Filled.Bolt,
         "Utilities/Heat/Gas" to Icons.Filled.Thermostat,
-        "Utilities/Trash" to Icons.Outlined.DeleteOutline,
+        "Utilities/Trash" to DeleteOutlineSymbol,
         "Utilities/TV/Phone/Internet" to Icons.Filled.Phone,
         "Utilities/Water" to Icons.Filled.WaterDrop,
     )

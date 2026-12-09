@@ -48,7 +48,7 @@ import io.github.emilshain.ettle.domain.expenseDateLabel
 import io.github.emilshain.ettle.domain.ExpenseShares
 import io.github.emilshain.ettle.domain.MoneyFormatter
 import io.github.emilshain.ettle.ui.theme.CategoryIcons
-import androidx.compose.material.icons.outlined.DeleteOutline
+import io.github.emilshain.ettle.ui.theme.DeleteOutlineSymbol
 import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
@@ -126,7 +126,7 @@ fun ExpenseDetailScreen(
                                 )
                                 ExpressiveMenuItem(
                                     text = "Delete",
-                                    leadingIcon = Icons.Outlined.DeleteOutline,
+                                    leadingIcon = DeleteOutlineSymbol,
                                     destructive = true,
                                     onClick = {
                                         menuOpen = false

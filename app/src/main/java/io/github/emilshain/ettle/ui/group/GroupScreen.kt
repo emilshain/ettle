@@ -145,7 +145,7 @@ import io.github.emilshain.ettle.ui.groups.CurrencyPickerDialog
 import io.github.emilshain.ettle.ui.search.ExpenseSearchTab
 import io.github.emilshain.ettle.ui.settlements.SettlementsScreen
 import io.github.emilshain.ettle.ui.theme.EmptyState
-import androidx.compose.material.icons.outlined.DeleteOutline
+import io.github.emilshain.ettle.ui.theme.DeleteOutlineSymbol
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenu
@@ -763,7 +763,7 @@ fun GroupScreen(
                                 onClick = { confirmDeleteExpenses = true },
                             ) {
                                 Icon(
-                                    Icons.Outlined.DeleteOutline,
+                                    DeleteOutlineSymbol,
                                     contentDescription = "Delete expenses",
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
