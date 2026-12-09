@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.AlertDialog
@@ -382,7 +382,7 @@ fun CreateGroupSheet(
                                     )
                                 },
                             ) {
-                                Icon(Icons.Outlined.Delete, contentDescription = "Remove participant")
+                                Icon(Icons.Outlined.PersonRemove, contentDescription = "Remove participant")
                             }
                         }
                         if (hasAttemptedSave) {

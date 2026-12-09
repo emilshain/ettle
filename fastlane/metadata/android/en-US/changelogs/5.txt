@@ -1,0 +1,3 @@
+Second beta of Ettle.
+
+Receipt photos now upload to a self-hosted Spliit server that has document storage on. Opening a group asks who you are, and you can skip the question. Amounts group the way your region writes them, the expense form remembers the last currency you used, and totals show their sums. The Donate page no longer closes the app on Android 12 and older. One bin is used for every delete, deleting a group carries the delete-forever mark, and removing a person uses the person-remove mark.

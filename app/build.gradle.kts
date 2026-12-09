@@ -32,8 +32,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Each release F-Droid publishes needs a versionCode higher than the last.
-        versionCode = 4
-        versionName = "1.0.0-beta1"
+        versionCode = 5
+        versionName = "1.0.0-beta2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

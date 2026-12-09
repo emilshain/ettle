@@ -11,7 +11,7 @@ import androidx.compose.material.icons.filled.Chair
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.ChildFriendly
 import androidx.compose.material.icons.filled.ConfirmationNumber
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -105,7 +105,7 @@ object CategoryIcons {
         "Utilities/Cleaning" to Icons.Filled.AutoAwesome,
         "Utilities/Electricity" to Icons.Filled.Bolt,
         "Utilities/Heat/Gas" to Icons.Filled.Thermostat,
-        "Utilities/Trash" to Icons.Filled.Delete,
+        "Utilities/Trash" to Icons.Outlined.Delete,
         "Utilities/TV/Phone/Internet" to Icons.Filled.Phone,
         "Utilities/Water" to Icons.Filled.WaterDrop,
     )

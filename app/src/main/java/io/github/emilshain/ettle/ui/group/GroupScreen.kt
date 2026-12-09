@@ -51,6 +51,8 @@ import androidx.compose.material.icons.outlined.Balance
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileDownload
@@ -838,7 +840,7 @@ fun GroupScreen(
                                     )
                                     ExpressiveMenuItem(
                                         text = "Delete group",
-                                        leadingIcon = Icons.Outlined.Delete,
+                                        leadingIcon = Icons.Outlined.DeleteForever,
                                         destructive = true,
                                         onClick = {
                                             groupMenuOpen = false
@@ -1110,6 +1112,9 @@ fun GroupScreen(
         val current = group
         AlertDialog(
             onDismissRequest = { if (!isDeletingGroup) confirmDeleteGroup = false },
+            // Deleting a group is the one deletion with nothing behind it, so it carries the
+            // mark that says so rather than the bin an expense's own delete uses.
+            icon = { Icon(Icons.Outlined.DeleteForever, contentDescription = null) },
             title = { Text("Delete this group?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1758,7 +1763,7 @@ private fun SettingsTab(
                                     },
                                 ) {
                                     Icon(
-                                        Icons.Outlined.Delete,
+                                        Icons.Outlined.PersonRemove,
                                         contentDescription = "Remove participant",
                                     )
                                 }
