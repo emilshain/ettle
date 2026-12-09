@@ -936,6 +936,7 @@ fun ExpenseFormSheet(
                             )
                         },
                         onOpen = { document -> receiptPreview = document },
+                        onReorder = { order -> draft = draft.copy(documents = order) },
                     )
                 }
 
@@ -969,7 +970,8 @@ fun ExpenseFormSheet(
     }
 
     receiptPreview?.let { document ->
-        ReceiptPreview(document = document, onDismiss = { receiptPreview = null })
+        val index = draft.documents.indexOfFirst { it.id == document.id }.coerceAtLeast(0)
+        ReceiptPreview(documents = draft.documents, initialIndex = index, onDismiss = { receiptPreview = null })
     }
 
     if (datePickerOpen) {

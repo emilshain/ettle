@@ -385,7 +385,8 @@ private fun Receipt(
     }
 
     preview?.let { document ->
-        ReceiptPreview(document = document, onDismiss = { preview = null })
+        val index = expense.documents.indexOfFirst { it.id == document.id }.coerceAtLeast(0)
+        ReceiptPreview(documents = expense.documents, initialIndex = index, onDismiss = { preview = null })
     }
 }
 

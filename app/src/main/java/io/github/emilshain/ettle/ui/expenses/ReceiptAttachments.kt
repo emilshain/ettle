@@ -53,6 +53,7 @@ fun ReceiptAttachments(
     onAdd: () -> Unit,
     onRemove: (ExpenseDocument) -> Unit,
     onOpen: (ExpenseDocument) -> Unit = {},
+    onReorder: (List<ExpenseDocument>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Text(
@@ -61,28 +62,16 @@ fun ReceiptAttachments(
         color = MaterialTheme.colorScheme.onSurface,
     )
 
-    if (documents.isEmpty()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().animateContentSize(SpliitMotion.spatialDefault()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AddReceiptCard(uploading = uploading, onAdd = onAdd)
-        }
-    }
-
-    if (documents.isNotEmpty()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(SpliitMotion.spatialDefault()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            documents.forEach { document ->
-                ReceiptThumbnail(document = document, onRemove = { onRemove(document) }, onOpen = { onOpen(document) })
-            }
-            AddReceiptCard(uploading = uploading, onAdd = onAdd)
-        }
-    }
+    // One row, reorderable by hold and move. The plus card always sits at the end.
+    ReorderableReceiptRow(
+        documents = documents,
+        uploading = uploading,
+        onReorder = onReorder,
+        onAdd = onAdd,
+        onRemove = onRemove,
+        onOpen = onOpen,
+        modifier = modifier.fillMaxWidth().animateContentSize(SpliitMotion.spatialDefault()),
+    )
 
     failure?.let { message ->
         Text(
