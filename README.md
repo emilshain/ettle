@@ -88,8 +88,9 @@ off.
 - [x] Light, dark, or follow the system
 - [x] Your phone's own colours (Material You) by default on Android 12 and newer, so the app sits
       in the phone's palette; older phones and anyone who turns that off get a template:
-      **Mono** — the mark's black and white, with the accent, money and errors keeping their
-      colour — Spliit's emerald, or Iris, Lagoon, Ember, Meadow, Rose, Gold, Ocean or Clay
+      **Default** — Spliit's green accent and its money green and red, on grey, white and black,
+      the way a Google app is laid out — or Spliit's hand-made palette, Iris, Lagoon, Ember,
+      Meadow, Rose, Gold, Ocean or Clay
 - [x] Amounts are written the way your region writes numbers, as you type
 - [x] Adaptive launcher icon
 - [x] About 2.5 MB, and nothing running in the background

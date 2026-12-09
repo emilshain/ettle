@@ -19,16 +19,17 @@ enum class ThemeChoice { System, Light, Dark }
  * The colour templates offered when the wallpaper is not the source of the palette: either the
  * phone cannot do adaptive colour, or the switch is off.
  *
- * [Mono] comes first because it is the default: the mark's own black and white, with only money,
- * error and the monograms keeping a colour. [Spliit] is the port's palette from the iOS app, hand
- * authored like Mono; the rest are seed colours the M3 engine turns into a full expressive
- * scheme, one per hue: the cool trio of Iris (violet), Lagoon (teal) and Ocean (blue); the warm
- * trio of Ember (red), Clay (terracotta) and Gold (amber); and Meadow (green) and Rose (pink).
+ * [Default] comes first because it is the default: the Spliit emerald drawn by the M3 engine in
+ * its Expressive style, so the app's own accent arrives as a full tonal scheme. [Spliit] is the
+ * port's hand-authored palette from the iOS app; the rest are seed colours the same engine turns
+ * into a full expressive scheme, one per hue: the cool trio of Iris (violet), Lagoon (teal) and
+ * Ocean (blue); the warm trio of Ember (red), Clay (terracotta) and Gold (amber); and Meadow
+ * (green) and Rose (pink).
  *
- * Templates are remembered by name, so a stored choice survives any reordering; Mono was put
+ * Templates are remembered by name, so a stored choice survives any reordering; Default was put
  * first as the default rather than appended for the same reason.
  */
-enum class AppearancePalette { Mono, Spliit, Iris, Lagoon, Ember, Meadow, Rose, Gold, Ocean, Clay }
+enum class AppearancePalette { Default, Spliit, Iris, Lagoon, Ember, Meadow, Rose, Gold, Ocean, Clay }
 
 /**
  * How the app should look, remembered on this device.
@@ -62,7 +63,7 @@ class AppearanceSettings(private val dataStore: DataStore<Preferences>) {
     val palette: Flow<AppearancePalette> = dataStore.data.map { preferences ->
         AppearancePalette.entries.firstOrNull {
             it.name.equals(preferences[PALETTE], ignoreCase = true)
-        } ?: AppearancePalette.Mono
+        } ?: AppearancePalette.Default
     }
 
     /**

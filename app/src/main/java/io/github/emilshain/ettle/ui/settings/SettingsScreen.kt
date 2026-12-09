@@ -163,7 +163,7 @@ private fun SettingsPage(
     container: AppContainer,
 ) {
     val theme by container.appearance.theme.collectAsState(initial = ThemeChoice.System)
-    val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Mono)
+    val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Default)
 
     // Four things to open, and a heading over each of them would be a second name for a row
     // that already has one. The gap between stacks is what tells them apart.
@@ -365,7 +365,7 @@ private fun AppearancePage(
     val scope = rememberCoroutineScope()
     val theme by container.appearance.theme.collectAsState(initial = ThemeChoice.System)
     val dynamicColor by container.appearance.dynamicColor.collectAsState(initial = true)
-    val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Mono)
+    val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Default)
     val reduceMotion by container.appearance.reduceMotion.collectAsState(initial = false)
     val offersDynamicColor = SpliitPalette.supportsDynamicColor
 
@@ -895,7 +895,7 @@ private fun ThemeChoice.label(): String = when (this) {
 }
 
 private fun AppearancePalette.label(): String = when (this) {
-    AppearancePalette.Mono -> "Mono"
+    AppearancePalette.Default -> "Default"
     AppearancePalette.Spliit -> "Spliit"
     AppearancePalette.Iris -> "Iris"
     AppearancePalette.Lagoon -> "Lagoon"

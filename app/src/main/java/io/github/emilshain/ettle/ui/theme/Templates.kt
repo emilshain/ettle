@@ -16,15 +16,19 @@ import com.materialkolor.dynamicColorScheme
  * the five surface containers, outline, error — comes out of the engine, which is what makes the
  * template survive both light and dark and keeps `on-` colours legible on their containers.
  *
- * Two templates are deliberately not generated: [AppearancePalette.Spliit] is the port's own
- * palette from the iOS app, and [AppearancePalette.Mono] is the monochrome one, whose whole point
- * is a hand-tuned neutral ladder rather than a hue the engine would saturate.
+ * [AppearancePalette.Default] is Ettle's own: Spliit's emerald accent and its money green and
+ * red, on the black, white and grey ladder a Google app is built from. It comes first and is the
+ * fallback, so it is what the app wears on a phone that cannot do wallpaper colour.
+ *
+ * [AppearancePalette.Spliit] is the port's own palette from the iOS app, with its exact colours.
+ *
+ * The rest are one seed hue each, and the engine draws the whole scheme from it.
  */
 object PaletteTemplates {
 
     /** Seed colours, one hue per template. Expressive keeps the chroma high enough to sing. */
     fun seed(palette: AppearancePalette): Color = when (palette) {
-        AppearancePalette.Mono -> MonoPalette.Seed
+        AppearancePalette.Default -> DefaultPalette.Seed
         AppearancePalette.Spliit -> SpliitPalette.AccentLight
         AppearancePalette.Iris -> Color(0xFF6750A4)
         AppearancePalette.Lagoon -> Color(0xFF00696D)
@@ -39,7 +43,7 @@ object PaletteTemplates {
     /** The scheme a template draws with, in the mode asked for. */
     @Composable
     fun scheme(palette: AppearancePalette, dark: Boolean): ColorScheme = when (palette) {
-        AppearancePalette.Mono -> MonoPalette.scheme(dark)
+        AppearancePalette.Default -> DefaultPalette.scheme(dark)
         AppearancePalette.Spliit -> SpliitPalette.scheme(dark)
         else -> dynamicColorScheme(
             seedColor = seed(palette),

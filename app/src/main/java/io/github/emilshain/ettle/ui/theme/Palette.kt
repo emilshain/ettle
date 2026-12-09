@@ -46,8 +46,12 @@ object SpliitPalette {
     val MoneyPositiveLight = Color(0xFF047857)
     val MoneyPositiveDark = Color(0xFF34D399)
 
-    /** You owe. The logo's coral. */
-    val MoneyNegativeLight = Color(0xFFC2334A)
+    /**
+     * You owe. The logo's coral, one step deeper than the raw swatch: the expense list tints a
+     * category glyph with this ink on a 14% wash of itself, and the raw tone measured 4.38:1
+     * there instead of AA's 4.5:1.
+     */
+    val MoneyNegativeLight = Color(0xFFB3243F)
     val MoneyNegativeDark = Color(0xFFFF8A9B)
 
     /** The accent at a whisper, for the tile an empty state's icon sits in. */
@@ -234,11 +238,16 @@ private val BrandDark = SpliitColors(
  * appearance. `secondary` is the second accent, the containers and accents are what the scheme
  * reserves for tiles and monograms, and each comes with its own `on-` colour, which keeps every
  * set of initials legible on every template. The money roles are the one addition — a green and
- * a red the scheme does not name, built from its accent in [semanticTint].
+ * a red the scheme does not name, built from its accent in [semanticTint], or passed in where a
+ * template already owns them.
  */
-private fun templateColors(scheme: ColorScheme): SpliitColors = SpliitColors(
-    moneyPositive = scheme.moneyPositiveTint(),
-    moneyNegative = scheme.moneyNegativeTint(),
+private fun templateColors(
+    scheme: ColorScheme,
+    moneyPositive: Color = scheme.moneyPositiveTint(),
+    moneyNegative: Color = scheme.moneyNegativeTint(),
+): SpliitColors = SpliitColors(
+    moneyPositive = moneyPositive,
+    moneyNegative = moneyNegative,
     brandSecondary = scheme.secondary,
     brandAccentSoft = scheme.primaryContainer,
     brandOnAccentSoft = scheme.onPrimaryContainer,
@@ -421,7 +430,7 @@ object SpliitType {
 fun SpliitTheme(
     dark: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
-    palette: AppearancePalette = AppearancePalette.Mono,
+    palette: AppearancePalette = AppearancePalette.Default,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -436,9 +445,24 @@ fun SpliitTheme(
     // Spliit's hand-authored colours are the one case that is not its scheme's. A template or
     // the wallpaper is; then every extra role is read back out of that scheme instead.
     val brand = when {
-        wallpaper || palette != AppearancePalette.Spliit -> templateColors(scheme)
-        dark -> BrandDark
-        else -> BrandLight
+        wallpaper -> templateColors(scheme)
+        palette == AppearancePalette.Spliit -> if (dark) BrandDark else BrandLight
+        // Default keeps the brand's own money: the green and red the Spliit palette uses, rather
+        // than a tint the engine mixes from the accent.
+        palette == AppearancePalette.Default -> templateColors(
+            scheme = scheme,
+            moneyPositive = if (dark) {
+                SpliitPalette.MoneyPositiveDark
+            } else {
+                SpliitPalette.MoneyPositiveLight
+            },
+            moneyNegative = if (dark) {
+                SpliitPalette.MoneyNegativeDark
+            } else {
+                SpliitPalette.MoneyNegativeLight
+            },
+        )
+        else -> templateColors(scheme)
     }
     MaterialTheme(
         colorScheme = scheme,

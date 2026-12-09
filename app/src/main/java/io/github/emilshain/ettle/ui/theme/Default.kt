@@ -8,41 +8,47 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * The app's default template: the mark's own black and white, with the colours that read.
+ * The app's default template: Spliit's green on the neutrals a Google app is built from.
  *
- * The surfaces are the logo — a paper page and near-black ink in light mode, the plate itself and
- * white ink in dark mode — and every container is a step on that one neutral ladder, so M3
+ * The accent is the one the port uses — the emerald, at the tone its own palette picked — and the
+ * surfaces are black, white and grey: a paper page and a white card in light mode, the plate and
+ * a grey card in dark mode. Every container is a step on that one neutral ladder, so M3
  * Expressive's tone-first elevation still works: a card, the tab track and the page stay three
  * levels apart without a shadow.
  *
- * It is not black-and-white-and-nothing: three kinds of colour stay, because each is a reading
- * rather than a decoration.
+ * Only what carries a reading keeps its colour, and it is copied from the Spliit palette rather
+ * than mixed here:
  *
- * - **The accent.** `primary` is the app's emerald, so the add button, the picked pill, the name
- *   in the header and the mark are recognisably Ettle rather than grey. On a phone that cannot do
- *   wallpaper colour, this is what the app looks like out of the box.
- * - **Money.** Owed and owing are green and red on every template (see `semanticTint` in
- *   `Palette.kt`), and the numbers a ledger exists for keep that direction here too.
- * - **Error.** Destructive actions stay red for the same reason.
+ * - **The accent.** The add button, the picked pill, the mark and the name in the header are
+ *   Spliit's emerald, and the emerald container is the tile its glyphs sit on.
+ * - **Money.** Owed and owing are the palette's own green and red (see [SpliitPalette]), set in
+ *   `SpliitTheme`, so an amount reads the same as it does on the Spliit template.
+ * - **Error.** Destructive actions are the palette's red too.
  *
- * The eight monogram tones are deliberately spread — two greens, greys from near-white to
- * near-black, and the error container — so participants stay apart within one group instead of
- * all wearing the same grey.
+ * The eight monogram tones are deliberately spread — the accent container, the two neutral
+ * containers, the accent and the greys, and the error container — so participants stay apart
+ * within one group instead of all wearing the same grey.
  *
- * The seed is the ink, which is what the palette swatch shows.
+ * The seed is the accent, which is what the palette swatch shows.
  */
-object MonoPalette {
+object DefaultPalette {
 
-    /** The swatch in the template grid: the mark's plate, at the ink's tone. */
-    val Seed = Color(0xFF1F1F1F)
+    /**
+     * Spliit's emerald, one step deeper for light mode: it is the colour of the mark, the header
+     * name and a glyph tinted on its own wash, and at the raw swatch's tone that tint measures
+     * 4.34:1 instead of AA's 4.5:1.
+     */
+    val AccentLight = Color(0xFF04664F)
+
+    /** The swatch in the template grid: the brand emerald. */
+    val Seed = AccentLight
 
     private val Light = lightColorScheme(
-        // The app's own emerald: the one colour that means "this is Ettle and this is the thing
-        // to press". Everything structural around it is neutral.
-        primary = Color(0xFF04664F),
+        primary = AccentLight,
         onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFCDEEE1),
-        onPrimaryContainer = Color(0xFF04352A),
+        // Spliit's emerald container, so the empty-state tile and initials sit on brand colour.
+        primaryContainer = Color(0xFFD1FAE5),
+        onPrimaryContainer = Color(0xFF064E3B),
         secondary = Color(0xFF4F5B57),
         onSecondary = Color(0xFFFFFFFF),
         secondaryContainer = Color(0xFFCDD4D0),
@@ -62,7 +68,7 @@ object MonoPalette {
         surfaceContainer = Color(0xFFF3F3F3),
         surfaceContainerHigh = Color(0xFFECECEC),
         surfaceContainerHighest = Color(0xFFE5E5E5),
-        error = Color(0xFFB3261E),
+        error = SpliitPalette.MoneyNegativeLight,
         onError = Color(0xFFFFFFFF),
         errorContainer = Color(0xFFF9DEDC),
         onErrorContainer = Color(0xFF410E0B),
@@ -70,14 +76,14 @@ object MonoPalette {
         outlineVariant = Color(0xFFDDDDDD),
         inverseSurface = Color(0xFF1F1F1F),
         inverseOnSurface = Color(0xFFF5F5F5),
-        surfaceTint = Color(0xFF04664F),
+        surfaceTint = AccentLight,
     )
 
     private val Dark = darkColorScheme(
-        primary = Color(0xFF10B981),
-        onPrimary = Color(0xFF00382A),
-        primaryContainer = Color(0xFF12352A),
-        onPrimaryContainer = Color(0xFF9FEBCB),
+        primary = SpliitPalette.AccentDark,
+        onPrimary = Color(0xFF00281B),
+        primaryContainer = Color(0xFF0B3B2E),
+        onPrimaryContainer = Color(0xFFA7F3D0),
         secondary = Color(0xFFB7C4BF),
         onSecondary = Color(0xFF22302B),
         secondaryContainer = Color(0xFF3B4743),
@@ -98,7 +104,7 @@ object MonoPalette {
         surfaceContainer = Color(0xFF1A1918),
         surfaceContainerHigh = Color(0xFF221F1E),
         surfaceContainerHighest = Color(0xFF2B2827),
-        error = Color(0xFFFFB4AB),
+        error = SpliitPalette.MoneyNegativeDark,
         onError = Color(0xFF690005),
         errorContainer = Color(0xFF93000A),
         onErrorContainer = Color(0xFFFFDAD6),
@@ -106,7 +112,7 @@ object MonoPalette {
         outlineVariant = Color(0xFF3A3634),
         inverseSurface = Color(0xFFF2F1F0),
         inverseOnSurface = Color(0xFF1C1B1A),
-        surfaceTint = Color(0xFF10B981),
+        surfaceTint = SpliitPalette.AccentDark,
     )
 
     @Composable
