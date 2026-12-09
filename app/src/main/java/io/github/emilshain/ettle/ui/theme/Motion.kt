@@ -164,14 +164,19 @@ object SpliitMotion {
     /**
      * The spring a whole page moves on.
      *
-     * A push is the system's own transition, and iOS makes it in about a third of a second: the
-     * arriving page crosses the screen while the one behind it gives up [PageParallax] of its
-     * width. A critically damped spring with a 0.34 s response is 90% there at 0.21 s and at
-     * rest by 0.36 s — the same movement, with the spring's advantage that it carries the
-     * velocity of an interrupted gesture rather than restarting from a keyframe.
+     * A push is the system's own transition, and iOS makes it in 0.35 s: the arriving page
+     * crosses the screen while the one behind it gives up [PageParallax] of its width. A
+     * critically damped spring with a 0.24 s response is 90% of the way there at 0.15 s and
+     * within a pixel at 0.35 s — the same movement, with the spring's advantage that it carries
+     * the velocity of an interrupted gesture rather than restarting from a keyframe.
      *
-     * This used to be `smooth()` (SwiftUI's 0.5 response), which took ~0.53 s to settle: half
-     * again as long as the system it imitates, and long enough that every push read as slow.
+     * It is not a rounded 0.34: a spring finishes when it is within a pixel of its target, and a
+     * pixel of a full-width slide is 99.9%, not 99%. At a 0.34 s response that last pixel took
+     * until 0.50 s, and the measured back transition on an API 34 emulator ran 0.47–0.51 s — half
+     * again as long as iOS, with a few pixels crawling at the end that read as a slow page. The
+     * response is set so the whole movement, tail included, ends where iOS ends.
+     *
+     * This used to be `smooth()` (SwiftUI's 0.5 response), which took ~0.53 s to settle.
      * Every page transition in the app uses this one spring, including the parts of a push that
      * are not the slide itself (the group page rising into its header's strip), so nothing in
      * one transition can arrive on a different curve from the rest of it.
@@ -189,7 +194,7 @@ object SpliitMotion {
      * The outgoing page travels a third of the distance, as iOS's does, so the page arriving is
      * the one that lands.
      */
-    fun <T> pageSlide(): FiniteAnimationSpec<T> = swiftSpring(response = 0.34f, dampingRatio = 1f)
+    fun <T> pageSlide(): FiniteAnimationSpec<T> = swiftSpring(response = 0.24f, dampingRatio = 1f)
 
     /** The incoming page of a push (or of a pop, mirrored). */
     fun pageEnter(forward: Boolean): EnterTransition = slideInHorizontally(
