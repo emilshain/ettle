@@ -210,11 +210,13 @@ class TrpcClient(
     /**
      * Whether this instance can store receipt photographs at all.
      *
-     * Spliit turns expense documents on with `ENABLE_EXPENSE_DOCUMENTS` and an S3 bucket; with
-     * either missing, `/api/s3-upload` has nothing to sign and answers with an error. Asking it
-     * for one is the only way a client can tell — the flag is server-side and not part of any
-     * tRPC call — so this asks once per process and remembers the answer. No file is sent: the
-     * signature is the request's whole answer, and a signature nobody uses stores nothing.
+     * The web app asks the server, not the address: the expense form reads a server-side
+     * flag (`ENABLE_EXPENSE_DOCUMENTS`, with an S3 bucket behind it) and shows the attach
+     * card only when it is on. There is no tRPC call for that flag, so this asks the
+     * endpoint that would sign the upload: `/api/s3-upload` answers with a signature when
+     * storage is on and with an error when it is not. This asks once per process and
+     * remembers the answer. No file is sent: the signature is the request's whole answer,
+     * and a signature nobody uses stores nothing.
      *
      * A network failure is not a verdict: the server may well accept photos, and hiding the
      * feature because a request timed out would be wrong. Only an answer from the server counts.

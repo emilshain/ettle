@@ -22,7 +22,6 @@ import io.github.emilshain.ettle.domain.CategorySpending
 import io.github.emilshain.ettle.domain.ExpenseShares
 import io.github.emilshain.ettle.domain.Failures
 import io.github.emilshain.ettle.domain.MoneyFormatter
-import io.github.emilshain.ettle.domain.ServerInstance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -327,15 +326,14 @@ class GroupScreenModel(
             // answer, and the request it costs must not be one the list waits behind.
             scope.launch {
                 val instance = instanceUrl ?: return@launch
-                // spliit.app is the hosted instance, and it runs with document storage off; a
-                // group there never gets the upload, so it is not asked for one.
-                receiptsSupported = if (ServerInstance.isHosted(instance)) {
-                    false
-                } else {
-                    runCatching {
-                        container.client(instance).supportsDocuments()
-                    }.getOrDefault(true)
-                }
+                // Asked of every instance, spliit.app included. The web app does the same:
+                // it reads the server's own flag for expense documents and shows the attach
+                // card only when storage is on, so a hosted group is not blanked from its
+                // address alone. An instance without storage answers with an error, and
+                // only then is the row hidden.
+                receiptsSupported = runCatching {
+                    container.client(instance).supportsDocuments()
+                }.getOrDefault(true)
             }
         }
     }
