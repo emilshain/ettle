@@ -8,26 +8,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * The app's default template: Spliit's green on the neutrals a Google app is built from.
+ * The app's default template: Spliit's green accent on Material's neutral tone ladder.
  *
- * The accent is the one the port uses — the emerald, at the tone its own palette picked — and the
- * surfaces are black, white and grey: a paper page and a white card in light mode, the plate and
- * a grey card in dark mode. Every container is a step on that one neutral ladder, so M3
- * Expressive's tone-first elevation still works: a card, the tab track and the page stay three
- * levels apart without a shadow.
+ * The surfaces are the greys a Google app is built from, and they are Material's own tones, not
+ * hand-picked hexes: background and surface at N-98 (light) and N-6 (dark), the five containers
+ * at N-100/96/94/92/90 and N-4/10/12/17/22, the text at N-10 and N-90. That is the ladder M3
+ * expects, so a card, the tab track and the page stay three levels apart without a shadow.
  *
- * Only what carries a reading keeps its colour, and it is copied from the Spliit palette rather
- * than mixed here:
- *
- * - **The accent.** The add button, the picked pill, the mark and the name in the header are
- *   Spliit's emerald, and the emerald container is the tile its glyphs sit on.
- * - **Money.** Owed and owing are the palette's own green and red (see [SpliitPalette]), set in
- *   `SpliitTheme`, so an amount reads the same as it does on the Spliit template.
- * - **Error.** Destructive actions are the palette's red too.
- *
- * The eight monogram tones are deliberately spread — the accent container, the two neutral
- * containers, the accent and the greys, and the error container — so participants stay apart
- * within one group instead of all wearing the same grey.
+ * The accent, the containers it is paired with and the second and third accents keep the hue of
+ * the Spliit seed, so the app is green rather than grey: `primary` is the palette's emerald,
+ * `secondaryContainer` is the selected pill, and the emerald container is the tile a monogram or
+ * an empty-state icon sits on. The money green and red and the eight monogram colours are the
+ * Spliit palette's own, set in `SpliitTheme` — people and groups stay colourful.
  *
  * The seed is the accent, which is what the palette swatch shows.
  */
@@ -46,72 +38,72 @@ object DefaultPalette {
     private val Light = lightColorScheme(
         primary = AccentLight,
         onPrimary = Color(0xFFFFFFFF),
-        // Spliit's emerald container, so the empty-state tile and initials sit on brand colour.
-        primaryContainer = Color(0xFFD1FAE5),
-        onPrimaryContainer = Color(0xFF064E3B),
-        secondary = Color(0xFF4F5B57),
+        primaryContainer = Color(0xFFA4F2D5),
+        onPrimaryContainer = Color(0xFF00513E),
+        secondary = Color(0xFF4C635A),
         onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFCDD4D0),
-        onSecondaryContainer = Color(0xFF161C1A),
-        tertiary = Color(0xFF5C5C5C),
+        secondaryContainer = Color(0xFFCEE9DC),
+        onSecondaryContainer = Color(0xFF344C42),
+        tertiary = Color(0xFF406375),
         onTertiary = Color(0xFFFFFFFF),
-        tertiaryContainer = Color(0xFFB0B0B0),
-        onTertiaryContainer = Color(0xFF101010),
-        background = Color(0xFFF8F8F8),
-        onBackground = Color(0xFF191919),
-        surface = Color(0xFFFFFFFF),
-        onSurface = Color(0xFF191919),
-        surfaceVariant = Color(0xFFE5E5E5),
-        onSurfaceVariant = Color(0xFF4C4C4C),
+        tertiaryContainer = Color(0xFFC3E8FE),
+        onTertiaryContainer = Color(0xFF274B5D),
+        // N-98 through N-90, and N-10 text: the neutral half of a Material scheme.
+        background = Color(0xFFF9F9F9),
+        onBackground = Color(0xFF1B1B1B),
+        surface = Color(0xFFF9F9F9),
+        onSurface = Color(0xFF1B1B1B),
+        surfaceVariant = Color(0xFFE2E2E2),
+        onSurfaceVariant = Color(0xFF474747),
         surfaceContainerLowest = Color(0xFFFFFFFF),
-        surfaceContainerLow = Color(0xFFFFFFFF),
-        surfaceContainer = Color(0xFFF3F3F3),
-        surfaceContainerHigh = Color(0xFFECECEC),
-        surfaceContainerHighest = Color(0xFFE5E5E5),
-        error = SpliitPalette.MoneyNegativeLight,
+        surfaceContainerLow = Color(0xFFF3F3F3),
+        surfaceContainer = Color(0xFFEEEEEE),
+        surfaceContainerHigh = Color(0xFFE8E8E8),
+        surfaceContainerHighest = Color(0xFFE2E2E2),
+        error = Color(0xFFB3261E),
         onError = Color(0xFFFFFFFF),
         errorContainer = Color(0xFFF9DEDC),
         onErrorContainer = Color(0xFF410E0B),
-        outline = Color(0xFF8A8A8A),
-        outlineVariant = Color(0xFFDDDDDD),
-        inverseSurface = Color(0xFF1F1F1F),
-        inverseOnSurface = Color(0xFFF5F5F5),
+        outline = Color(0xFF777777),
+        outlineVariant = Color(0xFFC6C6C6),
+        inverseSurface = Color(0xFF303030),
+        inverseOnSurface = Color(0xFFF9F9F9),
         surfaceTint = AccentLight,
     )
 
     private val Dark = darkColorScheme(
         primary = SpliitPalette.AccentDark,
         onPrimary = Color(0xFF00281B),
-        primaryContainer = Color(0xFF0B3B2E),
-        onPrimaryContainer = Color(0xFFA7F3D0),
-        secondary = Color(0xFFB7C4BF),
+        primaryContainer = Color(0xFF00513E),
+        onPrimaryContainer = Color(0xFFA4F2D5),
+        secondary = Color(0xFFB2CCC0),
         onSecondary = Color(0xFF22302B),
-        secondaryContainer = Color(0xFF3B4743),
-        onSecondaryContainer = Color(0xFFE4ECE8),
-        tertiary = Color(0xFFA9A5A1),
-        onTertiary = Color(0xFF171513),
-        tertiaryContainer = Color(0xFF625D59),
-        onTertiaryContainer = Color(0xFFF6F3F0),
-        // The plate: the app's background is the square the mark sits on.
-        background = Color(0xFF0C0A09),
-        onBackground = Color(0xFFF2F1F0),
-        surface = Color(0xFF141312),
-        onSurface = Color(0xFFF2F1F0),
-        surfaceVariant = Color(0xFF2B2827),
-        onSurfaceVariant = Color(0xFFB4B1AE),
-        surfaceContainerLowest = Color(0xFF000000),
-        surfaceContainerLow = Color(0xFF131211),
-        surfaceContainer = Color(0xFF1A1918),
-        surfaceContainerHigh = Color(0xFF221F1E),
-        surfaceContainerHighest = Color(0xFF2B2827),
-        error = SpliitPalette.MoneyNegativeDark,
+        secondaryContainer = Color(0xFF344C42),
+        onSecondaryContainer = Color(0xFFCEE9DC),
+        tertiary = Color(0xFFA7CCE1),
+        onTertiary = Color(0xFF10262F),
+        tertiaryContainer = Color(0xFF274B5D),
+        onTertiaryContainer = Color(0xFFC3E8FE),
+        // N-6 through N-22, and N-90 text.
+        background = Color(0xFF131313),
+        onBackground = Color(0xFFE2E2E2),
+        surface = Color(0xFF131313),
+        onSurface = Color(0xFFE2E2E2),
+        surfaceVariant = Color(0xFF2A2A2A),
+        onSurfaceVariant = Color(0xFFC6C6C6),
+        surfaceContainerLowest = Color(0xFF0E0E0E),
+        surfaceContainerLow = Color(0xFF1B1B1B),
+        surfaceContainer = Color(0xFF1F1F1F),
+        surfaceContainerHigh = Color(0xFF2A2A2A),
+        surfaceContainerHighest = Color(0xFF353535),
+        error = Color(0xFFFF8A9B),
         onError = Color(0xFF690005),
         errorContainer = Color(0xFF93000A),
         onErrorContainer = Color(0xFFFFDAD6),
-        outline = Color(0xFF8C8885),
-        outlineVariant = Color(0xFF3A3634),
-        inverseSurface = Color(0xFFF2F1F0),
-        inverseOnSurface = Color(0xFF1C1B1A),
+        outline = Color(0xFF919191),
+        outlineVariant = Color(0xFF474747),
+        inverseSurface = Color(0xFFE2E2E2),
+        inverseOnSurface = Color(0xFF303030),
         surfaceTint = SpliitPalette.AccentDark,
     )
 

@@ -87,16 +87,19 @@ object SpliitPalette {
      * monogram fills cannot do that in both themes: emerald is right on white and too dark on a
      * dark card, amber is right on black and washes out on a light one. So each mode gets its
      * own tone of the same hue — deep in light, light in dark.
+     *
+     * The light set is drawn at tone 40 of each hue: the expense list washes the ink over the
+     * card at 14%, and a tone-40 glyph clears AA 4.5:1 even on the darkest card in the ladder.
      */
     val MonogramInksLight: List<Color> = listOf(
-        Color(0xFF047857), // emerald
-        Color(0xFF0E7490), // cyan
-        Color(0xFF4F46E5), // indigo
-        Color(0xFF9D174D), // pink
-        Color(0xFFC2410C), // orange
-        Color(0xFFA16207), // amber
-        Color(0xFF4D7C0F), // olive
-        Color(0xFF6D28D9), // violet
+        Color(0xFF006C4E), // emerald
+        Color(0xFF006781), // cyan
+        Color(0xFF4D44E3), // indigo
+        Color(0xFFAF275A), // pink
+        Color(0xFFAC3400), // orange
+        Color(0xFF895200), // amber
+        Color(0xFF3E6A00), // olive
+        Color(0xFF7331DF), // violet
     )
 
     val MonogramInksDark: List<Color> = listOf(
@@ -238,16 +241,11 @@ private val BrandDark = SpliitColors(
  * appearance. `secondary` is the second accent, the containers and accents are what the scheme
  * reserves for tiles and monograms, and each comes with its own `on-` colour, which keeps every
  * set of initials legible on every template. The money roles are the one addition — a green and
- * a red the scheme does not name, built from its accent in [semanticTint], or passed in where a
- * template already owns them.
+ * a red the scheme does not name, built from its accent in [semanticTint].
  */
-private fun templateColors(
-    scheme: ColorScheme,
-    moneyPositive: Color = scheme.moneyPositiveTint(),
-    moneyNegative: Color = scheme.moneyNegativeTint(),
-): SpliitColors = SpliitColors(
-    moneyPositive = moneyPositive,
-    moneyNegative = moneyNegative,
+private fun templateColors(scheme: ColorScheme): SpliitColors = SpliitColors(
+    moneyPositive = scheme.moneyPositiveTint(),
+    moneyNegative = scheme.moneyNegativeTint(),
     brandSecondary = scheme.secondary,
     brandAccentSoft = scheme.primaryContainer,
     brandOnAccentSoft = scheme.onPrimaryContainer,
@@ -444,24 +442,13 @@ fun SpliitTheme(
     }
     // Spliit's hand-authored colours are the one case that is not its scheme's. A template or
     // the wallpaper is; then every extra role is read back out of that scheme instead.
+    // Default and Spliit both keep the palette's own money green and red and its eight monogram
+    // colours: people and groups stay colourful, and an amount reads the same on either.
     val brand = when {
         wallpaper -> templateColors(scheme)
-        palette == AppearancePalette.Spliit -> if (dark) BrandDark else BrandLight
-        // Default keeps the brand's own money: the green and red the Spliit palette uses, rather
-        // than a tint the engine mixes from the accent.
-        palette == AppearancePalette.Default -> templateColors(
-            scheme = scheme,
-            moneyPositive = if (dark) {
-                SpliitPalette.MoneyPositiveDark
-            } else {
-                SpliitPalette.MoneyPositiveLight
-            },
-            moneyNegative = if (dark) {
-                SpliitPalette.MoneyNegativeDark
-            } else {
-                SpliitPalette.MoneyNegativeLight
-            },
-        )
+        palette == AppearancePalette.Spliit || palette == AppearancePalette.Default -> {
+            if (dark) BrandDark else BrandLight
+        }
         else -> templateColors(scheme)
     }
     MaterialTheme(

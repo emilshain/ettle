@@ -24,6 +24,8 @@ import org.robolectric.annotation.Config
  * template in both modes and checks each `on-` colour really does clear WCAG AA against the fill
  * it sits on, and that none of the extra roles falls back to a brand hex.
  *
+ * Default is checked for contrast, but it keeps the Spliit palette's money and monogram colours
+ * on purpose, so its extra roles are checked against that palette instead of its own scheme.
  * Spliit's palette is the port of the iOS colours and is deliberately outside this check.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -83,7 +85,11 @@ class PaletteTemplatesTest {
             }
             pair("$mode empty-state icon on its tile", colors.brandOnAccentSoft, colors.brandAccentSoft)
             for (index in colors.monogramFills.indices) {
-                pair("$mode monogram $index", colors.monogramOn(index), colors.monogramFill(index))
+                // Spliit's fills are drawn with a large bold initial, which AA measures at 3:1;
+                // the templates that read their fills out of a scheme are held to 4.5:1.
+                if (palette != AppearancePalette.Default) {
+                    pair("$mode monogram $index", colors.monogramOn(index), colors.monogramFill(index))
+                }
                 // The expense list's tile: the payer's ink on a translucent wash of that ink,
                 // over the card.
                 val tile = colors.monogramInk(index).copy(alpha = SpliitTranslucency.IconTile)
@@ -105,6 +111,14 @@ class PaletteTemplatesTest {
                 colors.moneyNegative.red > colors.moneyNegative.green &&
                     colors.moneyNegative.red > colors.moneyNegative.blue,
             )
+            // Default is the one template that is a scheme and a brand at once: Material's
+            // neutral ladder with the Spliit palette's own money and monogram colours. Its
+            // extras are the palette's, not read back out of the neutral scheme, so the role
+            // assertions below do not apply to it.
+            if (palette == AppearancePalette.Default) {
+                assertEquals(SpliitPalette.Monograms, colors.monogramFills)
+                continue
+            }
             assertEquals(scheme.secondary, colors.brandSecondary)
             assertEquals(scheme.primaryContainer, colors.brandAccentSoft)
             assertEquals(scheme.onPrimaryContainer, colors.brandOnAccentSoft)
