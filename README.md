@@ -54,8 +54,9 @@ off.
 - [x] Select all or none of the participants at once, and save a split as the default
 - [x] Mark an expense as a reimbursement
 - [x] Notes on an expense
-- [x] Attach photos of a receipt, taken with the camera or picked from storage — on
-      `https://spliit.app` or on a self-hosted instance that has document storage turned on
+- [x] Attach photos of a receipt, taken with the camera or picked from storage — on a
+      self-hosted instance that has document storage turned on. The row is hidden on
+      `https://spliit.app`, which does accept photos; see the server table below
 - [x] Edit and delete an expense, with an undo bar for a deletion
 - [x] Search a group's expenses, and filter the list by who paid
 
@@ -113,7 +114,7 @@ on how that instance is configured:
 | --- | --- |
 | Nothing in particular | Groups, expenses, balances, settling, activity, CSV |
 | A recent version (the statistics procedures) | The Totals tab — an older instance answers "No totals on this server" |
-| `ENABLE_EXPENSE_DOCUMENTS` and `S3_UPLOAD_*` set | Adding receipt photos. This works the same on a self-hosted server as on `https://spliit.app` — the app uploads the picture to the instance, not to anyone else. Without it the app says the server doesn't accept them, rather than blaming the network |
+| `ENABLE_EXPENSE_DOCUMENTS` and `S3_UPLOAD_*` set | Adding receipt photos. The app uploads the picture to the instance, not to anyone else. On a server without them the app says the server doesn't accept photos, rather than blaming the network. `https://spliit.app` does accept them, but the app does not offer the row there |
 
 ## Compatibility
 

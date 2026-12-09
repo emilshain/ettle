@@ -472,7 +472,7 @@ private fun ServerPage(
         val normalized = ServerInstance.normalize(address)
         if (normalized == null) {
             problem = "That doesn’t look like a web address. Try something like " +
-                "spliit.example.com."
+                "spliit.mydomain.com."
             return
         }
         use(normalized)
@@ -512,12 +512,21 @@ private fun ServerPage(
                     address = it
                     problem = null
                 },
-                label = { Text("spliit.example.com") },
+                label = { Text("spliit.mydomain.com") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
                     autoCorrectEnabled = false,
                 ),
+                // A self-hosted instance is rarely at a bare `spliit.` name: the docker image
+                // answers on a port, and a server with other apps on it is often mounted under
+                // a path.
+                supportingText = {
+                    Text(
+                        "A host, or a host with a port or path: " +
+                            "mydomain.com/spliit, 192.168.1.20:3000",
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = SpliitDimens.ScreenGutter),
