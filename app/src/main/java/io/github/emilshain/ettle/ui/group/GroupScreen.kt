@@ -414,7 +414,7 @@ fun GroupScreen(
     val identity = group?.let { identityOf(stored, it) }
 
     // Asked on the way in, once, because nothing on the screen can answer "am I owed?" until it
-    // is answered. It is not a toll gate: the sheet's own "Not now" and "Nobody" both leave the
+    // is answered. It is not a toll gate: the sheet's own "Nobody" and a swipe down both leave the
     // person on the expenses they came for, and the group's settings can ask again at any time.
     // `asked` keeps a dismissal from reopening it while this visit lasts.
     var identityAsked by remember(groupId) { mutableStateOf(false) }

@@ -15,7 +15,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,8 +31,8 @@ import io.github.emilshain.ettle.ui.theme.SpliitType
  * "Who are you in this group?" — asked once per group, answered locally.
  *
  * The group screen opens this once when a group is opened without an answer. It is not a toll
- * gate on the way to expenses: "Not now", a swipe down and "Nobody" all leave the person where
- * they were, and the group's settings offer the same question again.
+ * gate on the way to expenses: a swipe down and "Nobody" both leave the person where they were,
+ * and the group's settings offer the same question again.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -93,12 +92,7 @@ fun ActiveUserPickerSheet(
                 }
             }
 
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
-            ) {
-                Text("Not now")
-            }
+            Spacer(Modifier.padding(bottom = 24.dp))
         }
     }
 }
