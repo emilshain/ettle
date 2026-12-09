@@ -448,7 +448,7 @@ fun ExpenseFormSheet(
                 Text(if (editing == null) "New expense" else "Edit expense", style = SpliitType.RowTitle)
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { save() }, enabled = !isSaving) {
-                    Text(if (isSaving) "Saving…" else "Save")
+                    Text(when { isSaving -> "Saving…"; editing == null -> "Create"; else -> "Save" })
                 }
             }
 

@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.AnnotatedString
@@ -66,7 +67,7 @@ class ExpenseFormSheetTest {
             onSaved = { saved = true },
         )
 
-        compose.onNodeWithText("Save").performClick()
+        compose.onNode(hasText("Save") or hasText("Create")).performClick()
 
         compose.onNodeWithText("You must enter an amount.").assertIsDisplayed()
         assertFalse(saved)
@@ -86,7 +87,7 @@ class ExpenseFormSheetTest {
 
         // The mode is a segmented picker: one tap changes what every field means.
         compose.onNodeWithText("Percent").performClick()
-        compose.onNodeWithText("Save").performClick()
+        compose.onNode(hasText("Save") or hasText("Create")).performClick()
 
         compose.onNodeWithText("Sum of percentages must equal 100.").assertIsDisplayed()
         assertFalse(saved)
@@ -113,9 +114,10 @@ class ExpenseFormSheetTest {
         show(server = server, draft = draft, onSaved = { saved = true })
 
         compose.waitUntil(TIMEOUT) {
-            compose.onAllNodesWithText("Save").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Save").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithText("Create").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Save").performClick()
+        compose.onNode(hasText("Save") or hasText("Create")).performClick()
 
         compose.waitUntil(TIMEOUT) { saved }
 
@@ -147,7 +149,7 @@ class ExpenseFormSheetTest {
 
         show(server = server, draft = draft, onSaved = { saved = true })
 
-        compose.onNodeWithText("Save").performClick()
+        compose.onNode(hasText("Save") or hasText("Create")).performClick()
         compose.waitUntil(TIMEOUT) { saved }
 
         val body = server.lastBody("groups.expenses.create").orEmpty()
@@ -185,7 +187,8 @@ class ExpenseFormSheetTest {
         }
 
         compose.waitUntil(TIMEOUT) {
-            compose.onAllNodesWithText("Save").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Save").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithText("Create").fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -235,7 +238,7 @@ class ExpenseFormSheetTest {
             onSaved = { saved = true },
         )
 
-        compose.onNodeWithText("Save").performClick()
+        compose.onNode(hasText("Save") or hasText("Create")).performClick()
         compose.waitUntil(TIMEOUT) { saved }
 
         val waiting = runBlocking { container.outbox.forGroup(group.id) }.single()
