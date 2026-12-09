@@ -8,18 +8,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddAPhoto
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,33 +52,21 @@ fun ReceiptAttachments(
     failure: String?,
     onAdd: () -> Unit,
     onRemove: (ExpenseDocument) -> Unit,
+    onOpen: (ExpenseDocument) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = "Receipts",
-            style = SpliitType.Overline,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        FilledTonalButton(onClick = onAdd, enabled = !uploading) {
-            if (uploading) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-                Text("Uploading…")
-            } else {
-                Icon(
-                    Icons.Outlined.AddAPhoto,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text("Add photo")
-            }
+    Text(
+        text = "Receipts",
+        style = SpliitType.SectionHeader,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+
+    if (documents.isEmpty()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().animateContentSize(SpliitMotion.spatialDefault()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AddReceiptCard(uploading = uploading, onAdd = onAdd)
         }
     }
 
@@ -93,8 +78,9 @@ fun ReceiptAttachments(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             documents.forEach { document ->
-                ReceiptThumbnail(document = document, onRemove = { onRemove(document) })
+                ReceiptThumbnail(document = document, onRemove = { onRemove(document) }, onOpen = { onOpen(document) })
             }
+            AddReceiptCard(uploading = uploading, onAdd = onAdd)
         }
     }
 
@@ -108,13 +94,13 @@ fun ReceiptAttachments(
 }
 
 @Composable
-private fun ReceiptThumbnail(document: ExpenseDocument, onRemove: () -> Unit) {
+private fun ReceiptThumbnail(document: ExpenseDocument, onRemove: () -> Unit, onOpen: () -> Unit = {}) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(SpliitDimens.TileCorner)
 
     Box(modifier = Modifier.size(84.dp)) {
         Surface(
-            modifier = Modifier.size(84.dp),
+            modifier = Modifier.size(84.dp).clickable(onClick = onOpen),
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
@@ -149,6 +135,33 @@ private fun ReceiptThumbnail(document: ExpenseDocument, onRemove: () -> Unit) {
                 tint = MaterialTheme.colorScheme.inverseOnSurface,
                 modifier = Modifier.size(16.dp),
             )
+        }
+    }
+}
+
+
+@Composable
+private fun AddReceiptCard(uploading: Boolean, onAdd: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(SpliitDimens.TileCorner)
+    Surface(
+        modifier = Modifier.size(84.dp)
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = !uploading, onClick = onAdd)
+            .pressScale(interaction, pressedScale = 0.94f),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(84.dp)) {
+            if (uploading) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(
+                    Icons.Outlined.Add,
+                    contentDescription = "Add receipt photo",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
         }
     }
 }

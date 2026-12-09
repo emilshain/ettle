@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
@@ -86,6 +85,7 @@ import io.github.emilshain.ettle.domain.ParticipantShare
 import io.github.emilshain.ettle.domain.PayerPartLedger
 import io.github.emilshain.ettle.domain.PayerPayment
 import io.github.emilshain.ettle.ui.theme.ExpandChevron
+import io.github.emilshain.ettle.ui.theme.DeleteSymbol
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenu
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenuItem
 import io.github.emilshain.ettle.domain.ReceiptPhotos
@@ -151,6 +151,7 @@ fun ExpenseFormSheet(
     var payerMenuOpen by remember { mutableStateOf(false) }
     var uploadingReceipt by remember { mutableStateOf(false) }
     var receiptFailure by remember { mutableStateOf<String?>(null) }
+    var receiptPreview by remember { mutableStateOf<io.github.emilshain.ettle.data.model.ExpenseDocument?>(null) }
 
     val client = remember(instanceUrl) { container.client(instanceUrl) }
     val expenseId = editing?.id ?: mintedExpenseId
@@ -916,6 +917,7 @@ fun ExpenseFormSheet(
                                 documents = draft.documents.filterNot { it.id == document.id },
                             )
                         },
+                        onOpen = { document -> receiptPreview = document },
                     )
                 }
 
@@ -939,13 +941,17 @@ fun ExpenseFormSheet(
                             }
                         },
                     ) {
-                        Icon(Icons.Outlined.Delete, contentDescription = null)
+                        Icon(DeleteSymbol, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(8.dp))
                         Text("Delete expense", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         }
+    }
+
+    receiptPreview?.let { document ->
+        ReceiptPreview(document = document, onDismiss = { receiptPreview = null })
     }
 
     if (datePickerOpen) {

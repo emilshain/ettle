@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.People
@@ -49,6 +48,7 @@ import io.github.emilshain.ettle.domain.expenseDateLabel
 import io.github.emilshain.ettle.domain.ExpenseShares
 import io.github.emilshain.ettle.domain.MoneyFormatter
 import io.github.emilshain.ettle.ui.theme.CategoryIcons
+import io.github.emilshain.ettle.ui.theme.DeleteSymbol
 import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
@@ -126,7 +126,7 @@ fun ExpenseDetailScreen(
                                 )
                                 ExpressiveMenuItem(
                                     text = "Delete",
-                                    leadingIcon = Icons.Outlined.Delete,
+                                    leadingIcon = DeleteSymbol,
                                     destructive = true,
                                     onClick = {
                                         menuOpen = false

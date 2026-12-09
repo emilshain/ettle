@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
@@ -61,6 +60,7 @@ import io.github.emilshain.ettle.ui.group.loadActivitiesIfNeeded
 import io.github.emilshain.ettle.ui.group.loadNextActivityPage
 import io.github.emilshain.ettle.ui.group.retryActivities
 import io.github.emilshain.ettle.ui.theme.DateBucketHeader
+import io.github.emilshain.ettle.ui.theme.DeleteSymbol
 import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
@@ -270,7 +270,7 @@ private fun ActivityRow(
 private fun symbol(type: ActivityType): ImageVector = when (type) {
     ActivityType.CreateExpense -> Icons.Outlined.Add
     ActivityType.UpdateExpense -> Icons.Outlined.Edit
-    ActivityType.DeleteExpense -> Icons.Outlined.Delete
+    ActivityType.DeleteExpense -> DeleteSymbol
     ActivityType.UpdateGroup -> Icons.Outlined.Settings
     is ActivityType.Unknown -> Icons.AutoMirrored.Outlined.HelpOutline
 }
