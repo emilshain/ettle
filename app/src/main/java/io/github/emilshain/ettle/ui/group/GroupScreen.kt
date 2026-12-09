@@ -411,6 +411,24 @@ fun GroupScreen(
     // Who the person holding the phone is. The screens that read one side of the ledger need it.
     val identity = group?.let { identityOf(stored, it) }
 
+    // Asked on the way in, once, because nothing on the screen can answer "am I owed?" until it
+    // is answered. It is not a toll gate: the sheet's own "Not now" and "Nobody" both leave the
+    // person on the expenses they came for, and the group's settings can ask again at any time.
+    // `asked` keeps a dismissal from reopening it while this visit lasts.
+    var identityAsked by remember(groupId) { mutableStateOf(false) }
+    LaunchedEffect(group?.id, stored, identity) {
+        val loaded = group ?: return@LaunchedEffect
+        // A group the list has not registered yet has nowhere to keep the answer.
+        if (stored == null || identityAsked) return@LaunchedEffect
+        if (loaded.participants.isEmpty()) return@LaunchedEffect
+        // "Nobody" is an answer — a shared phone — so only a missing or stale one asks.
+        if (identity != null || stored.activeParticipant == ActiveParticipant.Nobody) {
+            return@LaunchedEffect
+        }
+        identityAsked = true
+        pickerOpen = true
+    }
+
     val openExpense: (String) -> Unit = { expenseId ->
         scope.launch {
             val expense = model.expense(expenseId) ?: return@launch

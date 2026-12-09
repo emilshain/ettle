@@ -31,8 +31,9 @@ import io.github.emilshain.ettle.ui.theme.SpliitType
 /**
  * "Who are you in this group?" — asked once per group, answered locally.
  *
- * The web app asks this in a modal the first time a group is opened. This one is offered beside
- * the answer it unlocks (the group's information), not as a toll gate on the way to expenses.
+ * The group screen opens this once when a group is opened without an answer. It is not a toll
+ * gate on the way to expenses: "Not now", a swipe down and "Nobody" all leave the person where
+ * they were, and the group's settings offer the same question again.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -96,7 +97,7 @@ fun ActiveUserPickerSheet(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
             ) {
-                Text("Cancel")
+                Text("Not now")
             }
         }
     }
