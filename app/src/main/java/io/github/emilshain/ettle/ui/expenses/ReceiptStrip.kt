@@ -1,9 +1,10 @@
 package io.github.emilshain.ettle.ui.expenses
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
@@ -11,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,12 +53,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -75,6 +81,7 @@ import io.github.emilshain.ettle.ui.theme.SpliitMotion
 import io.github.emilshain.ettle.ui.theme.SpliitType
 import io.github.emilshain.ettle.ui.theme.pressScale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -120,13 +127,6 @@ private const val SquareCornersZoom = 1.5f
  */
 @Composable
 fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismiss: () -> Unit) {
-    var opened by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { opened = true }
-    val scrimAlpha by animateFloatAsState(
-        targetValue = if (opened) 0.32f else 0f,
-        animationSpec = SpliitMotion.effectsDefault(),
-        label = "receipt scrim",
-    )
     if (documents.isEmpty()) return
     val start = initialIndex.coerceIn(0, documents.lastIndex)
     val pagerState = rememberPagerState(initialPage = start) { documents.size }
@@ -137,7 +137,7 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
     ) {
         Box(
             modifier = Modifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.scrim.copy(alpha = scrimAlpha)),
+                .background(MaterialTheme.colorScheme.scrim),
             contentAlignment = Alignment.Center,
         ) {
             HorizontalPager(
@@ -174,7 +174,7 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
 
             FilledTonalIconButton(
                 onClick = onDismiss,
-                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 16.dp),
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 8.dp, start = 16.dp),
             ) {
                 Icon(Icons.Outlined.Close, contentDescription = "Close receipt")
             }
@@ -184,46 +184,49 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
 
 @Composable
 private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
-    var targetScale by remember(document.id) { mutableFloatStateOf(1f) }
-    var targetOffset by remember(document.id) { mutableStateOf(Offset.Zero) }
-    var containerSize by remember(document.id) { mutableStateOf(IntSize.Zero) }
-    // Off-screen pages come back unzoomed, so a receipt is only ever zoomed while it is read.
+    val scope = rememberCoroutineScope()
+    // Zoom and pan are plain state read only inside the drawing layer, so a pinch redraws that
+    // layer without recomposing and without a new layout. That is what keeps a large photograph
+    // light on a slow phone. A double-tap still animates, by writing the state frame by frame.
+    var zoom by remember(document.id) { mutableFloatStateOf(1f) }
+    var pan by remember(document.id) { mutableStateOf(Offset.Zero) }
+    var cardSize by remember(document.id) { mutableStateOf(IntSize.Zero) }
+    var squareCorners by remember(document.id) { mutableStateOf(false) }
+
+    // Off-screen pages come back at the fit, so a receipt is only zoomed while it is read.
     LaunchedEffect(current) {
         if (!current) {
-            targetScale = 1f
-            targetOffset = Offset.Zero
+            zoom = 1f
+            pan = Offset.Zero
         }
     }
-    val scale by animateFloatAsState(
-        targetValue = targetScale,
-        animationSpec = SpliitMotion.spatialFast(),
-        label = "receipt zoom",
-    )
-    val offset by animateOffsetAsState(
-        targetValue = targetOffset,
-        animationSpec = SpliitMotion.spatialFast(),
-        label = "receipt pan",
-    )
+    // The shape changes only when the zoom crosses the line, so the card recomposes once per
+    // crossing rather than on every frame of the pinch.
+    LaunchedEffect(document.id) {
+        snapshotFlow { zoom >= SquareCornersZoom }
+            .distinctUntilChanged()
+            .collect { squareCorners = it }
+    }
+    // A spring driving a corner must not bounce below zero: Compose throws on a negative corner
+    // size. Critically damped, and floored at zero as a second guard.
     val corner by animateDpAsState(
-        targetValue = when {
-            scale <= 1f -> SpliitDimens.CardCorner
-            scale >= SquareCornersZoom -> 0.dp
-            else -> SpliitDimens.CardCorner * (1f - (scale - 1f) / (SquareCornersZoom - 1f))
-        },
-        animationSpec = SpliitMotion.spatialFast(),
+        targetValue = if (squareCorners) 0.dp else SpliitDimens.CardCorner,
+        animationSpec = SpliitMotion.resize(),
         label = "receipt corner",
     )
-    val shape = RoundedCornerShape(corner)
+    val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
 
-    fun clampOffset(value: Offset, zoom: Float): Offset {
-        if (zoom <= 1.01f) return Offset.Zero
-        val limit = 1200f * (zoom - 1f)
-        return Offset(value.x.coerceIn(-limit, limit), value.y.coerceIn(-limit, limit))
+    // The photograph may move only as far as its own edge allows, so no blank gap appears
+    // beside it however it is pushed. At the fit it does not move at all.
+    fun held(value: Offset, atScale: Float): Offset {
+        if (atScale <= 1.001f) return Offset.Zero
+        val maxX = cardSize.width * (atScale - 1f) / 2f
+        val maxY = cardSize.height * (atScale - 1f) / 2f
+        return Offset(value.x.coerceIn(-maxX, maxX), value.y.coerceIn(-maxY, maxY))
     }
 
-
     Box(
-        modifier = Modifier.fillMaxSize().onSizeChanged { containerSize = it },
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
         OutlinedCard(
@@ -243,11 +246,12 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
                         4f / 3f
                     },
                 )
+                .onSizeChanged { cardSize = it }
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = offset.x
-                    translationY = offset.y
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = pan.x
+                    translationY = pan.y
                 },
         ) {
             AsyncImage(
@@ -257,70 +261,122 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
                 modifier = Modifier.fillMaxSize()
                     .clip(shape)
                     .pointerInput(document.url) {
-                        // One owner per gesture. A second finger, or a photo already zoomed,
-                        // makes this the owner: pinch and pan run here and are consumed. One
-                        // finger on a photo at rest consumes nothing, so the pager keeps the
-                        // swipe. Double-tap reads the same stream and zooms to the tap.
-                        var zoomed by androidx.compose.runtime.mutableStateOf(false)
+                        // One owner per gesture. A second finger, or a photograph already
+                        // zoomed, makes this the owner: pinch and pan run here and are
+                        // consumed. One finger on the fit consumes nothing, so the pager keeps
+                        // the swipe. Double-tap reads the same stream and zooms to the tap.
+                        var downTime = 0L
+                        var downPos = Offset.Zero
                         var lastTapTime = 0L
                         var lastTapPos = Offset.Zero
-                        var downPos = Offset.Zero
-                        var downTime = 0L
-                        var pinchCentroid = Offset.Zero
                         var pinchDistance = 0f
+                        var pinchCentre = Offset.Zero
+                        var pinched = false
+                        // How far the finger has travelled since it went down: a swipe must not
+                        // be read as the second tap of a double-tap.
+                        var travelled = 0f
+
+                        fun forgetPinch() {
+                            pinched = false
+                            pinchDistance = 0f
+                            pinchCentre = Offset.Zero
+                            travelled = 0f
+                        }
+
                         awaitPointerEventScope {
                             while (true) {
-                                val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main)
+                                val event = awaitPointerEvent(PointerEventPass.Main)
                                 val changes = event.changes
                                 val pressed = changes.filter { it.pressed }
                                 val now = changes.firstOrNull()?.uptimeMillis ?: 0L
-                                if (pressed.size >= 2) zoomed = true
+
                                 if (pressed.isEmpty()) {
-                                    // Lift: maybe a double-tap.
-                                    if (downTime > 0L && now - downTime < 300L) {
-                                        if (now - lastTapTime < 350L && (downPos - lastTapPos).getDistance() < 120f) {
-                                            if (targetScale > 1.01f) {
-                                                targetScale = 1f; targetOffset = Offset.Zero
-                                            } else {
-                                                val center = Offset(size.width / 2f, size.height / 2f)
-                                                val z = DoubleTapReceiptZoom
-                                                targetScale = z
-                                                targetOffset = clampOffset(Offset((downPos.x - center.x) * (1f - z), (downPos.y - center.y) * (1f - z)), z)
+                                    // A lift. Two taps close in time and place zoom in or out.
+                                    if (!pinched && travelled < 40f &&
+                                        downTime > 0L && now - downTime < 300L
+                                    ) {
+                                        if (now - lastTapTime < 350L &&
+                                            (downPos - lastTapPos).getDistance() < 120f
+                                        ) {
+                                            val target =
+                                                if (zoom > 1.01f) 1f else DoubleTapReceiptZoom
+                                            val centre = Offset(size.width / 2f, size.height / 2f)
+                                            val tap = downPos
+                                            scope.launch {
+                                                val step = Animatable(zoom)
+                                                step.animateTo(target, SpliitMotion.resize()) {
+                                                    zoom = value
+                                                }
+                                                val place = if (target <= 1f) {
+                                                    Offset.Zero
+                                                } else {
+                                                    held(
+                                                        Offset(
+                                                            (tap.x - centre.x) * (1f - target),
+                                                            (tap.y - centre.y) * (1f - target),
+                                                        ),
+                                                        target,
+                                                    )
+                                                }
+                                                val slide = Animatable(pan, Offset.VectorConverter)
+                                                slide.animateTo(place, SpliitMotion.resize()) {
+                                                    pan = value
+                                                }
                                             }
                                             lastTapTime = 0L
                                         } else {
-                                            lastTapTime = now; lastTapPos = downPos
+                                            lastTapTime = now
+                                            lastTapPos = downPos
                                         }
                                     }
-                                    zoomed = false; downTime = 0L; pinchDistance = 0f
+                                    downTime = 0L
+                                    forgetPinch()
                                     continue
                                 }
-                                if (pressed.size == 1 && changes.any { !it.previousPressed && it.pressed }) {
-                                    downPos = pressed[0].position; downTime = now
+
+                                if (pressed.size >= 2) pinched = true
+                                if (changes.any { !it.previousPressed && it.pressed }) {
+                                    downPos = pressed.first().position
+                                    downTime = now
                                 }
-                                if (zoomed || targetScale > 1.01f) {
-                                    if (pressed.size >= 2) {
-                                        val c = Offset((pressed[0].position.x + pressed[1].position.x) / 2f, (pressed[0].position.y + pressed[1].position.y) / 2f)
-                                        val d = (pressed[0].position - pressed[1].position).getDistance()
-                                        if (pinchDistance > 0f && d > 0f) {
-                                            val next = (targetScale * (d / pinchDistance)).coerceIn(1f, MaxReceiptZoom)
-                                            targetScale = next
-                                        }
-                                        if (pinchCentroid != Offset.Zero) {
-                                            targetOffset = clampOffset(targetOffset + (c - pinchCentroid), targetScale)
-                                        }
-                                        pinchCentroid = c; pinchDistance = d
-                                    } else if (pressed.size == 1 && pinchCentroid != Offset.Zero) {
-                                        targetOffset = clampOffset(targetOffset + (pressed[0].position - pinchCentroid), targetScale)
-                                        pinchCentroid = pressed[0].position
-                                    } else if (pressed.size == 1) {
-                                        pinchCentroid = pressed[0].position
+
+                                if (pressed.size >= 2) {
+                                    val centre = Offset(
+                                        (pressed[0].position.x + pressed[1].position.x) / 2f,
+                                        (pressed[0].position.y + pressed[1].position.y) / 2f,
+                                    )
+                                    val spread =
+                                        (pressed[0].position - pressed[1].position).getDistance()
+                                    if (pinchDistance > 0f && spread > 0f) {
+                                        // Never below the size it opened at: the fit is the floor.
+                                        val next = (zoom * (spread / pinchDistance))
+                                            .coerceIn(1f, MaxReceiptZoom)
+                                        zoom = next
+                                        pan = held(pan, next)
                                     }
-                                    if (pressed.size >= 2) {
-                                        val c2 = Offset((pressed[0].position.x + pressed[1].position.x) / 2f, (pressed[0].position.y + pressed[1].position.y) / 2f)
-                                        pinchCentroid = c2
+                                    if (pinchCentre != Offset.Zero) {
+                                        pan = held(pan + (centre - pinchCentre), zoom)
                                     }
+                                    pinchDistance = spread
+                                    pinchCentre = centre
                                     changes.forEach { it.consume() }
+                                } else if (zoom > 1.001f) {
+                                    // Zoomed in: one finger moves the photograph, and the pager
+                                    // must not take the swipe.
+                                    if (pinchCentre != Offset.Zero) {
+                                        pan = held(pan + (pressed[0].position - pinchCentre), zoom)
+                                        travelled += (pressed[0].position - pinchCentre)
+                                            .getDistance()
+                                    }
+                                    pinchCentre = pressed[0].position
+                                    changes.forEach { it.consume() }
+                                } else {
+                                    // At the fit a swipe belongs to the pager: nothing is consumed.
+                                    if (pinchCentre != Offset.Zero) {
+                                        travelled += (pressed[0].position - pinchCentre)
+                                            .getDistance()
+                                    }
+                                    pinchCentre = pressed[0].position
                                 }
                             }
                         }
@@ -367,8 +423,10 @@ fun ReorderableReceiptRow(
         if (order != documents) onReorder(order)
     }
 
+    // More receipts than fit stay reachable: the row scrolls sideways. A long hold still
+    // reorders instead of scrolling, because the hold takes the drag before the row moves.
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items.forEachIndexed { index, document ->

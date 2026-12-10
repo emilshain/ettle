@@ -108,6 +108,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
+ * The most receipt photographs one expense may carry.
+ *
+ * Spliit's web app caps the list at 100 documents per expense, so this form stops at the same
+ * number: past it the server would refuse the whole save, not just the extra photographs.
+ */
+private const val MaxReceiptsPerExpense = 100
+
+/**
  * Creating and editing an expense — who paid, how much, and how it's divided.
  *
  * The split picker is four segments over one list of participants, as the reference draws it;
@@ -187,8 +195,14 @@ fun ExpenseFormSheet(
         receiptFailure = null
         scope.launch {
             val failures = mutableListOf<String>()
+            // What the expense can still hold. Anything past the cap is not read or sent.
+            val room = (MaxReceiptsPerExpense - draft.documents.size).coerceAtLeast(0)
+            val accepted = candidates.take(room)
+            if (accepted.size < candidates.size) {
+                failures += "An expense can hold up to $MaxReceiptsPerExpense receipt photos."
+            }
             try {
-                for (candidate in candidates) {
+                for (candidate in accepted) {
                     try {
                         val photo = withContext(Dispatchers.IO) {
                             ReceiptPhotos.read(context, candidate)
@@ -938,7 +952,16 @@ fun ExpenseFormSheet(
                         documents = draft.documents,
                         uploading = uploadingReceipt,
                         failure = receiptFailure,
-                        onAdd = { if (!uploadingReceipt) pickReceipt() },
+                        onAdd = {
+                            if (!uploadingReceipt) {
+                                if (draft.documents.size >= MaxReceiptsPerExpense) {
+                                    receiptFailure =
+                                        "An expense can hold up to $MaxReceiptsPerExpense receipt photos."
+                                } else {
+                                    pickReceipt()
+                                }
+                            }
+                        },
                         onRemove = { document ->
                             draft = draft.copy(
                                 documents = draft.documents.filterNot { it.id == document.id },
