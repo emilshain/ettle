@@ -80,8 +80,8 @@ fun ReceiptAttachments(
 
     Spacer(Modifier.height(2.dp))
 
-    // One row, reorderable by hold and move. The plus card always sits at the end.
-    ReorderableReceiptRow(
+    // One grid, reorderable by hold and move. The plus card always sits at the end.
+    ReorderableReceiptGrid(
         documents = documents,
         uploading = uploading,
         onReorder = onReorder,

@@ -14,13 +14,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,7 +37,6 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
@@ -105,16 +106,21 @@ import kotlinx.coroutines.launch
 
 /**
  * The receipts an expense carries, as the photographs themselves.
+ *
+ * The tiles wrap onto a new row when they run out of width, so a long strip of receipts stays
+ * on the page instead of running off its edge.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReceiptStrip(
     documents: List<ExpenseDocument>,
     onOpen: (ExpenseDocument) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         documents.forEach { document ->
             ReceiptTile(document = document, onClick = { onOpen(document) })
@@ -639,15 +645,17 @@ private fun ReceiptPage(
 }
 
 /**
- * The receipts on the edit form, in a row the reader can rearrange.
+ * The receipts on the edit form, in a grid the reader can rearrange.
  *
- * Holding a photograph still and moving it puts it where it is dropped. The other
- * photographs move aside on the app springs. Each photograph keeps its own remove button:
- * a short tap opens it, a long hold and move reorders it, and the small circle takes it
- * off. The plus card at the end adds more.
+ * Holding a photograph still and moving it puts it where it is dropped. While it is held, the
+ * other photographs step one place aside, so the card that takes the held card's previous
+ * place is already home when the card is let go and does not move during the settle. Each
+ * photograph keeps its own remove button: a short tap opens it, a long hold and move
+ * reorders it, and the small circle takes it off. The plus card at the end adds more.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ReorderableReceiptRow(
+fun ReorderableReceiptGrid(
     documents: List<ExpenseDocument>,
     uploading: Boolean,
     onReorder: (List<ExpenseDocument>) -> Unit,
@@ -677,8 +685,7 @@ fun ReorderableReceiptRow(
     var motion by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     // Each card sits in a 96dp cell with 6dp of air around it. That air is what lets a lifted
-    // card grow and show a shadow inside the row, instead of being cut off by the row's edge:
-    // the row scrolls, and a scroll clips whatever leaves its bounds.
+    // card grow and show a shadow inside the grid, instead of being cut off by the grid's edge.
     val cellWidth = 96.dp
     val entryWidthPx = with(LocalDensity.current) { cellWidth.toPx() }
     val liftShape = RoundedCornerShape(SpliitDimens.TileCorner)
@@ -705,13 +712,28 @@ fun ReorderableReceiptRow(
         }
     }
 
-    // The list itself does not change during the drag: only where the held card is drawn does.
-    // Moving the list on every pixel would restart the drag under the finger, which is what
-    // made a reorder feel like it fought the hand. The list moves once, on the drop.
-    // Cards do not step aside while the card is held: they keep their places, so that on the
-    // drop every card that has a new place — including the one that takes the held card's old
-    // place — glides there during the same settling motion, instead of arriving early and
-    // sitting still while the dropped card lands.
+    // While a card is held the cards between it and the drop point step one place out of the
+    // way, on the snappy spring, so a gap opens where the card will land. The card that ends
+    // up in the held card's previous place is therefore already in place when the list moves
+    // on the drop, and takes no part in the settle. The list itself does not change during
+    // the drag: moving it on every pixel would restart the drag under the finger.
+    fun stepAside(from: Int, to: Int) {
+        val lifted = items.getOrNull(from)?.id
+        glideTo(
+            targets = items.mapIndexedNotNull { index, document ->
+                if (document.id == lifted) {
+                    null
+                } else {
+                    document.id to when {
+                        to > from && index in (from + 1)..to -> -entryWidthPx
+                        to < from && index in to until from -> entryWidthPx
+                        else -> 0f
+                    }
+                }
+            }.toMap(),
+            spec = SpliitMotion.snappy(),
+        )
+    }
     fun drop() {
         val from = dragFrom
         val to = dragTo
@@ -755,11 +777,13 @@ fun ReorderableReceiptRow(
         }
     }
 
-    // More receipts than fit stay reachable: the row scrolls sideways. A long hold still
-    // reorders instead of scrolling, because the hold takes the drag before the row moves.
-    Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    // Tiles wrap onto a new row when they run out of width instead of running off the edge.
+    // The whole grid is decorated as one card, so a tile lifted out of it reads against a
+    // surface rather than floating over the form, and the form's own scroll carries it.
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(0.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         items.forEach { document ->
             val isDragging = draggingId == document.id
@@ -797,7 +821,11 @@ fun ReorderableReceiptRow(
                                     change.consume()
                                     dragX += dragAmount.x
                                     val steps = (dragX / entryWidthPx).roundToInt()
-                                    dragTo = (dragFrom + steps).coerceIn(0, items.lastIndex)
+                                    val next = (dragFrom + steps).coerceIn(0, items.lastIndex)
+                                    if (next != dragTo) {
+                                        dragTo = next
+                                        stepAside(dragFrom, next)
+                                    }
                                 },
                                 onDragEnd = { drop() },
                                 onDragCancel = { drop() },
@@ -806,7 +834,9 @@ fun ReorderableReceiptRow(
                     contentAlignment = Alignment.Center,
                 ) {
                     // The lift and its shadow belong to the tile, not to the cell, so the
-                    // shadow follows the photograph and never the 6dp of air around it.
+                    // shadow follows the photograph and never the 6dp of air around it. The
+                    // held card drops its rounded corners and gains a plain outline, so a
+                    // long press reads the same way everywhere: this card is in your hand.
                     Box(
                         modifier = Modifier
                             .size(84.dp)
@@ -817,6 +847,12 @@ fun ReorderableReceiptRow(
                                 shape = liftShape
                             },
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer { alpha = lift }
+                                .border(2.dp, MaterialTheme.colorScheme.outline),
+                        )
                         ReceiptThumbnailEdit(
                             document = document,
                             onRemove = { onRemove(document) },
