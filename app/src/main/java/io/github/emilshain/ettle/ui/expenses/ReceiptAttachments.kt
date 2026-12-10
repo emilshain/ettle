@@ -58,15 +58,29 @@ fun ReceiptAttachments(
     onReorder: (List<ExpenseDocument>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = "Receipts",
-        style = SpliitType.SectionHeader,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
+    // The heading is a form heading, like "Paid for": the title on the left, the fact that
+    // matters on the same line, in the same 13sp. The count is this section's "Select all",
+    // which is what makes it read as one more part of the form rather than a label dropped in.
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = "Receipts",
+            style = SpliitType.SectionHeader,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.weight(1f))
+        if (documents.isNotEmpty()) {
+            Text(
+                text = if (documents.size == 1) "1 photo" else "${documents.size} photos",
+                style = SpliitType.Secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 
-    // A little air between the heading and the photographs, so the title does not sit on
-    // the top edge of the strip.
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(2.dp))
 
     // One row, reorderable by hold and move. The plus card always sits at the end.
     ReorderableReceiptRow(

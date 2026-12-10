@@ -4,7 +4,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -12,7 +11,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
@@ -668,38 +666,68 @@ fun ReorderableReceiptRow(
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragFrom by remember { mutableIntStateOf(-1) }
     var dragTo by remember { mutableIntStateOf(-1) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
-    val entryWidthPx = with(LocalDensity.current) { (84.dp + 8.dp).toPx() }
+    var dragX by remember { mutableFloatStateOf(0f) }
+    // A card that has been let go still has part of a slot to travel. It keeps moving on a
+    // spring instead of appearing in its new place, which is what made a drop look like a cut.
+    var settlingId by remember { mutableStateOf<String?>(null) }
+    var settleStart by remember { mutableFloatStateOf(0f) }
+    var settleRunning by remember { mutableStateOf(false) }
+    val settle = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    // Each card sits in a 96dp cell with 6dp of air around it. That air is what lets a lifted
+    // card grow and show a shadow inside the row, instead of being cut off by the row's edge:
+    // the row scrolls, and a scroll clips whatever leaves its bounds.
+    val cellWidth = 96.dp
+    val entryWidthPx = with(LocalDensity.current) { cellWidth.toPx() }
     val liftShape = RoundedCornerShape(SpliitDimens.TileCorner)
 
     // The list itself does not change during the drag: only where each card is drawn does.
     // Moving the list on every pixel would restart the drag under the finger, which is what
-    // made a reorder feel like it fought the hand. On drop the card is moved once.
+    // made a reorder feel like it fought the hand. On drop the card is moved once, and the
+    // part of a slot it had not reached is animated away on the spring.
     fun drop() {
         val from = dragFrom
         val to = dragTo
-        if (from in items.indices && to in items.indices && from != to) {
+        val dragged = items.getOrNull(from)
+        val travelled = dragX
+        draggingId = null
+        dragFrom = -1
+        dragTo = -1
+        dragX = 0f
+        if (dragged == null) return
+        val target = if (to in items.indices) to else from
+        if (target != from) {
             val order = items.toMutableList()
-            val moved = order.removeAt(from)
-            order.add(to, moved)
+            order.removeAt(from)
+            order.add(target, dragged)
             items.clear()
             items.addAll(order)
             onReorder(order)
         }
-        draggingId = null
-        dragFrom = -1
-        dragTo = -1
-        dragOffset = 0f
+        // Where the card was under the finger, less where its slot now is.
+        val residual = travelled - (target - from) * entryWidthPx
+        if (abs(residual) < 0.5f) return
+        settleStart = residual
+        settlingId = dragged.id
+        settleRunning = false
+        scope.launch {
+            settle.snapTo(residual)
+            settleRunning = true
+            settle.animateTo(0f, SpliitMotion.snappy())
+            settleRunning = false
+            if (settlingId == dragged.id) settlingId = null
+        }
     }
 
     // More receipts than fit stay reachable: the row scrolls sideways. A long hold still
     // reorders instead of scrolling, because the hold takes the drag before the row moves.
     Row(
         modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         items.forEachIndexed { index, document ->
             val isDragging = draggingId == document.id
+            val isSettling = settlingId == document.id
             // The cards between the start and the drop point step one place out of the way.
             val restingShift = when {
                 dragFrom < 0 -> 0f
@@ -708,71 +736,84 @@ fun ReorderableReceiptRow(
                 else -> 0f
             }
             val shift by animateFloatAsState(
-                targetValue = if (isDragging) 0f else restingShift,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
+                targetValue = if (isDragging || isSettling) 0f else restingShift,
+                animationSpec = SpliitMotion.snappy(),
                 label = "receipt shift",
             )
             val lift by animateFloatAsState(
                 targetValue = if (isDragging) 1f else 0f,
-                animationSpec = SpliitMotion.resize(),
+                animationSpec = SpliitMotion.snappy(),
                 label = "receipt lift",
             )
+            val x = when {
+                isDragging -> dragX
+                isSettling -> if (settleRunning) settle.value else settleStart
+                else -> shift
+            }
             key(document.id) {
                 Box(
                     modifier = Modifier
-                        .zIndex(if (isDragging) 1f else 0f)
-                        .offset {
-                            IntOffset(
-                                ((if (isDragging) dragOffset else 0f) + shift).roundToInt(),
-                                0,
-                            )
-                        }
-                        .graphicsLayer {
-                            scaleX = 1f + 0.05f * lift
-                            scaleY = 1f + 0.05f * lift
-                            shadowElevation = 14f * lift
-                            this.shape = liftShape
-                        }
+                        .size(cellWidth)
+                        .zIndex(if (isDragging || isSettling) 1f else 0f)
+                        .offset { IntOffset(x.roundToInt(), 0) }
                         .semantics { contentDescription = "Receipt photo, hold and move to reorder" }
                         .pointerInput(document.id) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
+                                    settlingId = null
+                                    settleRunning = false
                                     dragFrom = items.indexOfFirst { it.id == document.id }
                                     dragTo = dragFrom
-                                    dragOffset = 0f
+                                    dragX = 0f
                                     draggingId = document.id
                                 },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
-                                    dragOffset += dragAmount.x
-                                    val steps = (dragOffset / entryWidthPx).roundToInt()
+                                    dragX += dragAmount.x
+                                    val steps = (dragX / entryWidthPx).roundToInt()
                                     dragTo = (dragFrom + steps).coerceIn(0, items.lastIndex)
                                 },
                                 onDragEnd = { drop() },
                                 onDragCancel = { drop() },
                             )
                         },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    ReceiptThumbnailEdit(
-                        document = document,
-                        elevated = isDragging,
-                        onRemove = { onRemove(document) },
-                        onOpen = { onOpen(document) },
-                    )
+                    // The lift and its shadow belong to the tile, not to the cell, so the
+                    // shadow follows the photograph and never the 6dp of air around it.
+                    Box(
+                        modifier = Modifier
+                            .size(84.dp)
+                            .graphicsLayer {
+                                scaleX = 1f + 0.04f * lift
+                                scaleY = 1f + 0.04f * lift
+                                shadowElevation = 4f * lift
+                                shape = liftShape
+                            },
+                    ) {
+                        ReceiptThumbnailEdit(
+                            document = document,
+                            onRemove = { onRemove(document) },
+                            onOpen = { onOpen(document) },
+                        )
+                    }
                 }
             }
         }
-        AddReceiptCard(uploading = uploading, onAdd = onAdd)
+        Box(
+            modifier = Modifier.size(cellWidth),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(84.dp)) {
+                AddReceiptCard(uploading = uploading, onAdd = onAdd)
+            }
+        }
     }
 }
 
 @Composable
 private fun ReceiptThumbnailEdit(
     document: ExpenseDocument,
-    elevated: Boolean,
     onRemove: () -> Unit,
     onOpen: () -> Unit,
 ) {
@@ -792,17 +833,6 @@ private fun ReceiptThumbnailEdit(
                 contentDescription = "Receipt photo",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.clip(shape),
-            )
-        }
-
-        // A lifted card is marked by a line on top of the picture. The surface border alone
-        // was behind the photo, so the lift had no visible highlight at all.
-        if (elevated) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(shape)
-                    .border(2.dp, MaterialTheme.colorScheme.primary, shape),
             )
         }
 
