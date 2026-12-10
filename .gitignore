@@ -34,6 +34,8 @@ Thumbs.db
 # Local machine's run loop
 /run-local.sh
 /run-local.cmd
+/run-local-api34.sh
+/run-local-api34.cmd
 
 # Gradle build output
 /dist/
