@@ -448,6 +448,14 @@ private fun BalanceRow(
     }
 }
 
+/**
+ * The balance, as a bar that grows out of the centre rule: owed to the right, owing to the left.
+ *
+ * The web draws the same thing in `balances-list.tsx`, with the bar pinned to the centre of a
+ * two-column row. Pinned to the ends it read wrong: a small balance sat flush against the edge
+ * and a large one was measured from the same edge, so the centre the bars are about was only a
+ * hairline.
+ */
 @Composable
 private fun DivergingBar(fraction: Float, total: Int) {
     val tint = when {
@@ -455,8 +463,46 @@ private fun DivergingBar(fraction: Float, total: Int) {
         total < 0 -> LocalSpliitColors.current.moneyNegative
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    // Rounded at the outer end only, so the bar is visibly attached to the centre.
+    val shape = if (total > 0) {
+        RoundedCornerShape(0.dp, 50.dp, 50.dp, 0.dp)
+    } else {
+        RoundedCornerShape(50.dp, 0.dp, 0.dp, 50.dp)
+    }
+    val length = fraction.coerceIn(0.02f, 1f)
 
     Box(modifier = Modifier.fillMaxWidth().height(8.dp)) {
+        Row(Modifier.fillMaxSize()) {
+            // Each half is one direction's whole budget; the bar's length is the share of the
+            // biggest balance in the group.
+            Box(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (total < 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(length)
+                            .fillMaxHeight()
+                            .background(tint, shape),
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (total > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(length)
+                            .fillMaxHeight()
+                            .background(tint, shape),
+                    )
+                }
+            }
+        }
+        // The axis, drawn over the bars so the two directions meet on one line.
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -464,17 +510,6 @@ private fun DivergingBar(fraction: Float, total: Int) {
                 .fillMaxHeight()
                 .background(MaterialTheme.colorScheme.outlineVariant),
         )
-        if (total != 0) {
-            Box(
-                modifier = Modifier
-                    .align(if (total > 0) Alignment.CenterEnd else Alignment.CenterStart)
-                    // Half the width is one direction's whole budget; the bar's length is the
-                    // share of the biggest balance in the group.
-                    .fillMaxWidth(fraction = (fraction * 0.5f).coerceIn(0.01f, 0.5f))
-                    .fillMaxHeight()
-                    .background(tint, RoundedCornerShape(50)),
-            )
-        }
     }
 }
 
