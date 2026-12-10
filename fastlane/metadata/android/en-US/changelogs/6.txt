@@ -1,0 +1,3 @@
+Third beta of Ettle.
+
+Every icon is now drawn by the app itself, so nothing is fetched at runtime and the app is smaller. Receipt photos can be reordered by holding one and moving it, they wrap onto new rows, and the expense page shows a count card when more photos exist than the row holds; tap it to open the rest. Swipe a photo down to close the viewer. The balances chart shows each name in that person's colour. A row with a switch or a checkbox now answers a tap anywhere on it. Settings can check GitHub for a newer release and open its page. Page changes are faster and stay under 300 milliseconds.
