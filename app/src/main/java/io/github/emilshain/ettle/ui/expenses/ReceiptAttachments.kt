@@ -8,7 +8,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -62,6 +64,10 @@ fun ReceiptAttachments(
         color = MaterialTheme.colorScheme.onSurface,
     )
 
+    // A little air between the heading and the photographs, so the title does not sit on
+    // the top edge of the strip.
+    Spacer(Modifier.height(10.dp))
+
     // One row, reorderable by hold and move. The plus card always sits at the end.
     ReorderableReceiptRow(
         documents = documents,
@@ -89,7 +95,7 @@ private fun ReceiptThumbnail(document: ExpenseDocument, onRemove: () -> Unit, on
 
     Box(modifier = Modifier.size(84.dp)) {
         Surface(
-            modifier = Modifier.size(84.dp).clickable(onClick = onOpen),
+            modifier = Modifier.size(84.dp).clip(shape).clickable(onClick = onOpen),
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {

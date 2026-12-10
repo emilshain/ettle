@@ -14,13 +14,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -74,6 +72,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import io.github.emilshain.ettle.data.model.ExpenseDocument
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
@@ -225,27 +224,29 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
         return Offset(value.x.coerceIn(-maxX, maxX), value.y.coerceIn(-maxY, maxY))
     }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
+    // The picture is inset from the top, so the close button has scrim of its own and never
+    // sits on the receipt. The card is measured to fit the space that is left, so a tall photo
+    // cannot grow past the screen.
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = 72.dp, bottom = 48.dp, start = 16.dp, end = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val ratio = if (document.width > 0 && document.height > 0) {
+            document.width.toFloat() / document.height.toFloat()
+        } else {
+            4f / 3f
+        }
+        val cardWidth = minOf(maxWidth, maxHeight * ratio)
         OutlinedCard(
-            onClick = { },
-            enabled = false,
             shape = shape,
             colors = CardDefaults.outlinedCardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(
-                    if (document.width > 0 && document.height > 0) {
-                        document.width.toFloat() / document.height.toFloat()
-                    } else {
-                        4f / 3f
-                    },
-                )
+                .size(cardWidth, cardWidth / ratio)
                 .onSizeChanged { cardSize = it }
                 .graphicsLayer {
                     scaleX = zoom
@@ -269,8 +270,12 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
                         var downPos = Offset.Zero
                         var lastTapTime = 0L
                         var lastTapPos = Offset.Zero
+                        // The point between the fingers, and how far apart they were. Zoom is
+                        // worked out so the paper under that point stays under it: otherwise a
+                        // pinch at one edge throws the receipt off the screen.
                         var pinchDistance = 0f
-                        var pinchCentre = Offset.Zero
+                        var focus = Offset.Zero
+                        var fingerCount = 0
                         var pinched = false
                         // How far the finger has travelled since it went down: a swipe must not
                         // be read as the second tap of a double-tap.
@@ -279,7 +284,8 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
                         fun forgetPinch() {
                             pinched = false
                             pinchDistance = 0f
-                            pinchCentre = Offset.Zero
+                            focus = Offset.Zero
+                            fingerCount = 0
                             travelled = 0f
                         }
 
@@ -302,21 +308,23 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
                                                 if (zoom > 1.01f) 1f else DoubleTapReceiptZoom
                                             val centre = Offset(size.width / 2f, size.height / 2f)
                                             val tap = downPos
+                                            // Move the point that was tapped to where it was
+                                            // tapped, so the zoom follows the finger.
+                                            val place = if (target <= 1f) {
+                                                Offset.Zero
+                                            } else {
+                                                held(
+                                                    Offset(
+                                                        (tap.x - centre.x) * (1f - target),
+                                                        (tap.y - centre.y) * (1f - target),
+                                                    ),
+                                                    target,
+                                                )
+                                            }
                                             scope.launch {
                                                 val step = Animatable(zoom)
                                                 step.animateTo(target, SpliitMotion.resize()) {
                                                     zoom = value
-                                                }
-                                                val place = if (target <= 1f) {
-                                                    Offset.Zero
-                                                } else {
-                                                    held(
-                                                        Offset(
-                                                            (tap.x - centre.x) * (1f - target),
-                                                            (tap.y - centre.y) * (1f - target),
-                                                        ),
-                                                        target,
-                                                    )
                                                 }
                                                 val slide = Animatable(pan, Offset.VectorConverter)
                                                 slide.animateTo(place, SpliitMotion.resize()) {
@@ -334,10 +342,31 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
                                     continue
                                 }
 
-                                if (pressed.size >= 2) pinched = true
                                 if (changes.any { !it.previousPressed && it.pressed }) {
                                     downPos = pressed.first().position
                                     downTime = now
+                                }
+
+                                // A finger came down or left. The focus starts from the fingers
+                                // that are still there, so lifting one of a pinch does not
+                                // shove the photograph sideways.
+                                if (pressed.size != fingerCount) {
+                                    focus = if (pressed.size >= 2) {
+                                        Offset(
+                                            (pressed[0].position.x + pressed[1].position.x) / 2f,
+                                            (pressed[0].position.y + pressed[1].position.y) / 2f,
+                                        )
+                                    } else {
+                                        pressed[0].position
+                                    }
+                                    pinchDistance = if (pressed.size >= 2) {
+                                        (pressed[0].position - pressed[1].position).getDistance()
+                                    } else {
+                                        0f
+                                    }
+                                    fingerCount = pressed.size
+                                    if (pressed.size >= 2) pinched = true
+                                    continue
                                 }
 
                                 if (pressed.size >= 2) {
@@ -351,32 +380,39 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
                                         // Never below the size it opened at: the fit is the floor.
                                         val next = (zoom * (spread / pinchDistance))
                                             .coerceIn(1f, MaxReceiptZoom)
+                                        // Keep the paper under the fingers in place while the
+                                        // zoom changes: the scale grows about the card centre,
+                                        // so the pan has to move against that growth.
+                                        val growth = next / zoom
+                                        val middle = Offset(size.width / 2f, size.height / 2f)
+                                        pan = held(
+                                            pan * growth + (focus - middle) * (1f - growth),
+                                            next,
+                                        )
                                         zoom = next
-                                        pan = held(pan, next)
+                                        pinchDistance = spread
                                     }
-                                    if (pinchCentre != Offset.Zero) {
-                                        pan = held(pan + (centre - pinchCentre), zoom)
+                                    // Two fingers moving together carry the photograph with them.
+                                    if (focus != Offset.Zero) {
+                                        pan = held(pan + (centre - focus), zoom)
                                     }
-                                    pinchDistance = spread
-                                    pinchCentre = centre
+                                    focus = centre
                                     changes.forEach { it.consume() }
                                 } else if (zoom > 1.001f) {
                                     // Zoomed in: one finger moves the photograph, and the pager
                                     // must not take the swipe.
-                                    if (pinchCentre != Offset.Zero) {
-                                        pan = held(pan + (pressed[0].position - pinchCentre), zoom)
-                                        travelled += (pressed[0].position - pinchCentre)
-                                            .getDistance()
+                                    if (focus != Offset.Zero) {
+                                        pan = held(pan + (pressed[0].position - focus), zoom)
+                                        travelled += (pressed[0].position - focus).getDistance()
                                     }
-                                    pinchCentre = pressed[0].position
+                                    focus = pressed[0].position
                                     changes.forEach { it.consume() }
                                 } else {
                                     // At the fit a swipe belongs to the pager: nothing is consumed.
-                                    if (pinchCentre != Offset.Zero) {
-                                        travelled += (pressed[0].position - pinchCentre)
-                                            .getDistance()
+                                    if (focus != Offset.Zero) {
+                                        travelled += (pressed[0].position - focus).getDistance()
                                     }
-                                    pinchCentre = pressed[0].position
+                                    focus = pressed[0].position
                                 }
                             }
                         }
@@ -412,15 +448,30 @@ fun ReorderableReceiptRow(
         }
     }
     var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragFrom by remember { mutableIntStateOf(-1) }
+    var dragTo by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
-    var dragStartIndex by remember { mutableIntStateOf(0) }
     val entryWidthPx = with(LocalDensity.current) { (84.dp + 8.dp).toPx() }
+    val liftShape = RoundedCornerShape(SpliitDimens.TileCorner)
 
-    fun commit() {
-        val order = items.toList()
+    // The list itself does not change during the drag: only where each card is drawn does.
+    // Moving the list on every pixel would restart the drag under the finger, which is what
+    // made a reorder feel like it fought the hand. On drop the card is moved once.
+    fun drop() {
+        val from = dragFrom
+        val to = dragTo
+        if (from in items.indices && to in items.indices && from != to) {
+            val order = items.toMutableList()
+            val moved = order.removeAt(from)
+            order.add(to, moved)
+            items.clear()
+            items.addAll(order)
+            onReorder(order)
+        }
         draggingId = null
+        dragFrom = -1
+        dragTo = -1
         dragOffset = 0f
-        if (order != documents) onReorder(order)
     }
 
     // More receipts than fit stay reachable: the row scrolls sideways. A long hold still
@@ -431,52 +482,59 @@ fun ReorderableReceiptRow(
     ) {
         items.forEachIndexed { index, document ->
             val isDragging = draggingId == document.id
+            // The cards between the start and the drop point step one place out of the way.
+            val restingShift = when {
+                dragFrom < 0 -> 0f
+                dragTo > dragFrom && index in (dragFrom + 1)..dragTo -> -entryWidthPx
+                dragTo < dragFrom && index in dragTo until dragFrom -> entryWidthPx
+                else -> 0f
+            }
             val shift by animateFloatAsState(
-                targetValue = when {
-                    !isDragging -> 0f
-                    dragOffset == 0f -> 0f
-                    else -> {
-                        val steps = (dragOffset / entryWidthPx).roundToInt()
-                        (index.coerceIn(
-                            minOf(dragStartIndex, dragStartIndex + steps),
-                            maxOf(dragStartIndex, dragStartIndex + steps),
-                        ) - dragStartIndex).toFloat() * entryWidthPx
-                    }
-                },
+                targetValue = if (isDragging) 0f else restingShift,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioNoBouncy,
                     stiffness = Spring.StiffnessMediumLow,
                 ),
-                label = "receipt reorder",
+                label = "receipt shift",
+            )
+            val lift by animateFloatAsState(
+                targetValue = if (isDragging) 1f else 0f,
+                animationSpec = SpliitMotion.resize(),
+                label = "receipt lift",
             )
             key(document.id) {
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(((if (isDragging) dragOffset else 0f) + shift).roundToInt(), 0) }
-                        .graphicsLayer { if (isDragging) { scaleX = 1.06f; scaleY = 1.06f; shadowElevation = 12f } }
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .offset {
+                            IntOffset(
+                                ((if (isDragging) dragOffset else 0f) + shift).roundToInt(),
+                                0,
+                            )
+                        }
+                        .graphicsLayer {
+                            scaleX = 1f + 0.05f * lift
+                            scaleY = 1f + 0.05f * lift
+                            shadowElevation = 14f * lift
+                            this.shape = liftShape
+                        }
                         .semantics { contentDescription = "Receipt photo, hold and move to reorder" }
                         .pointerInput(document.id) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
-                                    draggingId = document.id
-                                    dragStartIndex = index
+                                    dragFrom = items.indexOfFirst { it.id == document.id }
+                                    dragTo = dragFrom
                                     dragOffset = 0f
+                                    draggingId = document.id
                                 },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
                                     dragOffset += dragAmount.x
                                     val steps = (dragOffset / entryWidthPx).roundToInt()
-                                    val target = (dragStartIndex + steps).coerceIn(0, items.lastIndex)
-                                    if (target != dragStartIndex) {
-                                        val moving = items[dragStartIndex]
-                                        items.removeAt(dragStartIndex)
-                                        items.add(target, moving)
-                                        dragStartIndex = target
-                                        dragOffset -= steps.toFloat() * entryWidthPx
-                                    }
+                                    dragTo = (dragFrom + steps).coerceIn(0, items.lastIndex)
                                 },
-                                onDragEnd = { commit() },
-                                onDragCancel = { commit() },
+                                onDragEnd = { drop() },
+                                onDragCancel = { drop() },
                             )
                         },
                 ) {
@@ -505,16 +563,28 @@ private fun ReceiptThumbnailEdit(
 
     Box(modifier = Modifier.size(84.dp)) {
         Surface(
-            modifier = Modifier.size(84.dp).clickable(onClick = onOpen),
+            // The clip comes before the click, so the ripple is cut to the card's corners
+            // instead of spilling out as a square.
+            modifier = Modifier.size(84.dp).clip(shape).clickable(onClick = onOpen),
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            border = if (elevated) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         ) {
             AsyncImage(
                 model = document.url,
                 contentDescription = "Receipt photo",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.clip(shape),
+            )
+        }
+
+        // A lifted card is marked by a line on top of the picture. The surface border alone
+        // was behind the photo, so the lift had no visible highlight at all.
+        if (elevated) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(shape)
+                    .border(2.dp, MaterialTheme.colorScheme.primary, shape),
             )
         }
 
@@ -549,6 +619,7 @@ private fun AddReceiptCard(uploading: Boolean, onAdd: () -> Unit) {
     val shape = RoundedCornerShape(SpliitDimens.TileCorner)
     Surface(
         modifier = Modifier.size(84.dp)
+            .clip(shape)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = !uploading, onClick = onAdd)
             .pressScale(interaction, pressedScale = 0.94f),
         shape = shape,
@@ -575,6 +646,7 @@ private fun ReceiptTile(document: ExpenseDocument, onClick: () -> Unit) {
     val shape = RoundedCornerShape(SpliitDimens.TileCorner)
     Surface(
         modifier = Modifier.size(76.dp)
+            .clip(shape)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
             .pressScale(interaction, pressedScale = 0.94f),
         shape = shape,

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
@@ -972,7 +973,11 @@ fun ExpenseFormSheet(
                     )
                 }
 
+                // Deleting the whole expense is a different, heavier act than removing one
+                // photograph. A rule and a gap keep it out of the receipts block.
                 if (editing != null) {
+                    HorizontalDivider(modifier = Modifier.padding(top = 20.dp))
+                    Spacer(Modifier.height(8.dp))
                     TextButton(
                         onClick = {
                             scope.launch {
