@@ -31,6 +31,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import io.github.emilshain.ettle.AppContainer
 import io.github.emilshain.ettle.data.local.AppearancePalette
 import io.github.emilshain.ettle.data.local.ThemeChoice
+import io.github.emilshain.ettle.data.remote.UpdateCheck
 import io.github.emilshain.ettle.domain.Donations
 import io.github.emilshain.ettle.domain.ServerInstance
 import io.github.emilshain.ettle.ui.theme.PaletteTemplates
@@ -153,6 +157,11 @@ private fun SettingsPage(
 ) {
     val theme by container.appearance.theme.collectAsState(initial = ThemeChoice.System)
     val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Default)
+    val autoCheck by container.updates.autoCheck.collectAsState(initial = true)
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var checking by remember { mutableStateOf(false) }
+    var outcome by remember { mutableStateOf<UpdateCheck?>(null) }
 
     // Four things to open, and a heading over each of them would be a second name for a row
     // that already has one. The gap between stacks is what tells them apart.
@@ -198,6 +207,57 @@ private fun SettingsPage(
         SettingsSection(null) {
             SettingsRow(
                 first = true,
+                last = false,
+                icon = Symbols.Download,
+                title = "Check for updates",
+                subtitle = when {
+                    checking -> "Asking GitHub…"
+                    outcome is UpdateCheck.Available ->
+                        "Version ${(outcome as UpdateCheck.Available).version} is available"
+                    outcome is UpdateCheck.UpToDate -> "You're on the latest version"
+                    outcome is UpdateCheck.NoReleases -> "No release published yet"
+                    outcome is UpdateCheck.Unreachable -> "Couldn't reach GitHub"
+                    else -> "You have version ${container.appVersion}"
+                },
+                // A check is an action, so the row takes a spinner while it runs rather than
+                // a chevron that promises a page.
+                showsChevron = false,
+                trailing = if (checking) {
+                    { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
+                } else {
+                    null
+                },
+                onClick = {
+                    if (!checking) {
+                        scope.launch {
+                            checking = true
+                            outcome = container.checkForUpdates()
+                            checking = false
+                        }
+                    }
+                },
+            )
+            SettingsRow(
+                first = false,
+                last = true,
+                icon = Symbols.NewReleases,
+                title = "Check automatically",
+                subtitle = "Ask GitHub once a day when the app opens",
+                onClick = { scope.launch { container.updates.setAutoCheck(!autoCheck) } },
+                trailing = {
+                    Switch(
+                        checked = autoCheck,
+                        onCheckedChange = { enabled ->
+                            scope.launch { container.updates.setAutoCheck(enabled) }
+                        },
+                    )
+                },
+            )
+        }
+
+        SettingsSection(null) {
+            SettingsRow(
+                first = true,
                 last = true,
                 icon = Symbols.Info,
                 title = "About Ettle",
@@ -205,6 +265,54 @@ private fun SettingsPage(
                 onClick = onOpenAbout,
             )
         }
+    }
+
+    // The answer to a check, said once. Up to date is worth confirming; a newer release gets
+    // its page opened here, and the installer is still F-Droid's or the phone's.
+    outcome?.let { result ->
+        val available = result as? UpdateCheck.Available
+        AlertDialog(
+            onDismissRequest = { outcome = null },
+            icon = { Icon(Symbols.NewReleases, contentDescription = null) },
+            title = {
+                Text(
+                    when {
+                        available != null -> "Update available"
+                        result is UpdateCheck.UpToDate -> "You're up to date"
+                        result is UpdateCheck.NoReleases -> "No release published yet"
+                        else -> "Couldn't check for updates"
+                    },
+                )
+            },
+            text = {
+                Text(
+                    when {
+                        available != null -> "Ettle ${available.version} is on GitHub. " +
+                            "You have ${container.appVersion}."
+                        result is UpdateCheck.UpToDate -> "Ettle ${container.appVersion} is the " +
+                            "newest version published."
+                        result is UpdateCheck.NoReleases -> "This build came from the source. " +
+                            "GitHub has no release to compare it with yet."
+                        else -> "GitHub didn't answer. Check your connection and try again."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (available != null) openLink(context, available.pageUrl)
+                        outcome = null
+                    },
+                ) {
+                    Text(if (available != null) "See release" else "OK")
+                }
+            },
+            dismissButton = if (available != null) {
+                { TextButton(onClick = { outcome = null }) { Text("Later") } }
+            } else {
+                null
+            },
+        )
     }
 }
 

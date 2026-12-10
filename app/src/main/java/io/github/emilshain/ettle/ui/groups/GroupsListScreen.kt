@@ -1,5 +1,7 @@
 package io.github.emilshain.ettle.ui.groups
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -90,6 +92,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -179,6 +182,25 @@ fun GroupsListScreen(
     // rather than opens, the way a file list on Drive behaves.
     val selection = remember { SelectionState() }
     LaunchedEffect(model) { model.start() }
+
+    // A newer release found by the daily check is offered once on this screen's own bar. The
+    // release page opens in the browser; installing it stays F-Droid's job or the phone's.
+    val availableUpdate by container.availableUpdate.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(availableUpdate) {
+        val update = availableUpdate ?: return@LaunchedEffect
+        val result = undoHost.showSnackbar(
+            message = "Ettle ${update.version} is available",
+            actionLabel = "See release",
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.pageUrl)))
+            }
+        }
+        container.dismissAvailableUpdate()
+    }
 
     // A search narrows the list a selection is made from, so the two run together: picking some
     // groups and then typing to find one more is one job, not two. The query is only dropped when

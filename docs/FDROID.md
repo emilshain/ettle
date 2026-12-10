@@ -25,7 +25,9 @@ These are the things F-Droid reads statically from the repository — it does no
    new listing: the previous one cannot be upgraded over.
 4. **FOSS only.** Every dependency is Apache-2.0 or MIT — Compose, AndroidX, OkHttp, Coil,
    kotlinx-serialization, material-kolor. No Play Services, no Firebase, no Crashlytics, no ads, no
-   analytics, no self-update. A proprietary SDK would block the listing outright.
+   analytics, no self-update. A proprietary SDK would block the listing outright. The update check
+   reads GitHub's public release page and opens it in a browser; it never downloads or installs an
+   APK, so F-Droid stays the installer.
 5. **An open-source licence**, already in [`LICENSE`](../LICENSE) (MIT).
 6. **A public repository and a git tag per version.** F-Droid builds from the tag, not from a
    branch head. Tag the commit that is being released.

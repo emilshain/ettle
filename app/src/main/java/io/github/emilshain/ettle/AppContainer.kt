@@ -10,10 +10,15 @@ import io.github.emilshain.ettle.data.local.PlainHttpConsent
 import io.github.emilshain.ettle.data.local.RecentGroupsRepository
 import io.github.emilshain.ettle.data.local.RecentSearches
 import io.github.emilshain.ettle.data.local.ServerSettings
+import io.github.emilshain.ettle.data.local.UpdateSettings
 import io.github.emilshain.ettle.data.model.GroupSummary
 import io.github.emilshain.ettle.data.remote.TrpcClient
+import io.github.emilshain.ettle.data.remote.UpdateCheck
+import io.github.emilshain.ettle.data.remote.UpdateChecker
 import io.github.emilshain.ettle.domain.ServerInstance
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import okhttp3.Call
 import java.util.concurrent.ConcurrentHashMap
@@ -47,7 +52,29 @@ class AppContainer(
     val connectivity: ConnectivityMonitor = ConnectivityMonitor(context.applicationContext),
     /** What was looked for in each group, so the search page can offer it back. */
     val recentSearches: RecentSearches = RecentSearches(context.applicationContext),
+    /** Whether the app asks GitHub for new releases by itself, and when it last did. */
+    updateSettingsStore: UpdateSettings = UpdateSettings(context.applicationContext),
 ) {
+
+    /** The version this phone installed, read from the package rather than written twice. */
+    val appVersion: String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.0.0"
+
+    /** The auto-check switch, and the bookkeeping that keeps it to once a day. */
+    val updates: UpdateSettings = updateSettingsStore
+
+    private val updateChecker = UpdateChecker(callFactory)
+
+    private val _availableUpdate = MutableStateFlow<UpdateCheck.Available?>(null)
+
+    /** A newer release found by a check, for the home screen to offer. */
+    val availableUpdate: StateFlow<UpdateCheck.Available?> = _availableUpdate
+
+    /** The home screen has offered the found release once; it need not stay on offer. */
+    fun dismissAvailableUpdate() {
+        _availableUpdate.value = null
+    }
 
     val serverSettings = serverSettingsStore
     val plainHttp = plainHttpConsentStore
@@ -142,5 +169,33 @@ class AppContainer(
     suspend fun prepare() {
         recentGroups.stampInstances(defaultInstance())
         lastGroupCurrencyCode = currencyStore.last()
+    }
+
+    /**
+     * Asks GitHub whether a newer release exists, now.
+     *
+     * The check is a read of the release page only; installing is the phone's job, through
+     * F-Droid or the APK on the release. A failed check is reported as [UpdateCheck.Unreachable]
+     * rather than as a reason the app cannot run: being offline is not a fault here.
+     */
+    suspend fun checkForUpdates(): UpdateCheck {
+        val result = updateChecker.latest(appVersion)
+        updates.noteChecked(System.currentTimeMillis())
+        _availableUpdate.value = result as? UpdateCheck.Available
+        return result
+    }
+
+    /**
+     * The look at GitHub the app makes on its own: only when the switch is on, and at most once
+     * a day. A switch turned off after a check has run still stops the next one.
+     */
+    suspend fun autoCheckForUpdates() {
+        if (!updates.isAutoCheckEnabled()) return
+        if (System.currentTimeMillis() - updates.lastCheckAt() < DAY_MILLIS) return
+        checkForUpdates()
+    }
+
+    private companion object {
+        const val DAY_MILLIS = 24L * 60L * 60L * 1000L
     }
 }

@@ -21,7 +21,12 @@ class SpliitApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        scope.launch { container.prepare() }
+        scope.launch {
+            container.prepare()
+            // The once-a-day look at GitHub, after the local stores are ready and on this
+            // background scope so it never holds up the first screen.
+            container.autoCheckForUpdates()
+        }
     }
 
     /**
