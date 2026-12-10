@@ -270,7 +270,16 @@ fun ExpenseFormSheet(
         }
         val files = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "image/*"
+            // The web app accepts only JPEG and PNG receipts, so the file app is asked for
+            // those two types and no others — the same list its picker declares. `type` can
+            // name only one pattern, so it stays open and EXTRA_MIME_TYPES carries the exact
+            // list. The camera capture above is unaffected (it writes JPEG), and several
+            // files can still be picked at once.
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("image/jpeg", "image/png"),
+            )
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
         receiptPicker.launch(
