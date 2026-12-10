@@ -391,8 +391,10 @@ private fun BalanceCard(
  * The amount sits on the top line, on the side the bar is on, anchored to the end of the bar:
  * its outer edge sits at the bar's tip, and where the bar is too short for that the amount is
  * pinned before the middle line instead of crossing it. The name takes the other side, with
- * "You" outboard of it. A balance of zero reads as owed, so by default the name is left and the
- * amount and bar run right.
+ * "You" outboard of it. The whole name-and-amount line is centred on the card's full height,
+ * bar included, so the labels sit in the middle of the card rather than above the bar. A
+ * balance of zero reads as owed, so by default the name is left and the amount and bar run
+ * right.
  */
 @Composable
 private fun BalanceRow(
@@ -406,26 +408,33 @@ private fun BalanceRow(
     val toTheRight = balance.total >= 0
     val fraction = (abs(balance.total).toFloat() / largest).coerceIn(0f, 1f)
 
-    Column(
+    // One box for the whole line: the name row and the amount are placed against the full
+    // height of the card, and the bar sits at its foot, so centring the labels means centring
+    // them on the card, not on the space above the bar.
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
                 horizontal = SpliitDimens.RowPaddingHorizontal,
                 vertical = SpliitDimens.RowPaddingVertical,
             ),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Spacer(Modifier.height(chipHeightDp))
+            DivergingBar(fraction = fraction, total = balance.total)
+        }
+
         // Two equal halves. The name sits in the half the bar is not on, nearest the middle;
         // the amount sits in the bar's half, anchored to the bar's end. A bar running right
         // therefore reads name (left) then amount (right), and a bar running left reads amount
-        // (left) then name (right).
+        // (left) then name (right). The row fills the box, so its centre is the card's centre.
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (toTheRight) {
                 Box(
-                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    modifier = Modifier.weight(1f).fillMaxHeight().padding(end = 12.dp),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     NameLabel(
@@ -457,7 +466,7 @@ private fun BalanceRow(
                     )
                 }
                 Box(
-                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                    modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     NameLabel(
@@ -469,10 +478,11 @@ private fun BalanceRow(
                 }
             }
         }
-
-        DivergingBar(fraction = fraction, total = balance.total)
     }
 }
+
+/** The height the name labels are drawn at, wherever they are placed. */
+private val chipHeightDp = 36.dp
 
 /**
  * A person's name as a coloured label in their own colour, instead of a monogram beside it.
@@ -488,23 +498,20 @@ private fun NameLabel(
     barToTheRight: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    // Both labels take the same height and centre their text in it, so the name and "You"
-    // sit on the same middle line instead of each being as tall as its own text.
-    val chipHeight = 36.dp
+    // The name label is fixed-height with its text centred. The "You" tag keeps its old
+    // shape: a small pill sized to its own text, with no fixed height of its own, centred
+    // against the name label beside it.
     val youChip: @Composable () -> Unit = {
         Surface(
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier = Modifier.height(chipHeight),
         ) {
-            Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "You",
-                    style = SpliitType.Secondary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                )
-            }
+            Text(
+                text = "You",
+                style = SpliitType.Secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
         }
     }
     val nameChip: @Composable () -> Unit = {
@@ -512,7 +519,7 @@ private fun NameLabel(
             shape = RoundedCornerShape(50),
             color = LocalSpliitColors.current.monogramFill(position),
             contentColor = LocalSpliitColors.current.monogramOn(position),
-            modifier = Modifier.height(chipHeight),
+            modifier = Modifier.height(chipHeightDp),
         ) {
             Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
                 Text(
@@ -531,7 +538,7 @@ private fun NameLabel(
     // is right and "You" is at the far (right) edge. In both cases the name is the nearer
     // label to the bar.
     Row(
-        modifier = modifier.height(chipHeight),
+        modifier = modifier.height(chipHeightDp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (barToTheRight) {
@@ -588,9 +595,10 @@ private fun AmountAtBarEnd(
  *
  * Rounded at the outer end and at the middle, and the round end at the middle is allowed to
  * overflow past the middle line, so the bar is not cut flat where it meets the centre. 8dp
- * thick, the thickness it had before the pill. At zero the bar is a small centred line, so the
- * middle of the track is never empty. The web draws the same thing in `balances-list.tsx`,
- * with the bar pinned to the centre of a two-column row.
+ * thick, the thickness it had before the pill. At zero there is no bar at all, and the small
+ * 1dp centre line that was always there is what shows, drawn over the track as it always was.
+ * The web draws the same thing in `balances-list.tsx`, with the bar pinned to the centre of a
+ * two-column row.
  */
 @Composable
 private fun DivergingBar(fraction: Float, total: Int) {
@@ -609,8 +617,6 @@ private fun DivergingBar(fraction: Float, total: Int) {
     // How far the round end reaches past the middle: half the bar's thickness, so the entire
     // curve is on the far side of the line.
     val overflowPx = barHeightPx / 2
-    // The small line shown at zero, centred on the middle, in the colour a zero balance uses.
-    val stubPx = with(density) { 24.dp.roundToPx() }
     val axisPx = with(density) { 1.dp.roundToPx() }
 
     Layout(
@@ -639,16 +645,17 @@ private fun DivergingBar(fraction: Float, total: Int) {
             barWidth = travelled + overflowPx
             barX = centre - travelled
         } else {
-            barWidth = stubPx
-            barX = centre - stubPx / 2
+            // No bar at zero: the centre line below is the whole of it, as it was before.
+            barWidth = 0
+            barX = centre
         }
         val bar = measurables[1].measure(Constraints.fixed(barWidth, barHeightPx))
 
         layout(width, barHeightPx) {
-            // The axis goes down first, under the bar, so it never cuts across the round cap
-            // where the bar crosses the middle.
-            axis.placeRelative(x = centre - axisPx / 2, y = 0)
             bar.placeRelative(x = barX, y = 0)
+            // The centre line is drawn last, over the bar, exactly as the original chart drew
+            // it: always present, and the only mark left at zero.
+            axis.placeRelative(x = centre - axisPx / 2, y = 0)
         }
     }
 }
