@@ -393,8 +393,9 @@ private fun BalanceCard(
  * pinned before the middle line instead of crossing it. The name takes the other side, with
  * "You" outboard of it. The whole name-and-amount line is centred on the card's full height,
  * bar included, so the labels sit in the middle of the card rather than above the bar. A
- * balance of zero reads as owed, so by default the name is left and the amount and bar run
- * right.
+ * card with no name label in it — nobody is marked "you" — still centres the same way, so no
+ * card sits higher or lower than the others. A balance of zero reads as owed, so by default
+ * the name is left and the amount and bar run right.
  */
 @Composable
 private fun BalanceRow(
@@ -407,75 +408,111 @@ private fun BalanceRow(
 ) {
     val toTheRight = balance.total >= 0
     val fraction = (abs(balance.total).toFloat() / largest).coerceIn(0f, 1f)
+    val density = LocalDensity.current
 
-    // One box for the whole line: the name row and the amount are placed against the full
-    // height of the card, and the bar sits at its foot, so centring the labels means centring
-    // them on the card, not on the space above the bar.
-    Box(
+    // One measured box for the whole line. The bar is placed at its foot and the Spacer above
+    // it reserves exactly the labels' band, so the box is as tall as chip + gap + bar. The
+    // name row fills the box and is centred in it: its centre is the card's centre, which is
+    // why the band above the bar and the bar below the band leave the labels in the middle.
+    // An empty Layout child cannot do this: with zero height it would let the box shrink to
+    // the bar, and the row would centre itself on the bar instead.
+    Layout(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
                 horizontal = SpliitDimens.RowPaddingHorizontal,
                 vertical = SpliitDimens.RowPaddingVertical,
             ),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Spacer(Modifier.height(chipHeightDp))
+        content = {
             DivergingBar(fraction = fraction, total = balance.total)
-        }
+            BalanceNameRow(
+                name = participant.name,
+                position = position,
+                isYou = isYou,
+                toTheRight = toTheRight,
+                fraction = fraction,
+                total = balance.total,
+                formatter = formatter,
+            )
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val bar = measurables[0].measure(Constraints.fixedWidth(width))
+        val labelsHeight = with(density) { (chipHeightDp + 6.dp).roundToPx() }
+        val labels = measurables[1].measure(
+            Constraints.fixed(width, labelsHeight + bar.height),
+        )
+        val height = labelsHeight + bar.height
 
-        // Two equal halves. The name sits in the half the bar is not on, nearest the middle;
-        // the amount sits in the bar's half, anchored to the bar's end. A bar running right
-        // therefore reads name (left) then amount (right), and a bar running left reads amount
-        // (left) then name (right). The row fills the box, so its centre is the card's centre.
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (toTheRight) {
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxHeight().padding(end = 12.dp),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    NameLabel(
-                        name = participant.name,
-                        position = position,
-                        isYou = isYou,
-                        barToTheRight = true,
-                    )
-                }
-                AmountAtBarEnd(
-                    fraction = fraction,
-                    toTheRight = true,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Money(
-                        value = formatter.string(balance.total),
-                        sign = MoneySign.of(balance.total),
-                    )
-                }
-            } else {
-                AmountAtBarEnd(
-                    fraction = fraction,
-                    toTheRight = false,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Money(
-                        value = formatter.string(balance.total),
-                        sign = MoneySign.of(balance.total),
-                    )
-                }
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    NameLabel(
-                        name = participant.name,
-                        position = position,
-                        isYou = isYou,
-                        barToTheRight = false,
-                    )
-                }
+        layout(width, height) {
+            bar.placeRelative(x = 0, y = height - bar.height)
+            labels.placeRelative(x = 0, y = 0)
+        }
+    }
+}
+
+@Composable
+private fun BalanceNameRow(
+    name: String,
+    position: Int,
+    isYou: Boolean,
+    toTheRight: Boolean,
+    fraction: Float,
+    total: Int,
+    formatter: io.github.emilshain.ettle.domain.MoneyFormatter,
+) {
+    // Two equal halves. The name sits in the half the bar is not on, nearest the middle;
+    // the amount sits in the bar's half, anchored to the bar's end. A bar running right
+    // therefore reads name (left) then amount (right), and a bar running left reads amount
+    // (left) then name (right). The row fills the measured box, so centring in it centres
+    // on the card. The amount is a measured child of the row: placed at the top of the
+    // centred box by the row, it stays on the labels' line instead of pulling the row up.
+    val amount: @Composable () -> Unit = {
+        Money(
+            value = formatter.string(total),
+            sign = MoneySign.of(total),
+        )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxSize(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (toTheRight) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxHeight().padding(end = 12.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                NameLabel(
+                    name = name,
+                    position = position,
+                    isYou = isYou,
+                    barToTheRight = true,
+                )
+            }
+            AmountAtBarEnd(
+                fraction = fraction,
+                toTheRight = true,
+                modifier = Modifier.weight(1f),
+                content = amount,
+            )
+        } else {
+            AmountAtBarEnd(
+                fraction = fraction,
+                toTheRight = false,
+                modifier = Modifier.weight(1f),
+                content = amount,
+            )
+            Box(
+                modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                NameLabel(
+                    name = name,
+                    position = position,
+                    isYou = isYou,
+                    barToTheRight = false,
+                )
             }
         }
     }
@@ -596,7 +633,8 @@ private fun AmountAtBarEnd(
  * Rounded at the outer end and at the middle, and the round end at the middle is allowed to
  * overflow past the middle line, so the bar is not cut flat where it meets the centre. 8dp
  * thick, the thickness it had before the pill. At zero there is no bar at all, and the small
- * 1dp centre line that was always there is what shows, drawn over the track as it always was.
+ * 1dp centre line that was always there is what shows; where there is a bar it is drawn under
+ * the bar, so the round cap covers it instead of being cut by it.
  * The web draws the same thing in `balances-list.tsx`, with the bar pinned to the centre of a
  * two-column row.
  */
@@ -652,10 +690,11 @@ private fun DivergingBar(fraction: Float, total: Int) {
         val bar = measurables[1].measure(Constraints.fixed(barWidth, barHeightPx))
 
         layout(width, barHeightPx) {
-            bar.placeRelative(x = barX, y = 0)
-            // The centre line is drawn last, over the bar, exactly as the original chart drew
-            // it: always present, and the only mark left at zero.
+            // The centre line is drawn first, under the bar. It is the only mark at zero,
+            // where there is no bar to cover it; where there is a bar, the rounded cap
+            // crosses it and covers it, so no dark line cuts through the cap.
             axis.placeRelative(x = centre - axisPx / 2, y = 0)
+            bar.placeRelative(x = barX, y = 0)
         }
     }
 }
