@@ -105,10 +105,10 @@ object SpliitMotion {
      *
      * [effectsDefault] is the spec for a chip's tint or a line of text appearing, and on a page it
      * is over before the eye has registered it — the screen looks like it was always there rather
-     * than arriving. This is the same critically damped curve with a 0.36s response behind it, so
-     * a page takes about as long to come up as one takes to slide in.
+     * than arriving. This is the same critically damped curve with a 0.22s response behind it: long
+     * enough to read as the page coming up, short enough to be done before the push is.
      */
-    fun <T> reveal(): FiniteAnimationSpec<T> = swiftSpring(response = 0.36f, dampingRatio = 1f)
+    fun <T> reveal(): FiniteAnimationSpec<T> = swiftSpring(response = 0.22f, dampingRatio = 1f)
 
     /** Colour and opacity. No overshoot: a fading surface that bounces looks like a glitch. */
     fun <T> effectsDefault(): FiniteAnimationSpec<T> =
@@ -139,7 +139,7 @@ object SpliitMotion {
      * one that is taken when the list is at its most expensive to draw.
      */
     fun bulkSettle(): FiniteAnimationSpec<Float> =
-        if (reduced) snap() else swiftSpring(response = 0.32f, dampingRatio = 1f)
+        if (reduced) snap() else swiftSpring(response = 0.24f, dampingRatio = 1f)
 
     /**
      * Material's "emphasized" curves, for the few places a duration is the right tool — a
@@ -162,39 +162,36 @@ object SpliitMotion {
     const val LONG_MILLIS = 400
 
     /**
-     * The spring a whole page moves on.
+     * The spring a whole page moves on, and it is over inside 300 ms.
      *
-     * A push is the system's own transition, and iOS makes it in 0.35 s: the arriving page
-     * crosses the screen while the one behind it gives up [PageParallax] of its width. A
-     * critically damped spring with a 0.24 s response is 90% of the way there at 0.15 s and
-     * within a pixel at 0.35 s — the same movement, with the spring's advantage that it carries
-     * the velocity of an interrupted gesture rather than restarting from a keyframe.
+     * A push is the system's own transition, and iOS makes it in 0.35 s. This is the same push,
+     * pulled in: the arriving page crosses the screen while the one behind it gives up
+     * [PageParallax] of its width, on a critically damped spring.
      *
-     * It is not a rounded 0.34: a spring finishes when it is within a pixel of its target, and a
-     * pixel of a full-width slide is 99.9%, not 99%. At a 0.34 s response that last pixel took
-     * until 0.50 s, and the measured back transition on an API 34 emulator ran 0.47–0.51 s — half
-     * again as long as iOS, with a few pixels crawling at the end that read as a slow page. The
-     * response is set so the whole movement, tail included, ends where iOS ends.
+     * The numbers are chosen for a deadline, not by feel. A page slide moves a whole screen, and
+     * the animation only stops when it is within [PageStopPx] of its place: at a 0.18 s response
+     * the last pixel of a 1080 px slide is covered at about 0.27 s, so the page is still moving
+     * for well under 300 ms from the tap. The spring is critically damped, so it never travels
+     * past its edge and shows a strip of background, and it is a spring rather than a duration, so
+     * an interrupted transition carries its velocity into the new one instead of restarting.
      *
-     * This used to be `smooth()` (SwiftUI's 0.5 response), which took ~0.53 s to settle.
-     * Every page transition in the app uses this one spring, including the parts of a push that
-     * are not the slide itself (the group page rising into its header's strip), so nothing in
-     * one transition can arrive on a different curve from the rest of it.
+     * Slower responses were measured before: 0.24 s ran 0.35 s, and 0.34 s ran 0.47–0.51 s with a
+     * few pixels crawling at the end, which reads as a slow page. Because the slide stops on a
+     * pixel rather than on a percentage, shrinking the response is what shortens the tail.
      *
-     * It stays critically damped, and a spring rather than a duration, on purpose:
-     *
-     * - Damping 1 removes the overshoot [spatialSlow] has. Overshoot is what makes a card land;
-     *   on a whole screen it is a page that travels past its edge, shows a strip of background,
-     *   and comes back — a bounce, not a push, and with a second page moving at the same time it
-     *   reads as the two depths flickering.
-     * - A spring animates from the frame clock, so it runs the same whether or not the system
-     *   animation scale is touched; a timed tween is the first thing to disappear when it is,
-     *   and a push that does not move at all reads as broken rather than fast.
-     *
-     * The outgoing page travels a third of the distance, as iOS's does, so the page arriving is
-     * the one that lands.
+     * Every page transition in the app uses this one spring: the navigation host, the group's
+     * pages, and the settings pages, so nothing in one transition arrives on a different curve
+     * from the rest of it. The outgoing page travels a third of the distance, as iOS's does, so
+     * the page arriving is the one that lands.
      */
-    fun <T> pageSlide(): FiniteAnimationSpec<T> = swiftSpring(response = 0.24f, dampingRatio = 1f)
+    fun pageSlide(): FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset> = swiftSpring(
+        response = 0.18f,
+        dampingRatio = 1f,
+        visibilityThreshold = androidx.compose.ui.unit.IntOffset(PageStopPx, PageStopPx),
+    )
+
+    /** How near its place a page slide must get before it is called finished. */
+    const val PageStopPx = 1
 
     /** The incoming page of a push (or of a pop, mirrored). */
     fun pageEnter(forward: Boolean): EnterTransition = slideInHorizontally(
@@ -270,11 +267,25 @@ object SpliitMotion {
     /** SwiftUI's `.smooth`: no overshoot. Fades and anything that must not wobble. */
     fun <T> smooth(): FiniteAnimationSpec<T> = swiftSpring(response = 0.5f, dampingRatio = 1f)
 
-    /** A spring written the way SwiftUI writes one: `.spring(response: 0.4, dampingFraction: 0.8)`. */
-    fun <T> swiftSpring(response: Float, dampingRatio: Float): FiniteAnimationSpec<T> {
+    /**
+     * A spring written the way SwiftUI writes one: `.spring(response: 0.4, dampingFraction: 0.8)`.
+     *
+     * [visibilityThreshold] is how near the target counts as arrived. Left null, a whole-screen
+     * slide waits until it is a hundredth of a pixel away, which is time spent moving nothing the
+     * eye can see — and it is that tail that made pages feel long.
+     */
+    fun <T> swiftSpring(
+        response: Float,
+        dampingRatio: Float,
+        visibilityThreshold: T? = null,
+    ): FiniteAnimationSpec<T> {
         if (reduced) return snap()
         val stiffness = (2.0 * PI / response).pow(2.0).toFloat()
-        return spring(dampingRatio = dampingRatio, stiffness = stiffness)
+        return spring(
+            dampingRatio = dampingRatio,
+            stiffness = stiffness,
+            visibilityThreshold = visibilityThreshold,
+        )
     }
 }
 
