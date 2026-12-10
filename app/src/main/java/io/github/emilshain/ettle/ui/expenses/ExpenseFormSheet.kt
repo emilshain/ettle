@@ -7,6 +7,7 @@ import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import io.github.emilshain.ettle.AppContainer
@@ -789,11 +791,24 @@ fun ExpenseFormSheet(
                     onSelect = { draft = draft.copy(categoryId = it) },
                 )
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // The whole row is the switch: a tap anywhere on the line changes it, not
+                // only the small control at its end. The Switch itself is not clickable a
+                // second time, so one tap makes one change.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = draft.isReimbursement,
+                            role = Role.Switch,
+                            onValueChange = { draft = draft.copy(isReimbursement = it) },
+                        )
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text("This is a reimbursement", modifier = Modifier.weight(1f))
                     Switch(
                         checked = draft.isReimbursement,
-                        onCheckedChange = { draft = draft.copy(isReimbursement = it) },
+                        onCheckedChange = null,
                     )
                 }
 
@@ -925,11 +940,21 @@ fun ExpenseFormSheet(
                 }
 
                 if (draft.isSplitWorthRemembering) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = draft.saveSplitAsDefault,
+                                role = Role.Switch,
+                                onValueChange = { draft = draft.copy(saveSplitAsDefault = it) },
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text("Save as default split", modifier = Modifier.weight(1f))
                         Switch(
                             checked = draft.saveSplitAsDefault,
-                            onCheckedChange = { draft = draft.copy(saveSplitAsDefault = it) },
+                            onCheckedChange = null,
                         )
                     }
                 }
@@ -1179,11 +1204,19 @@ private fun ParticipantRow(
     // asks the person to type on the right. The amount used to be a row of its own under the
     // whole card, which in Percent — where the field is as tall as a field — left it stranded
     // near the bottom edge as if it belonged to the card rather than to the person.
+    // The whole line is the checkbox, so a tap on the name or the amount includes or leaves
+    // out that person. A field on the line still takes its own tap for typing.
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = participant.isIncluded,
+                role = Role.Checkbox,
+                onValueChange = onChangeIncluded,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = participant.isIncluded, onCheckedChange = onChangeIncluded)
+        Checkbox(checked = participant.isIncluded, onCheckedChange = null)
 
         Column(
             modifier = Modifier.weight(1f),

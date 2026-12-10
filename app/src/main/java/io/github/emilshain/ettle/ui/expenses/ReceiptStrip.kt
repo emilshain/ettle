@@ -130,6 +130,8 @@ fun ReceiptStrip(
         // How many tiles the row holds at this width, from the same tile and gap the row uses.
         val perRow = maxOf(1, ((maxWidth + TileGap) / (ReceiptTileSize + TileGap)).toInt())
         val folded = documents.size > perRow
+        // The count is the last place, so the tile before it is the one it stands in front of:
+        // that photograph is shown through the count card, faintly, as the next thing to see.
         val shown = if (folded && !expanded) perRow - 1 else documents.size
         FlowRow(
             modifier = Modifier
@@ -144,6 +146,7 @@ fun ReceiptStrip(
             if (shown < documents.size) {
                 ReceiptOverflowTile(
                     hidden = documents.size - shown,
+                    peek = documents.getOrNull(shown),
                     onClick = { expanded = true },
                 )
             }
@@ -158,12 +161,12 @@ private val TileGap = 8.dp
 /**
  * The last tile of the row when more receipts exist than the row holds.
  *
- * A tonal card in the tile's own shape, so it reads as one of the receipts and not as a
- * control apart from them. The count leads and "more" follows it, because the number is what
- * the reader is looking for; the whole card is one target that opens the row to the rest.
+ * The card that sits in this place is shown through it, faint and under a tonal wash, so the
+ * count reads as standing in front of a photograph instead of in place of one. Only the count
+ * is written: the tile is the number, and the whole card opens the row to the rest.
  */
 @Composable
-private fun ReceiptOverflowTile(hidden: Int, onClick: () -> Unit) {
+private fun ReceiptOverflowTile(hidden: Int, peek: ExpenseDocument?, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(SpliitDimens.TileCorner)
     Surface(
@@ -180,20 +183,27 @@ private fun ReceiptOverflowTile(hidden: Int, onClick: () -> Unit) {
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (peek != null) {
+                // The next photograph, let through just enough to be seen as a photograph.
+                AsyncImage(
+                    model = peek.url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.8f),
+                        ),
+                )
+            }
             Text(
                 text = "+$hidden",
                 style = SpliitType.RowTitle,
                 color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = "more",
-                style = SpliitType.Secondary,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -305,11 +315,19 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
                 // the photo down lets more of the page through, so the gesture is visible.
                 .background(
                     MaterialTheme.colorScheme.surfaceContainerLowest.copy(
-                        alpha = 0.9f * (1f - 0.75f * pull),
+                        // The scrim goes with the photograph: by the time the page has left,
+                        // nothing is left behind for the dialog to pop away.
+                        alpha = 0.9f * (1f - pull),
                     ),
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            // The controls leave with the photograph, not after it: they fade and draw in a
+            // little as the pull grows, so the page is undressed before it goes. This is the
+            // same move a sheet makes when it is dragged away on iOS, and it is why the exit
+            // no longer ends with buttons standing on a dim screen.
+            val controls = (1f - pull * 1.8f).coerceIn(0f, 1f)
+            val controlsScale = 1f - 0.12f * pull
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
@@ -335,6 +353,11 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .graphicsLayer {
+                            alpha = controls
+                            scaleX = controlsScale
+                            scaleY = controlsScale
+                        }
                         .statusBarsPadding()
                         .padding(bottom = 16.dp)
                         .wrapContentSize()
@@ -346,7 +369,15 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
 
             FilledTonalIconButton(
                 onClick = onDismiss,
-                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 8.dp, start = 16.dp),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .graphicsLayer {
+                        alpha = controls
+                        scaleX = controlsScale
+                        scaleY = controlsScale
+                    }
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, start = 16.dp),
             ) {
                 Icon(Symbols.Close, contentDescription = "Close receipt")
             }
@@ -358,7 +389,15 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
             val isSaved = savedId == shown.id
             FilledTonalIconButton(
                 onClick = { requestDownload(shown) },
-                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 16.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .graphicsLayer {
+                        alpha = controls
+                        scaleX = controlsScale
+                        scaleY = controlsScale
+                    }
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, end = 16.dp),
             ) {
                 when {
                     isDownloading -> CircularProgressIndicator(
@@ -496,6 +535,9 @@ private fun ReceiptPage(
                         // How far the finger has travelled since it went down: a swipe must not
                         // be read as the second tap of a double-tap.
                         var travelled = 0f
+                        // How fast the photograph is being pulled down, in pixels a second.
+                        var pullSpeed = 0f
+                        var lastPullAt = 0L
 
                         fun forgetPinch() {
                             pinched = false
@@ -518,19 +560,31 @@ private fun ReceiptPage(
                                     // that has not springs back to where it was.
                                     if (pulled) {
                                         pulled = false
-                                        val close = dismissOffset > size.height * 0.22f
+                                        // A fast throw takes the page even if it has not gone
+                                        // far; a pull that stops springs back. The spring starts
+                                        // with the finger's own speed, so the release keeps the
+                                        // motion the hand had instead of deciding to jump.
+                                        val close = dismissOffset > size.height * 0.22f ||
+                                            pullSpeed > 1200f
                                         scope.launch {
                                             val slide = Animatable(dismissOffset)
                                             slide.animateTo(
                                                 targetValue = if (close) {
-                                                    size.height.toFloat() * 1.1f
+                                                    size.height.toFloat() * 1.15f
                                                 } else {
                                                     0f
                                                 },
-                                                animationSpec = SpliitMotion.smooth(),
+                                                animationSpec = SpliitMotion.snappy(),
+                                                initialVelocity = if (close) pullSpeed else 0f,
                                             ) {
                                                 dismissOffset = value
-                                                onPull((value / size.height).coerceIn(0f, 1f))
+                                                // The scrim and every control read this one
+                                                // number, so they are gone by the time the
+                                                // photograph has left and the dialog closes.
+                                                onPull(
+                                                    (value / (size.height * 0.9f))
+                                                        .coerceIn(0f, 1f),
+                                                )
                                             }
                                             if (close) onDismiss() else onPull(0f)
                                         }
@@ -663,10 +717,19 @@ private fun ReceiptPage(
                                         abs(step.y) > 24.dp.toPx() && abs(step.y) > abs(step.x)
                                     ) {
                                         pulled = true
+                                        pullSpeed = 0f
+                                        lastPullAt = now
                                     }
                                     if (pulled) {
+                                        val before = dismissOffset
                                         dismissOffset = (dismissOffset + step.y).coerceAtLeast(0f)
-                                        onPull((dismissOffset / size.height).coerceIn(0f, 1f))
+                                        val elapsed = (now - lastPullAt).coerceAtLeast(1L)
+                                        pullSpeed = (dismissOffset - before) * 1000f / elapsed
+                                        lastPullAt = now
+                                        onPull(
+                                            (dismissOffset / (size.height * 0.9f))
+                                                .coerceIn(0f, 1f),
+                                        )
                                         changes.forEach { it.consume() }
                                     }
                                     focus = pressed[0].position
