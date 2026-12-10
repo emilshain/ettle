@@ -4,6 +4,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Reading whether a network is up; without it ConnectivityManager throws, not asks. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 8 and 9 need this to write a downloaded receipt into the public Downloads
+         folder. Android 10 and later write through MediaStore and ask for nothing. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <!-- Receipts are taken with the phone's camera app; the chooser has to see it. -->
     <queries>

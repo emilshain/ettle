@@ -1,5 +1,8 @@
 package io.github.emilshain.ettle.ui.expenses
 
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
@@ -32,7 +35,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +45,8 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,6 +70,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -73,13 +81,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
+import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import io.github.emilshain.ettle.data.model.ExpenseDocument
+import io.github.emilshain.ettle.domain.Failures
+import io.github.emilshain.ettle.domain.ReceiptDownloads
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitMotion
 import io.github.emilshain.ettle.ui.theme.SpliitType
 import io.github.emilshain.ettle.ui.theme.pressScale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -129,6 +142,69 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
     if (documents.isEmpty()) return
     val start = initialIndex.coerceIn(0, documents.lastIndex)
     val pagerState = rememberPagerState(initialPage = start) { documents.size }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val messages = remember { SnackbarHostState() }
+    // The photo being written and the one just written, by id: the reader can turn the page
+    // while a download runs, and each card must show its own state rather than the last one's.
+    var downloadingId by remember { mutableStateOf<String?>(null) }
+    var savedId by remember { mutableStateOf<String?>(null) }
+    var waitingForPermission by remember { mutableStateOf<ExpenseDocument?>(null) }
+
+    // Downloading is silent until it starts: the button turns into a spinner, then a tick,
+    // and a snackbar says where the file went. That is the shape every Material app uses for
+    // an action that leaves the app: the change is on the control the finger touched.
+    fun download(document: ExpenseDocument) {
+        if (downloadingId != null) return
+        scope.launch {
+            downloadingId = document.id
+            savedId = null
+            try {
+                ReceiptDownloads.save(context, document.url)
+            } catch (error: CancellationException) {
+                downloadingId = null
+                throw error
+            } catch (error: Exception) {
+                // The spinner stops before the message: a control that keeps working after
+                // the work is over says the wrong thing about the app.
+                downloadingId = null
+                messages.showSnackbar(Failures.message(error, "Couldn’t save the photo."))
+                return@launch
+            }
+            downloadingId = null
+            savedId = document.id
+            messages.showSnackbar("Saved to Downloads")
+            delay(2200)
+            if (savedId == document.id) savedId = null
+        }
+    }
+
+    val permission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val document = waitingForPermission
+        waitingForPermission = null
+        if (granted && document != null) {
+            download(document)
+        } else if (!granted) {
+            scope.launch { messages.showSnackbar("Allow storage access to save the photo") }
+        }
+    }
+
+    fun requestDownload(document: ExpenseDocument) {
+        if (downloadingId != null) return
+        // Android 10 and later write through MediaStore, which asks for nothing. Older
+        // versions need the storage permission before the public folder takes the file.
+        val needsPermission = ReceiptDownloads.needsPermission() &&
+            ContextCompat.checkSelfPermission(context, ReceiptDownloads.LEGACY_PERMISSION) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            waitingForPermission = document
+            permission.launch(ReceiptDownloads.LEGACY_PERMISSION)
+        } else {
+            download(document)
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -136,7 +212,10 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
     ) {
         Box(
             modifier = Modifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.scrim),
+                // A translucent surface rather than a flat black: the page is still there
+                // behind the photograph, dimmed by the Material surface, not hidden. No blur
+                // is used, because a blur is drawn again on every frame of a pinch.
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.9f)),
             contentAlignment = Alignment.Center,
         ) {
             HorizontalPager(
@@ -177,6 +256,35 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
             ) {
                 Icon(Icons.Outlined.Close, contentDescription = "Close receipt")
             }
+
+            // One button for the photograph on screen. It shows the work on itself: a spinner
+            // while the file is written, a tick once it is in Downloads, then the arrow again.
+            val shown = documents[pagerState.currentPage]
+            val isDownloading = downloadingId == shown.id
+            val isSaved = savedId == shown.id
+            FilledTonalIconButton(
+                onClick = { requestDownload(shown) },
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 16.dp),
+            ) {
+                when {
+                    isDownloading -> CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    isSaved -> Icon(Icons.Outlined.Check, contentDescription = "Saved to Downloads")
+                    else -> Icon(Icons.Outlined.Download, contentDescription = "Download photo")
+                }
+            }
+
+            // The confirmation sits above the page counter, where a Material snackbar belongs:
+            // short, on the inverse surface, gone on its own.
+            SnackbarHost(
+                hostState = messages,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 72.dp),
+            )
         }
     }
 }
