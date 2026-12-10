@@ -391,11 +391,11 @@ private fun BalanceCard(
  * The amount sits on the top line, on the side the bar is on, anchored to the end of the bar:
  * its outer edge sits at the bar's tip, and where the bar is too short for that the amount is
  * pinned before the middle line instead of crossing it. The name takes the other side, with
- * "You" outboard of it. The whole name-and-amount line is centred on the card's full height,
- * bar included, so the labels sit in the middle of the card rather than above the bar. A
- * card with no name label in it — nobody is marked "you" — still centres the same way, so no
- * card sits higher or lower than the others. A balance of zero reads as owed, so by default
- * the name is left and the amount and bar run right.
+ * "You" outboard of it. The name and the amount-plus-bar group are two groups of exactly the
+ * same height: the amount's top aligns with the name's top, and the bar's bottom aligns with
+ * the name's bottom. The inner gap between the amount and the bar belongs to their group, so
+ * neither group has empty space above or below it. A balance of zero reads as owed, so by
+ * default the name is left and the amount and bar run right.
  */
 @Composable
 private fun BalanceRow(
@@ -410,12 +410,11 @@ private fun BalanceRow(
     val fraction = (abs(balance.total).toFloat() / largest).coerceIn(0f, 1f)
     val density = LocalDensity.current
 
-    // One measured box for the whole line. The bar is placed at its foot and the Spacer above
-    // it reserves exactly the labels' band, so the box is as tall as chip + gap + bar. The
-    // name row fills the box and is centred in it: its centre is the card's centre, which is
-    // why the band above the bar and the bar below the band leave the labels in the middle.
-    // An empty Layout child cannot do this: with zero height it would let the box shrink to
-    // the bar, and the row would centre itself on the bar instead.
+    // Two measured groups of one shared height. The amount is measured first, and the shared
+    // height is the taller of the name label's minimum and amount + gap + bar. The name group
+    // is then measured at exactly that height and centred against it, the amount sits at the
+    // top of its group, and the bar sits at the bottom of its group, so the two groups have
+    // the same top and the same bottom and neither carries empty space of its own.
     Layout(
         modifier = Modifier
             .fillMaxWidth()
@@ -425,101 +424,58 @@ private fun BalanceRow(
             ),
         content = {
             DivergingBar(fraction = fraction, total = balance.total)
-            BalanceNameRow(
+            AmountAtBarEnd(
+                fraction = fraction,
+                toTheRight = toTheRight,
+            ) {
+                Money(
+                    value = formatter.string(balance.total),
+                    sign = MoneySign.of(balance.total),
+                )
+            }
+            NameLabel(
                 name = participant.name,
                 position = position,
                 isYou = isYou,
-                toTheRight = toTheRight,
-                fraction = fraction,
-                total = balance.total,
-                formatter = formatter,
+                barToTheRight = toTheRight,
             )
         },
     ) { measurables, constraints ->
         val width = constraints.maxWidth
+        val half = width / 2
+        val gapPx = with(density) { 6.dp.roundToPx() }
+        val sideGapPx = with(density) { 12.dp.roundToPx() }
+        val chipMinPx = with(density) { chipHeightDp.roundToPx() }
+
+        val amount = measurables[1].measure(Constraints(maxWidth = half))
         val bar = measurables[0].measure(Constraints.fixedWidth(width))
-        val labelsHeight = with(density) { (chipHeightDp + 6.dp).roundToPx() }
-        val labels = measurables[1].measure(
-            Constraints.fixed(width, labelsHeight + bar.height),
+        val shared = maxOf(chipMinPx, amount.height + gapPx + bar.height)
+        val name = measurables[2].measure(
+            Constraints(
+                maxWidth = (half - sideGapPx).coerceAtLeast(0),
+                minHeight = shared,
+                maxHeight = shared,
+            ),
         )
-        val height = labelsHeight + bar.height
 
-        layout(width, height) {
-            bar.placeRelative(x = 0, y = height - bar.height)
-            labels.placeRelative(x = 0, y = 0)
+        layout(width, shared) {
+            // Amount at the top of its half, bar at the foot of the whole row.
+            amount.placeRelative(x = if (toTheRight) width - half else 0, y = 0)
+            bar.placeRelative(x = 0, y = shared - bar.height)
+            // Name nearest the middle of its half, spanning the shared height.
+            val nameX = if (toTheRight) {
+                half - sideGapPx - name.width
+            } else {
+                half + sideGapPx
+            }
+            name.placeRelative(x = nameX.coerceAtLeast(0), y = 0)
         }
     }
 }
 
-@Composable
-private fun BalanceNameRow(
-    name: String,
-    position: Int,
-    isYou: Boolean,
-    toTheRight: Boolean,
-    fraction: Float,
-    total: Int,
-    formatter: io.github.emilshain.ettle.domain.MoneyFormatter,
-) {
-    // Two equal halves. The name sits in the half the bar is not on, nearest the middle;
-    // the amount sits in the bar's half, anchored to the bar's end. A bar running right
-    // therefore reads name (left) then amount (right), and a bar running left reads amount
-    // (left) then name (right). The row fills the measured box, so centring in it centres
-    // on the card. The amount is a measured child of the row: placed at the top of the
-    // centred box by the row, it stays on the labels' line instead of pulling the row up.
-    val amount: @Composable () -> Unit = {
-        Money(
-            value = formatter.string(total),
-            sign = MoneySign.of(total),
-        )
-    }
-
-    Row(
-        modifier = Modifier.fillMaxSize(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (toTheRight) {
-            Box(
-                modifier = Modifier.weight(1f).fillMaxHeight().padding(end = 12.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                NameLabel(
-                    name = name,
-                    position = position,
-                    isYou = isYou,
-                    barToTheRight = true,
-                )
-            }
-            AmountAtBarEnd(
-                fraction = fraction,
-                toTheRight = true,
-                modifier = Modifier.weight(1f),
-                content = amount,
-            )
-        } else {
-            AmountAtBarEnd(
-                fraction = fraction,
-                toTheRight = false,
-                modifier = Modifier.weight(1f),
-                content = amount,
-            )
-            Box(
-                modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                NameLabel(
-                    name = name,
-                    position = position,
-                    isYou = isYou,
-                    barToTheRight = false,
-                )
-            }
-        }
-    }
-}
-
-/** The height the name labels are drawn at, wherever they are placed. */
+/** The smallest height the name label is drawn at: the floor for the shared group height. */
 private val chipHeightDp = 36.dp
+
 
 /**
  * A person's name as a coloured label in their own colour, instead of a monogram beside it.
@@ -533,11 +489,12 @@ private fun NameLabel(
     position: Int,
     isYou: Boolean,
     barToTheRight: Boolean,
+    chipHeight: Dp = chipHeightDp,
     modifier: Modifier = Modifier,
 ) {
-    // The name label is fixed-height with its text centred. The "You" tag keeps its old
-    // shape: a small pill sized to its own text, with no fixed height of its own, centred
-    // against the name label beside it.
+    // The name label takes the one shared height handed in, with its text centred in it. The
+    // "You" tag keeps its old shape: a small pill sized to its own text, with no fixed height
+    // of its own, centred against the name label beside it.
     val youChip: @Composable () -> Unit = {
         Surface(
             shape = RoundedCornerShape(50),
@@ -556,7 +513,7 @@ private fun NameLabel(
             shape = RoundedCornerShape(50),
             color = LocalSpliitColors.current.monogramFill(position),
             contentColor = LocalSpliitColors.current.monogramOn(position),
-            modifier = Modifier.height(chipHeightDp),
+            modifier = Modifier.height(chipHeight),
         ) {
             Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
                 Text(
@@ -575,7 +532,7 @@ private fun NameLabel(
     // is right and "You" is at the far (right) edge. In both cases the name is the nearer
     // label to the bar.
     Row(
-        modifier = modifier.height(chipHeightDp),
+        modifier = modifier.height(chipHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (barToTheRight) {
