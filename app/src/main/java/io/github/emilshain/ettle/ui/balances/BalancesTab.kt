@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -38,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -56,6 +54,7 @@ import io.github.emilshain.ettle.ui.theme.LocalSpliitColors
 import io.github.emilshain.ettle.ui.theme.Money
 import io.github.emilshain.ettle.ui.theme.MoneySign
 import io.github.emilshain.ettle.ui.theme.MoneySize
+import io.github.emilshain.ettle.ui.theme.Monogram
 import io.github.emilshain.ettle.ui.theme.SkeletonCard
 import io.github.emilshain.ettle.ui.theme.SkeletonRow
 import io.github.emilshain.ettle.ui.theme.SkeletonSection
@@ -384,8 +383,14 @@ private fun BalanceCard(
 }
 
 /**
- * One person's line in the balances card: a diverging bar, owed to the right of centre and owing
- * to the left.
+ * One person's line in the balances card: name and amount on one line, the diverging bar below
+ * it — owed to the right of centre, owing to the left.
+ *
+ * The amount sits on the top line, on the side the bar is on, anchored to the end of the bar:
+ * its outer edge sits at the bar's tip, and where the bar is too short for that the amount is
+ * pinned before the middle line instead of crossing it. The name takes the other side, with
+ * "You" outboard of it. A balance of zero reads as owed, so by default the name is left and the
+ * amount and bar run right.
  */
 @Composable
 private fun BalanceRow(
@@ -396,71 +401,109 @@ private fun BalanceRow(
     isYou: Boolean,
     formatter: io.github.emilshain.ettle.domain.MoneyFormatter,
 ) {
-    // Two halves, the way the web's row splits: the name on the side the bar is not on, nearest
-    // the middle, and the bar growing out of the middle towards its own edge. A balance of zero
-    // reads as owed, so by default names sit left and amounts run right.
     val toTheRight = balance.total >= 0
+    val fraction = (abs(balance.total).toFloat() / largest).coerceIn(0f, 1f)
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
                 horizontal = SpliitDimens.RowPaddingHorizontal,
                 vertical = SpliitDimens.RowPaddingVertical,
             ),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (toTheRight) {
-            Box(
-                modifier = Modifier.weight(1f).padding(end = 12.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                NameLabel(name = participant.name, position = position, isYou = isYou, alignEnd = true)
-            }
-            BalanceBar(
-                fraction = abs(balance.total).toFloat() / largest,
-                total = balance.total,
-                amount = formatter.string(balance.total),
-                toTheRight = true,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            BalanceBar(
-                fraction = abs(balance.total).toFloat() / largest,
-                total = balance.total,
-                amount = formatter.string(balance.total),
-                toTheRight = false,
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                modifier = Modifier.weight(1f).padding(start = 12.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                NameLabel(name = participant.name, position = position, isYou = isYou, alignEnd = false)
+        // Two equal halves. The name sits in the half the bar is not on, nearest the middle;
+        // the amount sits in the bar's half, anchored to the bar's end. A bar running right
+        // therefore reads name (left) then amount (right), and a bar running left reads amount
+        // (left) then name (right).
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (toTheRight) {
+                Box(
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    NameLabel(
+                        name = participant.name,
+                        position = position,
+                        isYou = isYou,
+                        barToTheRight = true,
+                    )
+                }
+                AmountAtBarEnd(
+                    fraction = fraction,
+                    toTheRight = true,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Money(
+                        value = formatter.string(balance.total),
+                        sign = MoneySign.of(balance.total),
+                    )
+                }
+            } else {
+                AmountAtBarEnd(
+                    fraction = fraction,
+                    toTheRight = false,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Money(
+                        value = formatter.string(balance.total),
+                        sign = MoneySign.of(balance.total),
+                    )
+                }
+                Box(
+                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    NameLabel(
+                        name = participant.name,
+                        position = position,
+                        isYou = isYou,
+                        barToTheRight = false,
+                    )
+                }
             }
         }
+
+        DivergingBar(fraction = fraction, total = balance.total)
     }
 }
 
 /**
  * A person's name as a coloured label in their own colour, instead of a monogram beside it.
  *
- * The bar is what the row is for, so the name is written rather than shortened to initials: the
- * label carries the person's colour that the monogram used to, and the row no longer spends a
- * circle of space saying what the text already says.
+ * The label sits on the side the bar is not on, and the "You" label sits on the far side of the
+ * name, away from the bar, so the two never compete for the same edge.
  */
 @Composable
-private fun NameLabel(name: String, position: Int, isYou: Boolean, alignEnd: Boolean) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun NameLabel(
+    name: String,
+    position: Int,
+    isYou: Boolean,
+    barToTheRight: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val youChip: @Composable () -> Unit = {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ) {
+            Text(
+                text = "You",
+                style = SpliitType.Secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+    }
+    val nameChip: @Composable () -> Unit = {
         Surface(
             shape = RoundedCornerShape(50),
             color = LocalSpliitColors.current.monogramFill(position),
             contentColor = LocalSpliitColors.current.monogramOn(position),
-            modifier = Modifier.weight(1f, fill = false),
         ) {
             Text(
                 text = name,
@@ -470,82 +513,126 @@ private fun NameLabel(name: String, position: Int, isYou: Boolean, alignEnd: Boo
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             )
         }
-        if (isYou) {
-            Spacer(Modifier.width(6.dp))
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ) {
-                Text(
-                    text = "You",
-                    style = SpliitType.Secondary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+    }
+
+    // "You" is the outboard label, on the far side of the name from the bar: with the bar
+    // running right the name is left and "You" reads first; with the bar running left the name
+    // is right and "You" is at the far (right) edge. In both cases the name is the nearer
+    // label to the bar.
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (barToTheRight) {
+            if (isYou) {
+                youChip()
+                Spacer(Modifier.width(6.dp))
+            }
+            nameChip()
+        } else {
+            nameChip()
+            if (isYou) {
+                Spacer(Modifier.width(6.dp))
+                youChip()
             }
         }
     }
 }
 
 /**
- * The balance, as a pill that grows out of the middle: owed to the right, owing to the left.
+ * The amount on the top line, anchored to the end of the bar below it.
  *
- * The web draws the same bar in `balances-list.tsx`, pinned to the centre of a two-column row. The
- * pill is round at both ends and reaches a few dp past the middle, so the end that meets the
- * centre is a cap rather than a cut. The amount rides just beyond the tip, which is what makes a
- * short bar read as a short balance; a bar that has grown to the edge keeps its amount inside the
- * half instead of letting it cross the middle line.
+ * For a bar running right the amount's right edge sits at the bar's tip; for a bar running left
+ * its left edge sits at the tip. When the bar is too short for that, the amount is pinned just
+ * before the middle line instead of crossing it: flush with the centre at its inner edge, so a
+ * short bar still reads as a small balance at the edge of its own half.
  */
 @Composable
-private fun BalanceBar(
+private fun AmountAtBarEnd(
     fraction: Float,
-    total: Int,
-    amount: String,
     toTheRight: Boolean,
     modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
+    Layout(modifier = modifier, content = content) { measurables, constraints ->
+        val half = constraints.maxWidth
+        val label = measurables.single().measure(Constraints(maxWidth = half))
+        val tip = (half * fraction.coerceIn(0f, 1f)).roundToInt()
+        val maxX = (half - label.width).coerceAtLeast(0)
+        val x = if (toTheRight) {
+            // Right edge at the tip, but never left of the middle line.
+            (tip - label.width).coerceIn(0, maxX)
+        } else {
+            // Left edge at the tip, but never past the middle line.
+            (half - tip).coerceIn(0, maxX)
+        }
+        layout(half, label.height) {
+            label.placeRelative(x = x, y = 0)
+        }
+    }
+}
+
+/**
+ * The balance, as a bar that grows out of the centre rule: owed to the right, owing to the left.
+ *
+ * Rounded at the outer end only, so the bar is visibly attached to the centre, and 8dp thick, the
+ * thickness it had before the pill. The web draws the same thing in `balances-list.tsx`, with
+ * the bar pinned to the centre of a two-column row.
+ */
+@Composable
+private fun DivergingBar(fraction: Float, total: Int) {
     val tint = when {
         total > 0 -> LocalSpliitColors.current.moneyPositive
         total < 0 -> LocalSpliitColors.current.moneyNegative
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val sign = MoneySign.of(total)
-    val density = LocalDensity.current
-    val gap = with(density) { 8.dp.roundToPx() }
-    // How far the round end reaches past the middle, so the cap is not cut by the row's seam.
-    val cap = with(density) { 4.dp.roundToPx() }
-    val smallest = with(density) { 6.dp.roundToPx() }
+    // Rounded at the outer end only, so the bar is visibly attached to the centre.
+    val shape = if (total > 0) {
+        RoundedCornerShape(0.dp, 50.dp, 50.dp, 0.dp)
+    } else {
+        RoundedCornerShape(50.dp, 0.dp, 0.dp, 50.dp)
+    }
+    val length = fraction.coerceIn(0.02f, 1f)
 
-    Layout(
-        modifier = modifier.height(28.dp),
-        content = {
-            Box(Modifier.fillMaxHeight().background(tint, CircleShape))
-            Money(value = amount, sign = sign)
-        },
-    ) { measurables, constraints ->
-        val height = constraints.maxHeight
-        val label = measurables[1].measure(Constraints(maxHeight = height))
-        // The amount's room comes out of the bar's budget, so the two can never overlap.
-        val free = (constraints.maxWidth - label.width - gap).coerceAtLeast(0)
-        val length = (free * fraction.coerceIn(0f, 1f)).roundToInt()
-        val barWidth = if (total == 0) 0 else (length + cap).coerceAtLeast(cap + smallest)
-        val bar = measurables[0].measure(Constraints.fixed(barWidth, height))
-
-        layout(constraints.maxWidth, height) {
-            if (toTheRight) {
-                bar.placeRelative(x = -cap, y = 0)
-                label.placeRelative(
-                    x = (barWidth + gap - cap).coerceAtMost(constraints.maxWidth - label.width),
-                    y = (height - label.height) / 2,
-                )
-            } else {
-                bar.placeRelative(x = constraints.maxWidth - barWidth + cap, y = 0)
-                label.placeRelative(
-                    x = (constraints.maxWidth - barWidth + cap - gap - label.width).coerceAtLeast(0),
-                    y = (height - label.height) / 2,
-                )
+    Box(modifier = Modifier.fillMaxWidth().height(8.dp)) {
+        Row(Modifier.fillMaxSize()) {
+            // Each half is one direction's whole budget; the bar's length is the share of the
+            // biggest balance in the group.
+            Box(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (total < 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(length)
+                            .fillMaxHeight()
+                            .background(tint, shape),
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (total > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(length)
+                            .fillMaxHeight()
+                            .background(tint, shape),
+                    )
+                }
             }
         }
+        // The axis, drawn over the bars so the two directions meet on one line.
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.outlineVariant),
+        )
     }
 }
 
@@ -574,8 +661,17 @@ private fun ReimbursementCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // The sentence already says who pays whom, so there is no circle to say it again.
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Monogram(name = from?.name.orEmpty(), colorIndex = fromPosition, size = 24.dp)
+                Icon(
+                    Symbols.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.padding(horizontal = 4.dp).size(14.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Monogram(name = to?.name.orEmpty(), colorIndex = toPosition, size = 24.dp)
+
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = "${from?.name ?: "—"} owes ${to?.name ?: "—"}",
                     modifier = Modifier.weight(1f),

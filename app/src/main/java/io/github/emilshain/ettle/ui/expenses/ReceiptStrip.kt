@@ -705,29 +705,13 @@ fun ReorderableReceiptRow(
         }
     }
 
-    // The cards between the lift and the drop point step one place out of the way while the
-    // card is held, and stay where they are put.
-    fun stepAside(from: Int, to: Int) {
-        val lifted = items.getOrNull(from)?.id
-        glideTo(
-            targets = items.mapIndexedNotNull { index, document ->
-                if (document.id == lifted) {
-                    null
-                } else {
-                    document.id to when {
-                        to > from && index in (from + 1)..to -> -entryWidthPx
-                        to < from && index in to until from -> entryWidthPx
-                        else -> 0f
-                    }
-                }
-            }.toMap(),
-            spec = SpliitMotion.snappy(),
-        )
-    }
-
-    // The list itself does not change during the drag: only where each card is drawn does.
+    // The list itself does not change during the drag: only where the held card is drawn does.
     // Moving the list on every pixel would restart the drag under the finger, which is what
     // made a reorder feel like it fought the hand. The list moves once, on the drop.
+    // Cards do not step aside while the card is held: they keep their places, so that on the
+    // drop every card that has a new place — including the one that takes the held card's old
+    // place — glides there during the same settling motion, instead of arriving early and
+    // sitting still while the dropped card lands.
     fun drop() {
         val from = dragFrom
         val to = dragTo
@@ -813,11 +797,7 @@ fun ReorderableReceiptRow(
                                     change.consume()
                                     dragX += dragAmount.x
                                     val steps = (dragX / entryWidthPx).roundToInt()
-                                    val next = (dragFrom + steps).coerceIn(0, items.lastIndex)
-                                    if (next != dragTo) {
-                                        dragTo = next
-                                        stepAside(dragFrom, next)
-                                    }
+                                    dragTo = (dragFrom + steps).coerceIn(0, items.lastIndex)
                                 },
                                 onDragEnd = { drop() },
                                 onDragCancel = { drop() },
