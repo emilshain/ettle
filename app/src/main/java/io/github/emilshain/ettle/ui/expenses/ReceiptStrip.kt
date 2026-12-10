@@ -21,7 +21,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -35,6 +38,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
@@ -77,12 +81,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
 import io.github.emilshain.ettle.data.model.ExpenseDocument
 import io.github.emilshain.ettle.domain.Failures
 import io.github.emilshain.ettle.domain.ReceiptDownloads
@@ -90,6 +98,7 @@ import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitMotion
 import io.github.emilshain.ettle.ui.theme.SpliitType
 import io.github.emilshain.ettle.ui.theme.pressScale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -142,6 +151,9 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
     if (documents.isEmpty()) return
     val start = initialIndex.coerceIn(0, documents.lastIndex)
     val pagerState = rememberPagerState(initialPage = start) { documents.size }
+    // How far the photo has been pulled down. It dims the surface under the photograph as
+    // it moves, which is what makes a drag feel like it is taking the page away.
+    var pull by remember { mutableFloatStateOf(0f) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val messages = remember { SnackbarHostState() }
@@ -214,8 +226,13 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
             modifier = Modifier.fillMaxSize()
                 // A translucent surface rather than a flat black: the page is still there
                 // behind the photograph, dimmed by the Material surface, not hidden. No blur
-                // is used, because a blur is drawn again on every frame of a pinch.
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.9f)),
+                // is used, because a blur is drawn again on every frame of a pinch. Pulling
+                // the photo down lets more of the page through, so the gesture is visible.
+                .background(
+                    MaterialTheme.colorScheme.surfaceContainerLowest.copy(
+                        alpha = 0.9f * (1f - 0.75f * pull),
+                    ),
+                ),
             contentAlignment = Alignment.Center,
         ) {
             HorizontalPager(
@@ -230,6 +247,8 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
                     ReceiptPage(
                         document = documents[page],
                         current = pagerState.currentPage == page,
+                        onDismiss = onDismiss,
+                        onPull = { pull = it },
                     )
                 }
             }
@@ -290,7 +309,12 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
 }
 
 @Composable
-private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
+private fun ReceiptPage(
+    document: ExpenseDocument,
+    current: Boolean,
+    onDismiss: () -> Unit,
+    onPull: (Float) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     // Zoom and pan are plain state read only inside the drawing layer, so a pinch redraws that
     // layer without recomposing and without a new layout. That is what keeps a large photograph
@@ -299,12 +323,16 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
     var pan by remember(document.id) { mutableStateOf(Offset.Zero) }
     var cardSize by remember(document.id) { mutableStateOf(IntSize.Zero) }
     var squareCorners by remember(document.id) { mutableStateOf(false) }
+    // How far the photograph has been pulled down towards the bottom of the screen.
+    var dismissOffset by remember(document.id) { mutableFloatStateOf(0f) }
 
     // Off-screen pages come back at the fit, so a receipt is only zoomed while it is read.
     LaunchedEffect(current) {
         if (!current) {
             zoom = 1f
             pan = Offset.Zero
+            dismissOffset = 0f
+            onPull(0f)
         }
     }
     // The shape changes only when the zoom crosses the line, so the card recomposes once per
@@ -357,13 +385,16 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
                 .size(cardWidth, cardWidth / ratio)
                 .onSizeChanged { cardSize = it }
                 .graphicsLayer {
-                    scaleX = zoom
-                    scaleY = zoom
+                    // A photo being pulled away shrinks a little as it goes, as a card
+                    // lifted off a stack does. The page under it is what grows.
+                    val away = (dismissOffset / (size.height * 0.9f)).coerceIn(0f, 1f)
+                    scaleX = zoom * (1f - 0.18f * away)
+                    scaleY = zoom * (1f - 0.18f * away)
                     translationX = pan.x
-                    translationY = pan.y
+                    translationY = pan.y + dismissOffset
                 },
         ) {
-            AsyncImage(
+            SubcomposeAsyncImage(
                 model = document.url,
                 contentDescription = "Receipt photo",
                 contentScale = ContentScale.Fit,
@@ -385,6 +416,8 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
                         var focus = Offset.Zero
                         var fingerCount = 0
                         var pinched = false
+                        // Whether this one finger is pulling the photograph down to close it.
+                        var pulled = false
                         // How far the finger has travelled since it went down: a swipe must not
                         // be read as the second tap of a double-tap.
                         var travelled = 0f
@@ -395,6 +428,7 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
                             focus = Offset.Zero
                             fingerCount = 0
                             travelled = 0f
+                            pulled = false
                         }
 
                         awaitPointerEventScope {
@@ -405,6 +439,30 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
                                 val now = changes.firstOrNull()?.uptimeMillis ?: 0L
 
                                 if (pressed.isEmpty()) {
+                                    // A pull that has gone far enough takes the page away; one
+                                    // that has not springs back to where it was.
+                                    if (pulled) {
+                                        pulled = false
+                                        val close = dismissOffset > size.height * 0.22f
+                                        scope.launch {
+                                            val slide = Animatable(dismissOffset)
+                                            slide.animateTo(
+                                                targetValue = if (close) {
+                                                    size.height.toFloat() * 1.1f
+                                                } else {
+                                                    0f
+                                                },
+                                                animationSpec = SpliitMotion.smooth(),
+                                            ) {
+                                                dismissOffset = value
+                                                onPull((value / size.height).coerceIn(0f, 1f))
+                                            }
+                                            if (close) onDismiss() else onPull(0f)
+                                        }
+                                        downTime = 0L
+                                        forgetPinch()
+                                        continue
+                                    }
                                     // A lift. Two taps close in time and place zoom in or out.
                                     if (!pinched && travelled < 40f &&
                                         downTime > 0L && now - downTime < 300L
@@ -516,16 +574,68 @@ private fun ReceiptPage(document: ExpenseDocument, current: Boolean) {
                                     focus = pressed[0].position
                                     changes.forEach { it.consume() }
                                 } else {
-                                    // At the fit a swipe belongs to the pager: nothing is consumed.
-                                    if (focus != Offset.Zero) {
-                                        travelled += (pressed[0].position - focus).getDistance()
+                                    // At the fit a sideways swipe belongs to the pager. A
+                                    // downward pull belongs to this page: it carries the
+                                    // photograph down and dims what is under it. The first
+                                    // few pixels of a touch decide which one the finger meant.
+                                    val step = if (focus != Offset.Zero) {
+                                        pressed[0].position - focus
+                                    } else {
+                                        Offset.Zero
+                                    }
+                                    travelled += step.getDistance()
+                                    if (!pulled && dismissOffset == 0f &&
+                                        abs(step.y) > 24.dp.toPx() && abs(step.y) > abs(step.x)
+                                    ) {
+                                        pulled = true
+                                    }
+                                    if (pulled) {
+                                        dismissOffset = (dismissOffset + step.y).coerceAtLeast(0f)
+                                        onPull((dismissOffset / size.height).coerceIn(0f, 1f))
+                                        changes.forEach { it.consume() }
                                     }
                                     focus = pressed[0].position
                                 }
                             }
                         }
                     },
-            )
+            ) {
+                // A photograph that has not arrived yet, or cannot arrive, must not leave a
+                // blank card that looks like a broken page. The card keeps its shape and says
+                // what is happening inside it.
+                when (painter.state) {
+                    is AsyncImagePainter.State.Error -> {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.BrokenImage,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(32.dp),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "This photo didn’t load. Check your connection and try again.",
+                                style = SpliitType.Secondary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                    is AsyncImagePainter.State.Loading -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(28.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        }
+                    }
+                    else -> SubcomposeAsyncImageContent()
+                }
+            }
         }
     }
 }

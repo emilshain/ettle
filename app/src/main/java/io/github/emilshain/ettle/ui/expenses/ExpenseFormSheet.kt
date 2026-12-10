@@ -160,6 +160,9 @@ fun ExpenseFormSheet(
     var payerMenuOpen by remember { mutableStateOf(false) }
     var uploadingReceipt by remember { mutableStateOf(false) }
     var receiptFailure by remember { mutableStateOf<String?>(null) }
+    // The cap is told once, when the add tile is pressed at it, and not kept as a line under
+    // the row: nothing is wrong with the expense, the person simply asked for one photo more.
+    var limitReached by remember { mutableStateOf(false) }
     var receiptPreview by remember { mutableStateOf<io.github.emilshain.ettle.data.model.ExpenseDocument?>(null) }
 
     val client = remember(instanceUrl) { container.client(instanceUrl) }
@@ -200,7 +203,7 @@ fun ExpenseFormSheet(
             val room = (MaxReceiptsPerExpense - draft.documents.size).coerceAtLeast(0)
             val accepted = candidates.take(room)
             if (accepted.size < candidates.size) {
-                failures += "An expense can hold up to $MaxReceiptsPerExpense receipt photos."
+                limitReached = true
             }
             try {
                 for (candidate in accepted) {
@@ -956,8 +959,7 @@ fun ExpenseFormSheet(
                         onAdd = {
                             if (!uploadingReceipt) {
                                 if (draft.documents.size >= MaxReceiptsPerExpense) {
-                                    receiptFailure =
-                                        "An expense can hold up to $MaxReceiptsPerExpense receipt photos."
+                                    limitReached = true
                                 } else {
                                     pickReceipt()
                                 }
@@ -1048,6 +1050,19 @@ fun ExpenseFormSheet(
             title = { Text("Couldn’t save the expense") },
             text = { Text(message) },
             confirmButton = { TextButton(onClick = { failure = null }) { Text("OK") } },
+        )
+    }
+
+    if (limitReached) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { limitReached = false },
+            title = { Text("Receipt limit reached") },
+            text = {
+                Text("An expense can hold up to $MaxReceiptsPerExpense receipt photos.")
+            },
+            confirmButton = {
+                TextButton(onClick = { limitReached = false }) { Text("OK") }
+            },
         )
     }
 }
