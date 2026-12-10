@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -486,17 +488,23 @@ private fun NameLabel(
     barToTheRight: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // Both labels take the same height and centre their text in it, so the name and "You"
+    // sit on the same middle line instead of each being as tall as its own text.
+    val chipHeight = 36.dp
     val youChip: @Composable () -> Unit = {
         Surface(
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.height(chipHeight),
         ) {
-            Text(
-                text = "You",
-                style = SpliitType.Secondary,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+            Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "You",
+                    style = SpliitType.Secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+            }
         }
     }
     val nameChip: @Composable () -> Unit = {
@@ -504,14 +512,17 @@ private fun NameLabel(
             shape = RoundedCornerShape(50),
             color = LocalSpliitColors.current.monogramFill(position),
             contentColor = LocalSpliitColors.current.monogramOn(position),
+            modifier = Modifier.height(chipHeight),
         ) {
-            Text(
-                text = name,
-                style = SpliitType.RowTitle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            )
+            Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = name,
+                    style = SpliitType.RowTitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                )
+            }
         }
     }
 
@@ -520,7 +531,7 @@ private fun NameLabel(
     // is right and "You" is at the far (right) edge. In both cases the name is the nearer
     // label to the bar.
     Row(
-        modifier = modifier,
+        modifier = modifier.height(chipHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (barToTheRight) {
@@ -575,9 +586,11 @@ private fun AmountAtBarEnd(
 /**
  * The balance, as a bar that grows out of the centre rule: owed to the right, owing to the left.
  *
- * Rounded at the outer end only, so the bar is visibly attached to the centre, and 8dp thick, the
- * thickness it had before the pill. The web draws the same thing in `balances-list.tsx`, with
- * the bar pinned to the centre of a two-column row.
+ * Rounded at the outer end and at the middle, and the round end at the middle is allowed to
+ * overflow past the middle line, so the bar is not cut flat where it meets the centre. 8dp
+ * thick, the thickness it had before the pill. At zero the bar is a small centred line, so the
+ * middle of the track is never empty. The web draws the same thing in `balances-list.tsx`,
+ * with the bar pinned to the centre of a two-column row.
  */
 @Composable
 private fun DivergingBar(fraction: Float, total: Int) {
@@ -586,53 +599,57 @@ private fun DivergingBar(fraction: Float, total: Int) {
         total < 0 -> LocalSpliitColors.current.moneyNegative
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    // Rounded at the outer end only, so the bar is visibly attached to the centre.
-    val shape = if (total > 0) {
-        RoundedCornerShape(0.dp, 50.dp, 50.dp, 0.dp)
-    } else {
-        RoundedCornerShape(50.dp, 0.dp, 0.dp, 50.dp)
-    }
-    val length = fraction.coerceIn(0.02f, 1f)
+    // Fully rounded, so the end at the middle is a cap rather than a cut. The cap is drawn
+    // past the middle line into the other half by the height of the curve itself: the whole
+    // rounded end crosses the centre, so the tip still sits exactly one bar-length from the
+    // middle (which is what the amount above is anchored to).
+    val shape = CircleShape
+    val density = LocalDensity.current
+    val barHeightPx = with(density) { 8.dp.roundToPx() }
+    // How far the round end reaches past the middle: half the bar's thickness, so the entire
+    // curve is on the far side of the line.
+    val overflowPx = barHeightPx / 2
+    // The small line shown at zero, centred on the middle, in the colour a zero balance uses.
+    val stubPx = with(density) { 24.dp.roundToPx() }
+    val axisPx = with(density) { 1.dp.roundToPx() }
 
-    Box(modifier = Modifier.fillMaxWidth().height(8.dp)) {
-        Row(Modifier.fillMaxSize()) {
-            // Each half is one direction's whole budget; the bar's length is the share of the
-            // biggest balance in the group.
+    Layout(
+        modifier = Modifier.fillMaxWidth().height(8.dp),
+        content = {
             Box(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                if (total < 0) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(length)
-                            .fillMaxHeight()
-                            .background(tint, shape),
-                    )
-                }
-            }
-            Box(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (total > 0) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(length)
-                            .fillMaxHeight()
-                            .background(tint, shape),
-                    )
-                }
-            }
+                Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.outlineVariant),
+            )
+            Box(Modifier.background(tint, shape))
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val centre = width / 2
+        val half = width - centre
+        val axis = measurables[0].measure(Constraints.fixed(axisPx, barHeightPx))
+        val travelled = (half * fraction.coerceIn(0.02f, 1f)).roundToInt()
+        val barWidth: Int
+        val barX: Int
+        if (total > 0) {
+            barWidth = travelled + overflowPx
+            barX = centre - overflowPx
+        } else if (total < 0) {
+            barWidth = travelled + overflowPx
+            barX = centre - travelled
+        } else {
+            barWidth = stubPx
+            barX = centre - stubPx / 2
         }
-        // The axis, drawn over the bars so the two directions meet on one line.
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .width(1.dp)
-                .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.outlineVariant),
-        )
+        val bar = measurables[1].measure(Constraints.fixed(barWidth, barHeightPx))
+
+        layout(width, barHeightPx) {
+            // The axis goes down first, under the bar, so it never cuts across the round cap
+            // where the bar crosses the middle.
+            axis.placeRelative(x = centre - axisPx / 2, y = 0)
+            bar.placeRelative(x = barX, y = 0)
+        }
     }
 }
 
