@@ -14,10 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -40,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.Symbols
 import kotlinx.coroutines.delay
 
 /**
@@ -108,7 +105,7 @@ fun GroupShareSheet(
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
-                        if (didCopy) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                        if (didCopy) Symbols.Check else Symbols.ContentCopy,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -121,7 +118,7 @@ fun GroupShareSheet(
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
-                        Icons.Outlined.Share,
+                        Symbols.Share,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

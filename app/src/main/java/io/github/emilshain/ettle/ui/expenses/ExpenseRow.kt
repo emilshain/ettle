@@ -1,9 +1,9 @@
 package io.github.emilshain.ettle.ui.expenses
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,15 +32,16 @@ import io.github.emilshain.ettle.data.model.ExpenseListItem
 import io.github.emilshain.ettle.domain.ExpenseBalance
 import io.github.emilshain.ettle.domain.MoneyFormatter
 import io.github.emilshain.ettle.ui.theme.CategoryIcons
-import io.github.emilshain.ettle.ui.theme.equalCornersOnPress
 import io.github.emilshain.ettle.ui.theme.LocalSpliitColors
-import io.github.emilshain.ettle.ui.theme.MonogramPalette
 import io.github.emilshain.ettle.ui.theme.Money
-import io.github.emilshain.ettle.ui.theme.pressScale
+import io.github.emilshain.ettle.ui.theme.MonogramPalette
 import io.github.emilshain.ettle.ui.theme.SelectionCircleSlot
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitTranslucency
 import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.Symbols
+import io.github.emilshain.ettle.ui.theme.equalCornersOnPress
+import io.github.emilshain.ettle.ui.theme.pressScale
 import kotlin.math.abs
 
 /**
@@ -126,7 +124,7 @@ fun ExpenseRow(
                     )
                     if (expense.documentCount > 0) {
                         Icon(
-                            Icons.Outlined.Receipt,
+                            Symbols.Receipt,
                             contentDescription = "${expense.documentCount} receipts attached",
                             modifier = Modifier.size(12.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -142,7 +140,7 @@ fun ExpenseRow(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            Icons.Outlined.CloudUpload,
+                            Symbols.CloudUpload,
                             contentDescription = null,
                             modifier = Modifier.size(12.dp),
                             tint = MaterialTheme.colorScheme.primary,

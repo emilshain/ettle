@@ -1,71 +1,52 @@
 package io.github.emilshain.ettle.ui.groups
 
-import androidx.compose.animation.animateColorAsState
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.Image
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.People
-import androidx.compose.material.icons.outlined.PlaylistRemove
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.SelectAll
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -74,7 +55,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -85,18 +65,20 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
@@ -108,7 +90,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -116,7 +97,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.ettle.AppContainer
-import io.github.emilshain.ettle.domain.DateHeading
 import io.github.emilshain.ettle.R
 import io.github.emilshain.ettle.data.local.ActiveParticipant
 import io.github.emilshain.ettle.data.local.AppearancePalette
@@ -124,41 +104,43 @@ import io.github.emilshain.ettle.data.local.RecentGroup
 import io.github.emilshain.ettle.data.local.ThemeChoice
 import io.github.emilshain.ettle.data.model.GroupSummary
 import io.github.emilshain.ettle.data.remote.SpliitApi
+import io.github.emilshain.ettle.domain.DateHeading
 import io.github.emilshain.ettle.domain.Failures
 import io.github.emilshain.ettle.domain.ServerInstance
-import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
+import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
 import io.github.emilshain.ettle.ui.theme.ExpressiveSwipe
-import io.github.emilshain.ettle.ui.theme.SwipeSide
-import io.github.emilshain.ettle.ui.theme.SwipeAction
 import io.github.emilshain.ettle.ui.theme.Monogram
 import io.github.emilshain.ettle.ui.theme.MonogramPalette
 import io.github.emilshain.ettle.ui.theme.PaletteTemplates
-import io.github.emilshain.ettle.ui.theme.pressScale
 import io.github.emilshain.ettle.ui.theme.SearchPill
 import io.github.emilshain.ettle.ui.theme.SelectionCircle
 import io.github.emilshain.ettle.ui.theme.SelectionState
-import io.github.emilshain.ettle.ui.theme.stackedCardPadding
-import io.github.emilshain.ettle.ui.theme.stackedCardShape
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitElevation
 import io.github.emilshain.ettle.ui.theme.SpliitMotion
-import io.github.emilshain.ettle.ui.theme.m3eShadow
 import io.github.emilshain.ettle.ui.theme.SpliitPalette
 import io.github.emilshain.ettle.ui.theme.SpliitTranslucency
 import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.SwipeAction
+import io.github.emilshain.ettle.ui.theme.SwipeSide
+import io.github.emilshain.ettle.ui.theme.Symbols
+import io.github.emilshain.ettle.ui.theme.m3eShadow
+import io.github.emilshain.ettle.ui.theme.pressScale
+import io.github.emilshain.ettle.ui.theme.stackedCardPadding
+import io.github.emilshain.ettle.ui.theme.stackedCardShape
 import io.github.emilshain.ettle.ui.theme.topBarExit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.first
 
 /**
  * The home screen: the groups this device remembers, with participant counts and dates fetched
@@ -345,7 +327,7 @@ fun GroupsListScreen(
                     ) {
                         IconButton(onClick = { selection.clear() }) {
                             Icon(
-                                Icons.Outlined.Close,
+                                Symbols.Close,
                                 contentDescription = "Stop selecting",
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -373,7 +355,7 @@ fun GroupsListScreen(
                                 },
                             ) {
                                 Icon(
-                                    Icons.Outlined.Edit,
+                                    Symbols.Edit,
                                     contentDescription = "Edit group",
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
@@ -384,7 +366,7 @@ fun GroupsListScreen(
                                 Icon(
                                     // Unstarring is the hollow star, so the icon is the state
                                     // the set is heading for rather than the one it is in.
-                                    if (starTarget) Icons.Outlined.StarBorder else Icons.Filled.Star,
+                                    if (starTarget) Symbols.StarBorder else Symbols.StarFilled,
                                     contentDescription = if (starTarget) "Unstar" else "Star",
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
@@ -393,7 +375,7 @@ fun GroupsListScreen(
                         if (archiveTarget != null) {
                             IconButton(onClick = { archiveSelection() }) {
                                 Icon(
-                                    if (archiveTarget) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                                    if (archiveTarget) Symbols.Unarchive else Symbols.Archive,
                                     contentDescription = if (archiveTarget) "Unarchive" else "Archive",
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
@@ -407,7 +389,7 @@ fun GroupsListScreen(
                             },
                         ) {
                             Icon(
-                                Icons.Outlined.SelectAll,
+                                Symbols.SelectAll,
                                 contentDescription = if (everyShownChosen) {
                                     "Clear selection"
                                 } else {
@@ -421,7 +403,7 @@ fun GroupsListScreen(
                         // last because it is the one action here with no way back.
                         IconButton(onClick = { removeSelection() }) {
                             Icon(
-                                Icons.Outlined.PlaylistRemove,
+                                Symbols.PlaylistRemove,
                                 contentDescription = "Remove from this phone",
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -460,9 +442,9 @@ fun GroupsListScreen(
                         ) {
                             Icon(
                                 imageVector = if (searching) {
-                                    Icons.Outlined.Close
+                                    Symbols.Close
                                 } else {
-                                    Icons.Outlined.Search
+                                    Symbols.Search
                                 },
                                 contentDescription = if (searching) {
                                     "Close search"
@@ -479,7 +461,7 @@ fun GroupsListScreen(
                             onClick = onOpenSettings,
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Settings,
+                                imageVector = Symbols.Settings,
                                 contentDescription = "Settings",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -572,7 +554,7 @@ fun GroupsListScreen(
                 }
             } else if (matches.isEmpty()) {
                 EmptyState(
-                    art = EmptyStateArt.Icon(Icons.Outlined.Search, EmptyArtShape.Cookie9Sided),
+                    art = EmptyStateArt.Icon(Symbols.Search, EmptyArtShape.Cookie9Sided),
                     title = "No groups match “${query.trim()}”",
                 )
             } else {
@@ -663,8 +645,8 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
 
     val actions = remember(onCreate, onAddByLink) {
         listOf(
-            FabAction("Create group", Icons.Outlined.Add, onCreate),
-            FabAction("Add by link", Icons.Outlined.Link, onAddByLink),
+            FabAction("Create group", Symbols.Add, onCreate),
+            FabAction("Add by link", Symbols.Link, onAddByLink),
         )
     }
 
@@ -752,7 +734,7 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
             contentColor = contentColor,
         ) {
             Icon(
-                imageVector = Icons.Outlined.Add,
+                imageVector = Symbols.Add,
                 contentDescription = if (open) "Close" else "Add group",
                 modifier = Modifier.rotate(rotation),
             )
@@ -1030,13 +1012,13 @@ private fun GroupsList(
             if (leavingHere != null && !placed) add(ListRow.Leaving(leavingHere))
         }
 
-        section("Starred", Section.Starred, starred, Icons.Outlined.StarBorder)
+        section("Starred", Section.Starred, starred, Symbols.StarBorder)
         section("Recent groups", Section.Recent, recent)
         section(
             "Archived",
             Section.Archived,
             archived,
-            Icons.Outlined.Archive,
+            Symbols.Archive,
             foldable = true,
             collapsed = !archivedOpen,
         )
@@ -1080,7 +1062,7 @@ private fun GroupsList(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    Icons.Outlined.Warning,
+                    Symbols.Warning,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1317,7 +1299,7 @@ private fun SectionHeader(
                     label = "section fold",
                 )
                 Icon(
-                    imageVector = Icons.Outlined.ExpandMore,
+                    imageVector = Symbols.ExpandMore,
                     contentDescription = if (expanded) "Hide $text" else "Show $text",
                     modifier = Modifier
                         .padding(end = SpliitDimens.RowPaddingHorizontal - SpliitDimens.Space50)
@@ -1440,14 +1422,14 @@ private fun GroupRow(
             startToEnd = SwipeAction(
                 // The mark says what the action does: a hollow star for a group that is already
                 // kept (this swipe takes the star away), a filled one for a group that is not.
-                icon = if (group.isStarred) Icons.Outlined.StarBorder else Icons.Filled.Star,
+                icon = if (group.isStarred) Symbols.StarBorder else Symbols.StarFilled,
                 label = if (group.isStarred) "Unstar" else "Star",
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 onAction = onStar,
             ),
             endToStart = SwipeAction(
-                icon = if (group.isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                icon = if (group.isArchived) Symbols.Unarchive else Symbols.Archive,
                 label = if (group.isArchived) "Unarchive" else "Archive",
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1558,7 +1540,7 @@ private fun GroupRow(
                             SelectionCircle(selected)
                         } else {
                             Icon(
-                                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                Symbols.KeyboardArrowRight,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1595,7 +1577,7 @@ private fun GroupMeta(summary: GroupSummary?) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Icon(
-            Icons.Outlined.People,
+            Symbols.People,
             contentDescription = "Participants",
             modifier = Modifier.size(12.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,

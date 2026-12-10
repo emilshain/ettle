@@ -3,21 +3,15 @@ package io.github.emilshain.ettle.ui.expenses
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.People
-import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,8 +29,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,13 +38,12 @@ import io.github.emilshain.ettle.data.model.ExpenseDetails
 import io.github.emilshain.ettle.data.model.ExpenseDocument
 import io.github.emilshain.ettle.data.model.Participant
 import io.github.emilshain.ettle.data.model.SplitMode
-import io.github.emilshain.ettle.domain.expenseDateLabel
 import io.github.emilshain.ettle.domain.ExpenseShares
 import io.github.emilshain.ettle.domain.MoneyFormatter
+import io.github.emilshain.ettle.domain.expenseDateLabel
 import io.github.emilshain.ettle.ui.theme.CategoryIcons
-import io.github.emilshain.ettle.ui.theme.DeleteOutlineSymbol
-import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
+import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenu
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenuItem
@@ -61,8 +54,9 @@ import io.github.emilshain.ettle.ui.theme.SkeletonRow
 import io.github.emilshain.ettle.ui.theme.SkeletonSection
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitType
-import io.github.emilshain.ettle.ui.theme.stackedCardShape
+import io.github.emilshain.ettle.ui.theme.Symbols
 import io.github.emilshain.ettle.ui.theme.TornReceiptShape
+import io.github.emilshain.ettle.ui.theme.stackedCardShape
 import java.util.Locale
 
 /**
@@ -98,7 +92,7 @@ fun ExpenseDetailScreen(
                 title = { Text("Expense", style = SpliitType.RowTitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                        Icon(Symbols.ArrowBack, contentDescription = "Back")
                     }
                 },
                 // Two things are done to an expense — changing it and being rid of it — and
@@ -108,7 +102,7 @@ fun ExpenseDetailScreen(
                         Box {
                             IconButton(onClick = { menuOpen = true }) {
                                 Icon(
-                                    Icons.Outlined.MoreVert,
+                                    Symbols.MoreVert,
                                     contentDescription = "Expense actions",
                                 )
                             }
@@ -118,7 +112,7 @@ fun ExpenseDetailScreen(
                             ) {
                                 ExpressiveMenuItem(
                                     text = "Edit",
-                                    leadingIcon = Icons.Outlined.Edit,
+                                    leadingIcon = Symbols.Edit,
                                     onClick = {
                                         menuOpen = false
                                         onEdit()
@@ -126,7 +120,7 @@ fun ExpenseDetailScreen(
                                 )
                                 ExpressiveMenuItem(
                                     text = "Delete",
-                                    leadingIcon = DeleteOutlineSymbol,
+                                    leadingIcon = Symbols.DeleteOutline,
                                     destructive = true,
                                     onClick = {
                                         menuOpen = false
@@ -152,7 +146,7 @@ fun ExpenseDetailScreen(
                 isLoading -> ReceiptSkeleton()
 
                 else -> EmptyState(
-                    art = EmptyStateArt.Icon(Icons.Outlined.Warning, EmptyArtShape.Sunny),
+                    art = EmptyStateArt.Icon(Symbols.Warning, EmptyArtShape.Sunny),
                     title = "Couldn’t load the expense",
                     description = failure ?: "The server didn’t respond.",
                 ) {
@@ -318,7 +312,7 @@ private fun Receipt(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    Icons.Outlined.People,
+                    Symbols.People,
                     contentDescription = "Participants",
                     modifier = Modifier.size(14.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

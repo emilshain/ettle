@@ -1,13 +1,12 @@
 package io.github.emilshain.ettle.ui.groups
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import io.github.emilshain.ettle.domain.ServerInstance
+import io.github.emilshain.ettle.ui.theme.Symbols
 
 /**
  * The one-time question asked before the app first talks to a plain-http instance.
@@ -24,7 +23,7 @@ fun PlainHttpWarningDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.LockOpen, contentDescription = null) },
+        icon = { Icon(Symbols.LockOpen, contentDescription = null) },
         title = { Text("Unencrypted connection") },
         text = {
             Text(

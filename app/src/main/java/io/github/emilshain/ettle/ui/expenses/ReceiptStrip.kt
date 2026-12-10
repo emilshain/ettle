@@ -14,17 +14,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,14 +33,9 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BrokenImage
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Add
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
@@ -76,10 +71,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -95,6 +89,7 @@ import io.github.emilshain.ettle.domain.ReceiptDownloads
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitMotion
 import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.Symbols
 import io.github.emilshain.ettle.ui.theme.pressScale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -271,7 +266,7 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
                 onClick = onDismiss,
                 modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 8.dp, start = 16.dp),
             ) {
-                Icon(Icons.Outlined.Close, contentDescription = "Close receipt")
+                Icon(Symbols.Close, contentDescription = "Close receipt")
             }
 
             // One button for the photograph on screen. It shows the work on itself: a spinner
@@ -289,8 +284,8 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
                         strokeWidth = 2.dp,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
-                    isSaved -> Icon(Icons.Outlined.Check, contentDescription = "Saved to Downloads")
-                    else -> Icon(Icons.Outlined.Download, contentDescription = "Download photo")
+                    isSaved -> Icon(Symbols.Check, contentDescription = "Saved to Downloads")
+                    else -> Icon(Symbols.Download, contentDescription = "Download photo")
                 }
             }
 
@@ -609,7 +604,7 @@ private fun ReceiptPage(
                             modifier = Modifier.fillMaxSize().padding(24.dp),
                         ) {
                             Icon(
-                                Icons.Outlined.BrokenImage,
+                                Symbols.BrokenImage,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(32.dp),
@@ -852,7 +847,7 @@ private fun ReceiptThumbnailEdit(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Outlined.Close,
+                Symbols.Close,
                 contentDescription = "Remove receipt",
                 tint = MaterialTheme.colorScheme.inverseOnSurface,
                 modifier = Modifier.size(16.dp),
@@ -878,7 +873,7 @@ private fun AddReceiptCard(uploading: Boolean, onAdd: () -> Unit) {
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
             } else {
                 Icon(
-                    Icons.Outlined.Add,
+                    Symbols.Add,
                     contentDescription = "Add receipt photo",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(26.dp),

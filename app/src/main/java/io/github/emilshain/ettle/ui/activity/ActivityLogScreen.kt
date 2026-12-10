@@ -6,50 +6,42 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.WifiOff
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.ettle.data.model.Activity
@@ -60,21 +52,21 @@ import io.github.emilshain.ettle.ui.group.loadActivitiesIfNeeded
 import io.github.emilshain.ettle.ui.group.loadNextActivityPage
 import io.github.emilshain.ettle.ui.group.retryActivities
 import io.github.emilshain.ettle.ui.theme.DateBucketHeader
-import io.github.emilshain.ettle.ui.theme.DeleteOutlineSymbol
-import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
+import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
 import io.github.emilshain.ettle.ui.theme.SkeletonRow
 import io.github.emilshain.ettle.ui.theme.SkeletonSection
+import io.github.emilshain.ettle.ui.theme.SpliitDimens
+import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.Symbols
+import io.github.emilshain.ettle.ui.theme.pressScale
 import io.github.emilshain.ettle.ui.theme.stackedCardPadding
 import io.github.emilshain.ettle.ui.theme.stackedCardShape
-import io.github.emilshain.ettle.ui.theme.SpliitDimens
-import io.github.emilshain.ettle.ui.theme.pressScale
-import io.github.emilshain.ettle.ui.theme.SpliitType
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -106,7 +98,7 @@ fun ActivityTab(
                 model.isLoadingActivities -> ActivitySkeleton(topInset)
 
                 model.didFailToLoad || model.didFailToLoadActivities -> EmptyState(
-                    art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.Sunny),
+                    art = EmptyStateArt.Icon(Symbols.WifiOff, EmptyArtShape.Sunny),
                     modifier = Modifier.padding(top = topInset),
                     title = if (model.didFailToLoad) {
                         "Couldn’t load this group"
@@ -125,7 +117,7 @@ fun ActivityTab(
                 // The sections rather than the raw list: a log made entirely of entries this
                 // version cannot describe has nothing to draw.
                 sections.isEmpty() -> EmptyState(
-                    art = EmptyStateArt.Icon(Icons.Outlined.History, EmptyArtShape.Cookie9Sided),
+                    art = EmptyStateArt.Icon(Symbols.History, EmptyArtShape.Cookie9Sided),
                     modifier = Modifier.padding(top = topInset),
                     title = "No activity yet",
                 )
@@ -268,11 +260,11 @@ private fun ActivityRow(
 
 /** The same glyphs the app uses for these actions elsewhere. */
 private fun symbol(type: ActivityType): ImageVector = when (type) {
-    ActivityType.CreateExpense -> Icons.Outlined.Add
-    ActivityType.UpdateExpense -> Icons.Outlined.Edit
-    ActivityType.DeleteExpense -> DeleteOutlineSymbol
-    ActivityType.UpdateGroup -> Icons.Outlined.Settings
-    is ActivityType.Unknown -> Icons.AutoMirrored.Outlined.HelpOutline
+    ActivityType.CreateExpense -> Symbols.Add
+    ActivityType.UpdateExpense -> Symbols.Edit
+    ActivityType.DeleteExpense -> Symbols.DeleteOutline
+    ActivityType.UpdateGroup -> Symbols.Settings
+    is ActivityType.Unknown -> Symbols.HelpOutline
 }
 
 /**

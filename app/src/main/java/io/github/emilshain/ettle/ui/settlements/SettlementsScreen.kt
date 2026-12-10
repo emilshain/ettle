@@ -14,10 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,15 +31,16 @@ import androidx.compose.ui.unit.dp
 import io.github.emilshain.ettle.data.model.Participant
 import io.github.emilshain.ettle.data.model.Reimbursement
 import io.github.emilshain.ettle.ui.group.GroupScreenModel
-import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
+import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
-import io.github.emilshain.ettle.ui.theme.Monogram
 import io.github.emilshain.ettle.ui.theme.Money
 import io.github.emilshain.ettle.ui.theme.MoneySize
-import io.github.emilshain.ettle.ui.theme.SpliitDimens
+import io.github.emilshain.ettle.ui.theme.Monogram
 import io.github.emilshain.ettle.ui.theme.SkeletonCard
+import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.Symbols
 
 /**
  * The payments that would settle this person up, on a page of their own.
@@ -88,7 +85,7 @@ fun SettlementsScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                        Icon(Symbols.ArrowBack, contentDescription = "Back")
                     }
                 },
             )
@@ -107,13 +104,13 @@ fun SettlementsScreen(
                 }
 
                 identity == null -> EmptyState(
-                    art = EmptyStateArt.Icon(Icons.Outlined.CheckCircle, EmptyArtShape.Cookie4Sided),
+                    art = EmptyStateArt.Icon(Symbols.CheckCircle, EmptyArtShape.Cookie4Sided),
                     title = "Say who you are",
                     description = "Pick your name on the balances tab.",
                 )
 
                 mine.isEmpty() -> EmptyState(
-                    art = EmptyStateArt.Icon(Icons.Outlined.CheckCircle, EmptyArtShape.Flower),
+                    art = EmptyStateArt.Icon(Symbols.CheckCircle, EmptyArtShape.Flower),
                     title = "You’re settled up",
                     description = "Nothing is left to pay or collect in this group.",
                 )
@@ -164,7 +161,7 @@ private fun SettlementCard(
                     size = 28.dp,
                 )
                 Icon(
-                    Icons.AutoMirrored.Outlined.ArrowForward,
+                    Symbols.ArrowForward,
                     contentDescription = null,
                     modifier = Modifier.padding(horizontal = 6.dp).size(14.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

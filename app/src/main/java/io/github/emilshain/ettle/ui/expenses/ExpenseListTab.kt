@@ -14,25 +14,18 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.automirrored.outlined.List
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material.icons.outlined.WifiOff
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,47 +33,48 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.ettle.data.model.Participant
 import io.github.emilshain.ettle.ui.group.ExpenseSection
 import io.github.emilshain.ettle.ui.group.GroupScreenModel
 import io.github.emilshain.ettle.ui.group.loadNextPage
 import io.github.emilshain.ettle.ui.theme.DateBucketHeader
-import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
+import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenu
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenuItem
 import io.github.emilshain.ettle.ui.theme.LocalSpliitColors
 import io.github.emilshain.ettle.ui.theme.Monogram
 import io.github.emilshain.ettle.ui.theme.MonogramPalette
-import io.github.emilshain.ettle.ui.theme.pressScale
 import io.github.emilshain.ettle.ui.theme.SearchPill
 import io.github.emilshain.ettle.ui.theme.SelectionState
 import io.github.emilshain.ettle.ui.theme.SkeletonCard
 import io.github.emilshain.ettle.ui.theme.SkeletonRow
-import io.github.emilshain.ettle.ui.theme.stackedCardShape
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitMotion
-import io.github.emilshain.ettle.ui.theme.m3eShadow
 import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.Symbols
+import io.github.emilshain.ettle.ui.theme.m3eShadow
+import io.github.emilshain.ettle.ui.theme.pressScale
+import io.github.emilshain.ettle.ui.theme.stackedCardShape
 import java.util.Locale
 import kotlin.math.abs
 
@@ -130,7 +124,7 @@ fun ExpenseListTab(
             model.isLoadingExpenses -> ExpenseListSkeleton(topInset)
 
             model.didFailToLoad || model.didFailToLoadExpenses -> EmptyState(
-                art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.SoftBurst),
+                art = EmptyStateArt.Icon(Symbols.WifiOff, EmptyArtShape.SoftBurst),
                 modifier = Modifier.padding(top = topInset),
                 title = if (model.didFailToLoad) {
                     "Couldn’t load this group"
@@ -143,7 +137,7 @@ fun ExpenseListTab(
             }
 
             model.expenses.isEmpty() -> EmptyState(
-                art = EmptyStateArt.Icon(Icons.AutoMirrored.Outlined.List, EmptyArtShape.Cookie4Sided),
+                art = EmptyStateArt.Icon(Symbols.List, EmptyArtShape.Cookie4Sided),
                 modifier = Modifier.padding(top = topInset),
                 title = "No expenses yet",
             ) {
@@ -244,7 +238,7 @@ fun ExpenseListTab(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
-                                        Icons.Outlined.Warning,
+                                        Symbols.Warning,
                                         contentDescription = null,
                                         modifier = Modifier.padding(2.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -423,7 +417,7 @@ fun ExpenseListTab(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
-                Icon(Icons.Outlined.Add, contentDescription = "Add expense")
+                Icon(Symbols.Add, contentDescription = "Add expense")
             }
         }
 
@@ -515,7 +509,7 @@ private fun ExpensesToolbar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        Icons.Outlined.Search,
+                        Symbols.Search,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -546,7 +540,7 @@ private fun ExpensesToolbar(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.Outlined.FilterList,
+                        Symbols.FilterList,
                         contentDescription = "Filter expenses",
                         modifier = Modifier.size(20.dp),
                         tint = if (active) {

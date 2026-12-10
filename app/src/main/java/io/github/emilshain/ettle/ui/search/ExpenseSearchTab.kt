@@ -7,23 +7,18 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.WifiOff
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,19 +46,20 @@ import io.github.emilshain.ettle.ui.group.ExpenseSection
 import io.github.emilshain.ettle.ui.group.GroupScreenModel
 import io.github.emilshain.ettle.ui.group.loadNextSearchPage
 import io.github.emilshain.ettle.ui.theme.DateBucketHeader
-import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
+import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenu
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenuItem
-import io.github.emilshain.ettle.ui.theme.pressScale
 import io.github.emilshain.ettle.ui.theme.SearchPill
 import io.github.emilshain.ettle.ui.theme.SelectionState
 import io.github.emilshain.ettle.ui.theme.SkeletonRow
-import io.github.emilshain.ettle.ui.theme.stackedCardShape
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitMotion
 import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.Symbols
+import io.github.emilshain.ettle.ui.theme.pressScale
+import io.github.emilshain.ettle.ui.theme.stackedCardShape
 
 /**
  * What the search screen shows: the field, the payer filter, and whatever the server matched.
@@ -188,7 +184,7 @@ fun ExpenseSearchTab(
                     // something to go back to, the words themselves are worth more than advice.
                     trimmed.isEmpty() -> if (recentSearches.isEmpty()) {
                         EmptyState(
-                            art = EmptyStateArt.Icon(Icons.Outlined.Search, EmptyArtShape.Flower),
+                            art = EmptyStateArt.Icon(Symbols.Search, EmptyArtShape.Flower),
                             title = "Search this group",
                             description = "Type a word from the expense you’re looking for.",
                         )
@@ -202,13 +198,13 @@ fun ExpenseSearchTab(
                     // Only once the answer on screen belongs to the words in the field: during
                     // the debounce the previous query's verdict must not stand in for this one's.
                     model.didFailToSearch && model.filter == trimmed -> EmptyState(
-                        art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.Sunny),
+                        art = EmptyStateArt.Icon(Symbols.WifiOff, EmptyArtShape.Sunny),
                         title = "Couldn’t search",
                         description = model.searchFailure ?: "The server didn’t respond.",
                     )
 
                     model.hasNoMatches && model.filter == trimmed -> EmptyState(
-                        art = EmptyStateArt.Icon(Icons.Outlined.Search, EmptyArtShape.Cookie9Sided),
+                        art = EmptyStateArt.Icon(Symbols.Search, EmptyArtShape.Cookie9Sided),
                         title = "No matching expenses",
                         description = "No expense here matches “${model.filter.orEmpty()}”.",
                     )
@@ -221,7 +217,7 @@ fun ExpenseSearchTab(
                     // The server matched something and the filter took it all away: say which
                     // filter did that, rather than claiming the group has no such expense.
                     filterHidesEverything -> EmptyState(
-                        art = EmptyStateArt.Icon(Icons.Outlined.Search, EmptyArtShape.Cookie4Sided),
+                        art = EmptyStateArt.Icon(Symbols.Search, EmptyArtShape.Cookie4Sided),
                         title = "No matching expenses",
                         description = "Nothing paid by ${filterName ?: "that person"} matches " +
                             "“${model.filter.orEmpty()}”.",
@@ -276,7 +272,7 @@ private fun SearchFilterButton(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    Icons.Outlined.FilterList,
+                    Symbols.FilterList,
                     contentDescription = "Filter results",
                     modifier = Modifier.size(20.dp),
                     tint = if (active) {
@@ -445,7 +441,7 @@ private fun RecentSearchList(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.History,
+                    imageVector = Symbols.History,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

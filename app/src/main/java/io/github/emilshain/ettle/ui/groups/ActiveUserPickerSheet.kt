@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +24,7 @@ import io.github.emilshain.ettle.data.model.Participant
 import io.github.emilshain.ettle.ui.theme.Monogram
 import io.github.emilshain.ettle.ui.theme.MonogramPalette
 import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.Symbols
 
 /**
  * "Who are you in this group?" — asked once per group, answered locally.
@@ -84,7 +83,7 @@ fun ActiveUserPickerSheet(
                 Spacer(Modifier.weight(1f))
                 if (selection == ActiveParticipant.Nobody) {
                     Icon(
-                        Icons.Outlined.Check,
+                        Symbols.Check,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
@@ -121,7 +120,7 @@ private fun ParticipantRow(
         Spacer(Modifier.weight(1f))
         if (isSelected) {
             Icon(
-                Icons.Outlined.Check,
+                Symbols.Check,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),

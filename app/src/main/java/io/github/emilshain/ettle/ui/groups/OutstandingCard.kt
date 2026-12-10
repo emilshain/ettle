@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowOutward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,6 +29,7 @@ import io.github.emilshain.ettle.ui.theme.MoneySize
 import io.github.emilshain.ettle.ui.theme.SkeletonLine
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.Symbols
 import java.util.Locale
 import kotlin.math.abs
 
@@ -97,7 +96,7 @@ fun OutstandingCard(
                     label = "Owed to you",
                     amount = outstanding?.owedToYou,
                     loading = loading,
-                    icon = Icons.Outlined.ArrowOutward,
+                    icon = Symbols.ArrowOutward,
                     // The same arrow as the row below, turned around: money coming in, and money
                     // going out, are one gesture pointing two ways — Google's `arrow_outward`
                     // rather than two icons that were drawn apart from each other.
@@ -110,7 +109,7 @@ fun OutstandingCard(
                     label = "You owe",
                     amount = outstanding?.youOwe,
                     loading = loading,
-                    icon = Icons.Outlined.ArrowOutward,
+                    icon = Symbols.ArrowOutward,
                     tint = colors.moneyNegative,
                     formatter = formatter,
                     modifier = Modifier.weight(1f),

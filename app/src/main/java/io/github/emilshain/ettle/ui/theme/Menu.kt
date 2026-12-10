@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -228,7 +225,7 @@ fun ExpressiveMenuItem(
             }
             if (selected) {
                 Icon(
-                    imageVector = Icons.Outlined.Check,
+                    imageVector = Symbols.Check,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -254,7 +251,7 @@ fun ExpandChevron(
         label = "chevron rotation",
     )
     Icon(
-        imageVector = Icons.Outlined.ExpandMore,
+        imageVector = Symbols.ExpandMore,
         contentDescription = null,
         tint = tint,
         modifier = modifier.rotate(rotation),

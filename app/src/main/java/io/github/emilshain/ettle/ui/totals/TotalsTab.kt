@@ -5,37 +5,34 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.WifiOff
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,26 +46,27 @@ import androidx.compose.ui.unit.dp
 import io.github.emilshain.ettle.data.model.Participant
 import io.github.emilshain.ettle.domain.CategorySpending
 import io.github.emilshain.ettle.domain.MoneyFormatter
+import io.github.emilshain.ettle.ui.group.GroupScreenModel
+import io.github.emilshain.ettle.ui.group.ParticipantTotal
 import io.github.emilshain.ettle.ui.group.loadCategorySpending
 import io.github.emilshain.ettle.ui.group.loadStats
-import io.github.emilshain.ettle.ui.group.ParticipantTotal
-import io.github.emilshain.ettle.ui.group.GroupScreenModel
 import io.github.emilshain.ettle.ui.group.refreshStatsNow
 import io.github.emilshain.ettle.ui.theme.CategoryIcons
-import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
+import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
-import io.github.emilshain.ettle.ui.theme.Monogram
-import io.github.emilshain.ettle.ui.theme.MonogramPalette
 import io.github.emilshain.ettle.ui.theme.Money
 import io.github.emilshain.ettle.ui.theme.MoneySize
+import io.github.emilshain.ettle.ui.theme.Monogram
+import io.github.emilshain.ettle.ui.theme.MonogramPalette
 import io.github.emilshain.ettle.ui.theme.SkeletonCard
 import io.github.emilshain.ettle.ui.theme.SkeletonSection
-import io.github.emilshain.ettle.ui.theme.stackedCardPadding
-import io.github.emilshain.ettle.ui.theme.stackedCardShape
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitMotion
 import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.Symbols
+import io.github.emilshain.ettle.ui.theme.stackedCardPadding
+import io.github.emilshain.ettle.ui.theme.stackedCardShape
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -109,7 +107,7 @@ fun TotalsTab(
 
     when {
         model.statsUnavailable -> EmptyState(
-            art = EmptyStateArt.Icon(Icons.Outlined.BarChart, EmptyArtShape.Cookie9Sided),
+            art = EmptyStateArt.Icon(Symbols.BarChart, EmptyArtShape.Cookie9Sided),
             modifier = Modifier.padding(top = topInset),
             title = "No totals on this server",
             description = "This Spliit instance doesn’t offer them.",
@@ -119,7 +117,7 @@ fun TotalsTab(
             TotalsSkeleton(topInset)
 
         model.didFailToLoad || model.didFailToLoadStats -> EmptyState(
-            art = EmptyStateArt.Icon(Icons.Outlined.WifiOff, EmptyArtShape.SoftBurst),
+            art = EmptyStateArt.Icon(Symbols.WifiOff, EmptyArtShape.SoftBurst),
             modifier = Modifier.padding(top = topInset),
             title = if (model.didFailToLoad) {
                 "Couldn’t load this group"

@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,12 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import io.github.emilshain.ettle.data.model.ExpenseDocument
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitMotion
 import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.Symbols
 import io.github.emilshain.ettle.ui.theme.pressScale
-import coil.compose.AsyncImage
 
 /**
  * The receipt photographs on an expense, and the button that adds one.
@@ -139,7 +137,7 @@ private fun ReceiptThumbnail(document: ExpenseDocument, onRemove: () -> Unit, on
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Outlined.Close,
+                Symbols.Close,
                 contentDescription = "Remove receipt",
                 tint = MaterialTheme.colorScheme.inverseOnSurface,
                 modifier = Modifier.size(16.dp),
@@ -165,7 +163,7 @@ private fun AddReceiptCard(uploading: Boolean, onAdd: () -> Unit) {
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
             } else {
                 Icon(
-                    Icons.Outlined.Add,
+                    Symbols.Add,
                     contentDescription = "Add receipt photo",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(26.dp),

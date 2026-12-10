@@ -9,8 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -96,7 +94,7 @@ fun SelectionCircle(
     // the disc, so a row's trailing edge does not move when the selection opens.
     if (selected) {
         Icon(
-            Icons.Filled.CheckCircle,
+            Symbols.CheckCircleFilled,
             contentDescription = contentDescription,
             modifier = modifier.size(22.dp),
             tint = MaterialTheme.colorScheme.primary,

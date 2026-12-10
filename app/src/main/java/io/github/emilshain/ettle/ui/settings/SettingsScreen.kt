@@ -9,12 +9,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,21 +27,10 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.NewReleases
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,11 +61,12 @@ import io.github.emilshain.ettle.data.local.AppearancePalette
 import io.github.emilshain.ettle.data.local.ThemeChoice
 import io.github.emilshain.ettle.domain.Donations
 import io.github.emilshain.ettle.domain.ServerInstance
+import io.github.emilshain.ettle.ui.theme.PaletteTemplates
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitMotion
-import io.github.emilshain.ettle.ui.theme.PaletteTemplates
 import io.github.emilshain.ettle.ui.theme.SpliitPalette
 import io.github.emilshain.ettle.ui.theme.SpliitType
+import io.github.emilshain.ettle.ui.theme.Symbols
 import io.github.emilshain.ettle.ui.theme.pressScale
 import io.github.emilshain.ettle.ui.theme.stackedCardPadding
 import io.github.emilshain.ettle.ui.theme.stackedCardShape
@@ -172,7 +161,7 @@ private fun SettingsPage(
             SettingsRow(
                 first = true,
                 last = false,
-                icon = Icons.Outlined.Palette,
+                icon = Symbols.Palette,
                 title = "Appearance",
                 subtitle = "${theme.label()} · ${palette.label()}",
                 onClick = onOpenAppearance,
@@ -180,7 +169,7 @@ private fun SettingsPage(
             SettingsRow(
                 first = false,
                 last = true,
-                icon = Icons.Outlined.Storage,
+                icon = Symbols.Storage,
                 title = "Default server",
                 subtitle = ServerInstance.DEFAULT_BASE_URL.removePrefix("https://")
                     .removePrefix("http://"),
@@ -192,7 +181,7 @@ private fun SettingsPage(
             SettingsRow(
                 first = true,
                 last = true,
-                icon = Icons.Outlined.FavoriteBorder,
+                icon = Symbols.FavoriteBorder,
                 // What the page will offer, said before it is opened: where the phone says
                 // India the row is about UPI, everywhere else about Ko-fi, and a phone that
                 // will not say gets both.
@@ -210,7 +199,7 @@ private fun SettingsPage(
             SettingsRow(
                 first = true,
                 last = true,
-                icon = Icons.Outlined.Info,
+                icon = Symbols.Info,
                 title = "About Ettle",
                 subtitle = "Version, source and support",
                 onClick = onOpenAbout,
@@ -229,19 +218,19 @@ private fun AboutPage(onBack: () -> Unit) {
         AboutLink(
             "Source code",
             "Read how Ettle is built",
-            Icons.Outlined.Code,
+            Symbols.Code,
             Donations.SOURCE_URL,
         ),
         AboutLink(
             "Report an issue",
             "Tell us when something goes wrong",
-            Icons.Outlined.BugReport,
+            Symbols.BugReport,
             Donations.ISSUES_URL,
         ),
         AboutLink(
             "Latest release",
             "See what changed in the newest version",
-            Icons.Outlined.NewReleases,
+            Symbols.NewReleases,
             Donations.RELEASES_URL,
         ),
     ).distinctBy { it.url }
@@ -409,7 +398,7 @@ private fun AppearancePage(
             SettingsRow(
                 first = !offersDynamicColor,
                 last = true,
-                icon = Icons.Outlined.Speed,
+                icon = Symbols.Speed,
                 title = "Reduce motion",
                 subtitle = "Turn off page and list animations",
                 onClick = {
@@ -634,7 +623,7 @@ private fun SettingsScaffold(
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    Icons.AutoMirrored.Outlined.ArrowBack,
+                    Symbols.ArrowBack,
                     contentDescription = "Back",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -746,7 +735,7 @@ private fun PaletteSwatch(
             )
             if (chosen) {
                 Icon(
-                    imageVector = Icons.Outlined.Check,
+                    imageVector = Symbols.Check,
                     contentDescription = "Selected",
                     // White on a dark swatch, ink on a light one, so the tick is always the
                     // thing you see first.
@@ -876,19 +865,19 @@ private fun SettingsRow(
             when {
                 trailing != null -> trailing()
                 selected && onClick != null -> Icon(
-                    imageVector = Icons.Outlined.Check,
+                    imageVector = Symbols.Check,
                     contentDescription = "Selected",
                     tint = MaterialTheme.colorScheme.primary,
                 )
 
                 onClick != null && showsChevron -> Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    imageVector = Symbols.KeyboardArrowRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 selected -> Icon(
-                    imageVector = Icons.Outlined.Check,
+                    imageVector = Symbols.Check,
                     contentDescription = "Selected",
                     tint = MaterialTheme.colorScheme.primary,
                 )

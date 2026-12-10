@@ -22,6 +22,13 @@ For a device: `run-local.cmd` (release/debug build, install, launch on the emula
 `make-apk.cmd` (signed APK in `dist/`). Both wrap `run-local.sh`, which is git-ignored along with
 `run-local.cmd` and `make-apk.cmd` because they carry this machine's tool paths.
 
+## Icons
+
+Every icon is a Material Symbols path vendored in `ui/theme/Symbols.kt` as `Symbols.<Name>`; there
+is no `material-icons-extended` dependency and no runtime fetch. Do not hand-draw a path or add a
+second icon set. [`docs/ICONS.md`](docs/ICONS.md) has the catalog address, the working SVG URL and
+the name mappings (`delete_outline` is `delete` in Material Symbols) for updating or adding one.
+
 ## Loading states: skeletons, not spinners
 
 **Every screen or tab that fetches must draw a skeleton of the page it is about to show, not a

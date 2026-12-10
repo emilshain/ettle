@@ -1,46 +1,6 @@
 package io.github.emilshain.ettle.ui.theme
 
-import androidx.compose.material.icons.Icons
-import io.github.emilshain.ettle.ui.theme.DeleteOutlineSymbol
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.Chair
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.ChildFriendly
-import androidx.compose.material.icons.filled.ConfirmationNumber
-import androidx.compose.material.icons.filled.DirectionsBike
-import androidx.compose.material.icons.filled.DirectionsBus
-import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Flight
-import androidx.compose.material.icons.filled.Handyman
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Hotel
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.LibraryBooks
-import androidx.compose.material.icons.filled.Light
-import androidx.compose.material.icons.filled.LocalGasStation
-import androidx.compose.material.icons.filled.LocalParking
-import androidx.compose.material.icons.filled.LocalTaxi
-import androidx.compose.material.icons.filled.MedicalServices
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PanTool
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Power
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.Thermostat
-import androidx.compose.material.icons.filled.Tram
-import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material.icons.filled.WineBar
+import io.github.emilshain.ettle.ui.theme.Symbols.DeleteOutline
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.emilshain.ettle.data.model.ExpenseCategory
 
@@ -55,59 +15,59 @@ import io.github.emilshain.ettle.data.model.ExpenseCategory
 object CategoryIcons {
 
     /** What the web app falls back to, and so do we. */
-    private val Fallback = Icons.Filled.Payments
+    private val Fallback = Symbols.PaymentsFilled
 
     private val icons: Map<String, ImageVector> = mapOf(
-        "Uncategorized/General" to Icons.Filled.Payments,
-        "Uncategorized/Payment" to Icons.Filled.Payments,
+        "Uncategorized/General" to Symbols.PaymentsFilled,
+        "Uncategorized/Payment" to Symbols.PaymentsFilled,
 
-        "Entertainment/Entertainment" to Icons.Filled.ConfirmationNumber,
-        "Entertainment/Games" to Icons.Filled.Casino,
-        "Entertainment/Movies" to Icons.Filled.Movie,
-        "Entertainment/Music" to Icons.Filled.MusicNote,
-        "Entertainment/Sports" to Icons.Filled.FitnessCenter,
+        "Entertainment/Entertainment" to Symbols.ConfirmationNumberFilled,
+        "Entertainment/Games" to Symbols.CasinoFilled,
+        "Entertainment/Movies" to Symbols.MovieFilled,
+        "Entertainment/Music" to Symbols.MusicNoteFilled,
+        "Entertainment/Sports" to Symbols.FitnessCenterFilled,
 
-        "Food and Drink/Food and Drink" to Icons.Filled.Restaurant,
-        "Food and Drink/Dining Out" to Icons.Filled.MenuBook,
-        "Food and Drink/Groceries" to Icons.Filled.ShoppingCart,
-        "Food and Drink/Liquor" to Icons.Filled.WineBar,
+        "Food and Drink/Food and Drink" to Symbols.RestaurantFilled,
+        "Food and Drink/Dining Out" to Symbols.MenuBookFilled,
+        "Food and Drink/Groceries" to Symbols.ShoppingCartFilled,
+        "Food and Drink/Liquor" to Symbols.WineBarFilled,
 
-        "Home/Home" to Icons.Filled.Home,
-        "Home/Electronics" to Icons.Filled.Power,
-        "Home/Furniture" to Icons.Filled.Chair,
-        "Home/Household Supplies" to Icons.Filled.Light,
-        "Home/Maintenance" to Icons.Filled.Build,
-        "Home/Mortgage" to Icons.Filled.AccountBalance,
-        "Home/Pets" to Icons.Filled.Pets,
-        "Home/Rent" to Icons.Filled.Key,
-        "Home/Services" to Icons.Filled.Handyman,
+        "Home/Home" to Symbols.HomeFilled,
+        "Home/Electronics" to Symbols.PowerFilled,
+        "Home/Furniture" to Symbols.ChairFilled,
+        "Home/Household Supplies" to Symbols.LightFilled,
+        "Home/Maintenance" to Symbols.BuildFilled,
+        "Home/Mortgage" to Symbols.AccountBalanceFilled,
+        "Home/Pets" to Symbols.PetsFilled,
+        "Home/Rent" to Symbols.KeyFilled,
+        "Home/Services" to Symbols.HandymanFilled,
 
-        "Life/Childcare" to Icons.Filled.ChildFriendly,
-        "Life/Clothing" to Icons.Filled.Checkroom,
-        "Life/Donation" to Icons.Filled.PanTool,
-        "Life/Education" to Icons.Filled.LibraryBooks,
-        "Life/Gifts" to Icons.Filled.CardGiftcard,
-        "Life/Insurance" to Icons.Filled.AccountBalance,
-        "Life/Medical Expenses" to Icons.Filled.MedicalServices,
-        "Life/Taxes" to Icons.Filled.Payments,
+        "Life/Childcare" to Symbols.ChildFriendlyFilled,
+        "Life/Clothing" to Symbols.CheckroomFilled,
+        "Life/Donation" to Symbols.PanToolFilled,
+        "Life/Education" to Symbols.LibraryBooksFilled,
+        "Life/Gifts" to Symbols.CardGiftcardFilled,
+        "Life/Insurance" to Symbols.AccountBalanceFilled,
+        "Life/Medical Expenses" to Symbols.MedicalServicesFilled,
+        "Life/Taxes" to Symbols.PaymentsFilled,
 
-        "Transportation/Transportation" to Icons.Filled.DirectionsBus,
-        "Transportation/Bicycle" to Icons.Filled.DirectionsBike,
-        "Transportation/Bus/Train" to Icons.Filled.Tram,
-        "Transportation/Car" to Icons.Filled.DirectionsCar,
-        "Transportation/Gas/Fuel" to Icons.Filled.LocalGasStation,
-        "Transportation/Hotel" to Icons.Filled.Hotel,
-        "Transportation/Parking" to Icons.Filled.LocalParking,
-        "Transportation/Plane" to Icons.Filled.Flight,
-        "Transportation/Taxi" to Icons.Filled.LocalTaxi,
+        "Transportation/Transportation" to Symbols.DirectionsBusFilled,
+        "Transportation/Bicycle" to Symbols.DirectionsBikeFilled,
+        "Transportation/Bus/Train" to Symbols.TramFilled,
+        "Transportation/Car" to Symbols.DirectionsCarFilled,
+        "Transportation/Gas/Fuel" to Symbols.LocalGasStationFilled,
+        "Transportation/Hotel" to Symbols.HotelFilled,
+        "Transportation/Parking" to Symbols.LocalParkingFilled,
+        "Transportation/Plane" to Symbols.FlightFilled,
+        "Transportation/Taxi" to Symbols.LocalTaxiFilled,
 
-        "Utilities/Utilities" to Icons.Filled.Payments,
-        "Utilities/Cleaning" to Icons.Filled.AutoAwesome,
-        "Utilities/Electricity" to Icons.Filled.Bolt,
-        "Utilities/Heat/Gas" to Icons.Filled.Thermostat,
-        "Utilities/Trash" to DeleteOutlineSymbol,
-        "Utilities/TV/Phone/Internet" to Icons.Filled.Phone,
-        "Utilities/Water" to Icons.Filled.WaterDrop,
+        "Utilities/Utilities" to Symbols.PaymentsFilled,
+        "Utilities/Cleaning" to Symbols.AutoAwesomeFilled,
+        "Utilities/Electricity" to Symbols.BoltFilled,
+        "Utilities/Heat/Gas" to Symbols.ThermostatFilled,
+        "Utilities/Trash" to Symbols.DeleteOutline,
+        "Utilities/TV/Phone/Internet" to Symbols.PhoneFilled,
+        "Utilities/Water" to Symbols.WaterDropFilled,
     )
 
     /**
