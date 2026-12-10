@@ -4,7 +4,9 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -53,6 +55,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -94,8 +97,10 @@ import io.github.emilshain.ettle.ui.theme.pressScale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 /**
@@ -662,12 +667,14 @@ fun ReorderableReceiptRow(
     var dragFrom by remember { mutableIntStateOf(-1) }
     var dragTo by remember { mutableIntStateOf(-1) }
     var dragX by remember { mutableFloatStateOf(0f) }
-    // A card that has been let go still has part of a slot to travel. It keeps moving on a
-    // spring instead of appearing in its new place, which is what made a drop look like a cut.
+    // The card that was let go, until it has come to rest in its slot.
     var settlingId by remember { mutableStateOf<String?>(null) }
-    var settleStart by remember { mutableFloatStateOf(0f) }
-    var settleRunning by remember { mutableStateOf(false) }
-    val settle = remember { Animatable(0f) }
+    // Where each card is drawn, in pixels, on top of the place the row gives it. The drop reads
+    // this: the row moves a card to its new slot in one frame, so a card still on its way to a
+    // step-aside place would jump by the rest of that travel. Holding the offset here, not in an
+    // animate*AsState, lets the drop keep every card exactly where it is drawn, in the same frame.
+    val offsets = remember { mutableStateMapOf<String, Float>() }
+    var motion by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     // Each card sits in a 96dp cell with 6dp of air around it. That air is what lets a lifted
     // card grow and show a shadow inside the row, instead of being cut off by the row's edge:
@@ -676,10 +683,51 @@ fun ReorderableReceiptRow(
     val entryWidthPx = with(LocalDensity.current) { cellWidth.toPx() }
     val liftShape = RoundedCornerShape(SpliitDimens.TileCorner)
 
+    /** Starts every card at where it is drawn now and moves it to its target. */
+    fun glideTo(
+        targets: Map<String, Float>,
+        spec: FiniteAnimationSpec<Float>,
+        done: (() -> Unit)? = null,
+    ) {
+        motion?.cancel()
+        motion = scope.launch {
+            val moves = targets.map { (id, target) ->
+                launch {
+                    animate(
+                        initialValue = offsets[id] ?: 0f,
+                        targetValue = target,
+                        animationSpec = spec,
+                    ) { value, _ -> offsets[id] = value }
+                }
+            }
+            moves.joinAll()
+            done?.invoke()
+        }
+    }
+
+    // The cards between the lift and the drop point step one place out of the way while the
+    // card is held, and stay where they are put.
+    fun stepAside(from: Int, to: Int) {
+        val lifted = items.getOrNull(from)?.id
+        glideTo(
+            targets = items.mapIndexedNotNull { index, document ->
+                if (document.id == lifted) {
+                    null
+                } else {
+                    document.id to when {
+                        to > from && index in (from + 1)..to -> -entryWidthPx
+                        to < from && index in to until from -> entryWidthPx
+                        else -> 0f
+                    }
+                }
+            }.toMap(),
+            spec = SpliitMotion.snappy(),
+        )
+    }
+
     // The list itself does not change during the drag: only where each card is drawn does.
     // Moving the list on every pixel would restart the drag under the finger, which is what
-    // made a reorder feel like it fought the hand. On drop the card is moved once, and the
-    // part of a slot it had not reached is animated away on the spring.
+    // made a reorder feel like it fought the hand. The list moves once, on the drop.
     fun drop() {
         val from = dragFrom
         val to = dragTo
@@ -691,25 +739,34 @@ fun ReorderableReceiptRow(
         dragX = 0f
         if (dragged == null) return
         val target = if (to in items.indices) to else from
+        // Where every card is drawn on the screen right now, before the row moves any of them.
+        val drawn = items.mapIndexed { index, document ->
+            document.id to index * entryWidthPx +
+                (if (document.id == dragged.id) travelled else offsets[document.id] ?: 0f)
+        }.toMap()
+        val order = if (target != from) {
+            items.toMutableList().apply {
+                removeAt(from)
+                add(target, dragged)
+            }
+        } else {
+            items.toList()
+        }
         if (target != from) {
-            val order = items.toMutableList()
-            order.removeAt(from)
-            order.add(target, dragged)
             items.clear()
             items.addAll(order)
             onReorder(order)
         }
-        // Where the card was under the finger, less where its slot now is.
-        val residual = travelled - (target - from) * entryWidthPx
-        if (abs(residual) < 0.5f) return
-        settleStart = residual
+        // Each card gets, in this frame, the offset that keeps it exactly where it was drawn,
+        // and the glide home starts from there. A card half way through stepping aside
+        // therefore carries on from that place instead of jumping by the rest of it.
         settlingId = dragged.id
-        settleRunning = false
-        scope.launch {
-            settle.snapTo(residual)
-            settleRunning = true
-            settle.animateTo(0f, SpliitMotion.snappy())
-            settleRunning = false
+        order.forEachIndexed { index, document ->
+            offsets[document.id] = drawn.getValue(document.id) - index * entryWidthPx
+        }
+        // No overshoot on the way in: a card that has been let go lands in its slot instead of
+        // passing it and coming back, which is the wobble at the end of a drop.
+        glideTo(targets = order.associate { it.id to 0f }, spec = SpliitMotion.settle()) {
             if (settlingId == dragged.id) settlingId = null
         }
     }
@@ -720,31 +777,15 @@ fun ReorderableReceiptRow(
         modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        items.forEachIndexed { index, document ->
+        items.forEach { document ->
             val isDragging = draggingId == document.id
             val isSettling = settlingId == document.id
-            // The cards between the start and the drop point step one place out of the way.
-            val restingShift = when {
-                dragFrom < 0 -> 0f
-                dragTo > dragFrom && index in (dragFrom + 1)..dragTo -> -entryWidthPx
-                dragTo < dragFrom && index in dragTo until dragFrom -> entryWidthPx
-                else -> 0f
-            }
-            val shift by animateFloatAsState(
-                targetValue = if (isDragging || isSettling) 0f else restingShift,
-                animationSpec = SpliitMotion.snappy(),
-                label = "receipt shift",
-            )
             val lift by animateFloatAsState(
-                targetValue = if (isDragging) 1f else 0f,
+                targetValue = if (isDragging || isSettling) 1f else 0f,
                 animationSpec = SpliitMotion.snappy(),
                 label = "receipt lift",
             )
-            val x = when {
-                isDragging -> dragX
-                isSettling -> if (settleRunning) settle.value else settleStart
-                else -> shift
-            }
+            val x = if (isDragging) dragX else offsets[document.id] ?: 0f
             key(document.id) {
                 Box(
                     modifier = Modifier
@@ -755,8 +796,14 @@ fun ReorderableReceiptRow(
                         .pointerInput(document.id) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
+                                    // A settle that was still running must not keep writing offsets
+                                    // while this card is dragged; the cards it was moving go home.
+                                    motion?.cancel()
                                     settlingId = null
-                                    settleRunning = false
+                                    glideTo(
+                                        targets = offsets.keys.associateWith { 0f },
+                                        spec = SpliitMotion.smooth(),
+                                    )
                                     dragFrom = items.indexOfFirst { it.id == document.id }
                                     dragTo = dragFrom
                                     dragX = 0f
@@ -766,7 +813,11 @@ fun ReorderableReceiptRow(
                                     change.consume()
                                     dragX += dragAmount.x
                                     val steps = (dragX / entryWidthPx).roundToInt()
-                                    dragTo = (dragFrom + steps).coerceIn(0, items.lastIndex)
+                                    val next = (dragFrom + steps).coerceIn(0, items.lastIndex)
+                                    if (next != dragTo) {
+                                        dragTo = next
+                                        stepAside(dragFrom, next)
+                                    }
                                 },
                                 onDragEnd = { drop() },
                                 onDragCancel = { drop() },

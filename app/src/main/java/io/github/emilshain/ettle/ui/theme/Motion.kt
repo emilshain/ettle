@@ -256,6 +256,17 @@ object SpliitMotion {
     /** SwiftUI's `.bouncy`: slower, visibly elastic. For things that should feel thrown. */
     fun <T> bouncy(): FiniteAnimationSpec<T> = swiftSpring(response = 0.55f, dampingRatio = 0.7f)
 
+    /**
+     * A drop landing in its place: [snappy]'s speed with no overshoot at all.
+     *
+     * A card that has been let go is already where the finger left it; what is left to animate
+     * is the part of a slot it has not reached. On [snappy] that last part can pass the slot and
+     * come back, which reads as a wobble exactly when the user is watching the card land. Damping
+     * 1 means it stops in its slot; the shorter response keeps the landing from looking like a
+     * slow creep.
+     */
+    fun <T> settle(): FiniteAnimationSpec<T> = swiftSpring(response = 0.3f, dampingRatio = 1f)
+
     /** SwiftUI's `.smooth`: no overshoot. Fades and anything that must not wobble. */
     fun <T> smooth(): FiniteAnimationSpec<T> = swiftSpring(response = 0.5f, dampingRatio = 1f)
 
