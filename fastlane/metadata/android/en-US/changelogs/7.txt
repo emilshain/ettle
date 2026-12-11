@@ -1,0 +1,3 @@
+Fourth beta of Ettle.
+
+The balances chart rests at its earlier gap again, and the name tag is smaller so it shares the height of the amount and bar. A paid-for card now checks from a tap anywhere on it, except a tap on the amount field, which only puts the cursor there; unchecked cards and equal-split cards get the same padding on every side. Receipt photos in the grid keep room at the outer edges for the lifted card and its shadow, a held photo lifts in a Material style, and a dropped photo lands on a short spring. The photo viewer follows the finger while you pan, and the receipt row ends with a show-less tile.

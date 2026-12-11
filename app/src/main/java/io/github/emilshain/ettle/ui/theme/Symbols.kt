@@ -72,6 +72,15 @@ object Symbols {
         )
     }
 
+    /** `keyboard_arrow_up` (outlined). */
+    val KeyboardArrowUp: ImageVector by lazy {
+        symbol(
+            name = "KeyboardArrowUp",
+            pathData = "M480-568 288-376l-56-56 248-248 248 248-56 56-192-192Z",
+            autoMirror = false,
+        )
+    }
+
     /** `list` (outlined). */
     val List: ImageVector by lazy {
         symbol(

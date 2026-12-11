@@ -391,11 +391,14 @@ private fun BalanceCard(
  * The amount sits on the top line, on the side the bar is on, anchored to the end of the bar:
  * its outer edge sits at the bar's tip, and where the bar is too short for that the amount is
  * pinned before the middle line instead of crossing it. The name takes the other side, with
- * "You" outboard of it. The name and the amount-plus-bar group are two groups of exactly the
- * same height: the amount's top aligns with the name's top, and the bar's bottom aligns with
- * the name's bottom. The inner gap between the amount and the bar belongs to their group, so
- * neither group has empty space above or below it. A balance of zero reads as owed, so by
- * default the name is left and the amount and bar run right.
+ * "You" outboard of it. The amount and the bar are one group, and the group is the
+ * same height as the card's contents: its top is the amount's top and its foot is
+ * the bar's foot. The name tag is measured at that same height and centred against
+ * it, so the tag and the group share one top and one foot, and the tag no longer
+ * forces the group taller than the amount and the bar need. The gap between the
+ * amount and the bar is the old 6dp, the gap the column had before the labels were
+ * centred on the card. A balance of zero reads as owed, so by default the name is
+ * left and the amount and bar run right.
  */
 @Composable
 private fun BalanceRow(
@@ -410,11 +413,11 @@ private fun BalanceRow(
     val fraction = (abs(balance.total).toFloat() / largest).coerceIn(0f, 1f)
     val density = LocalDensity.current
 
-    // Two measured groups of one shared height. The amount is measured first, and the shared
-    // height is the taller of the name label's minimum and amount + gap + bar. The name group
-    // is then measured at exactly that height and centred against it, the amount sits at the
-    // top of its group, and the bar sits at the bottom of its group, so the two groups have
-    // the same top and the same bottom and neither carries empty space of its own.
+    // The amount-plus-bar group sets the height: the amount is measured first, and the shared
+    // height is amount + the old 6dp gap + bar. The name tag is then measured at exactly that
+    // height, so the shorter group no longer stretches to meet a taller tag, and the gap
+    // between the amount and the bar is back to the 6dp the column had before the labels were
+    // centred on the card. The amount sits at the top of its half and the bar at the foot.
     Layout(
         modifier = Modifier
             .fillMaxWidth()
@@ -445,11 +448,9 @@ private fun BalanceRow(
         val half = width / 2
         val gapPx = with(density) { 6.dp.roundToPx() }
         val sideGapPx = with(density) { 12.dp.roundToPx() }
-        val chipMinPx = with(density) { chipHeightDp.roundToPx() }
-
         val amount = measurables[1].measure(Constraints(maxWidth = half))
         val bar = measurables[0].measure(Constraints.fixedWidth(width))
-        val shared = maxOf(chipMinPx, amount.height + gapPx + bar.height)
+        val shared = amount.height + gapPx + bar.height
         val name = measurables[2].measure(
             Constraints(
                 maxWidth = (half - sideGapPx).coerceAtLeast(0),
@@ -473,7 +474,9 @@ private fun BalanceRow(
     }
 }
 
-/** The smallest height the name label is drawn at: the floor for the shared group height. */
+/** The 36dp the name tag had when it was set at full height: the ceiling it no longer
+ * reaches, kept so the tag's old size stays named where the text is sized. The tag is
+ * now measured at the amount-plus-bar group's height instead. */
 private val chipHeightDp = 36.dp
 
 
@@ -492,9 +495,10 @@ private fun NameLabel(
     chipHeight: Dp = chipHeightDp,
     modifier: Modifier = Modifier,
 ) {
-    // The name label takes the one shared height handed in, with its text centred in it. The
-    // "You" tag keeps its old shape: a small pill sized to its own text, with no fixed height
-    // of its own, centred against the name label beside it.
+    // The name tag takes the height handed in, with its text centred in it: the tag is
+    // measured at the amount-plus-bar group's height, so it is the smaller height the
+    // smaller group needs. The "You" tag keeps its old shape: a small pill sized to its
+    // own text, with no fixed height of its own, centred against the name tag beside it.
     val youChip: @Composable () -> Unit = {
         Surface(
             shape = RoundedCornerShape(50),

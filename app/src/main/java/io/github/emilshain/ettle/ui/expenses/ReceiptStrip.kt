@@ -66,7 +66,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -79,6 +78,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -150,6 +150,56 @@ fun ReceiptStrip(
                     onClick = { expanded = true },
                 )
             }
+            // The way back. An open row ends with the tile that folds it again, in the place the
+            // next photograph would have taken, so the row can always be closed from where it
+            // was opened rather than only by leaving the page.
+            if (folded && expanded) {
+                ReceiptFoldTile(onClick = { expanded = false })
+            }
+        }
+    }
+}
+
+/**
+ * The last tile of an opened row: the one that folds it back to a single line.
+ *
+ * It is the same card as the count that opened the row — same size, same corner, same press —
+ * so closing the row is the same gesture that opened it, at the end of the row it opened.
+ */
+@Composable
+private fun ReceiptFoldTile(onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(SpliitDimens.TileCorner)
+    Surface(
+        modifier = Modifier
+            .size(ReceiptTileSize)
+            .clip(shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
+            .pressScale(interaction, pressedScale = 0.94f)
+            .semantics { contentDescription = "Show fewer receipt photos" },
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                Symbols.KeyboardArrowUp,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = "Show less",
+                style = SpliitType.Secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -530,6 +580,12 @@ private fun ReceiptPage(
                         var focus = Offset.Zero
                         var fingerCount = 0
                         var pinched = false
+                        // The point of the photograph under the fingers when the gesture
+                        // started, and the zoom it started at. Every move puts that same
+                        // point back under the fingers, so the picture travels exactly as
+                        // far as the hand does and cannot drift or shake.
+                        var anchor = Offset.Zero
+                        var startZoom = 1f
                         // Whether this one finger is pulling the photograph down to close it.
                         var pulled = false
                         // How far the finger has travelled since it went down: a swipe must not
@@ -546,7 +602,13 @@ private fun ReceiptPage(
                             fingerCount = 0
                             travelled = 0f
                             pulled = false
+                            anchor = Offset.Zero
+                            startZoom = 1f
                         }
+
+                        // The card's own centre: zoom scales about it, so the pan has to be
+                        // measured from it.
+                        val middle = Offset(size.width / 2f, size.height / 2f)
 
                         awaitPointerEventScope {
                             while (true) {
@@ -616,15 +678,20 @@ private fun ReceiptPage(
                                                     target,
                                                 )
                                             }
+                                            // One animation for both numbers. Zooming first
+                                            // and sliding after is what made a double-tap
+                                            // shake: the picture grew about the centre and
+                                            // only then jumped to the tapped point.
+                                            val fromZoom = zoom
+                                            val fromPan = pan
                                             scope.launch {
-                                                val step = Animatable(zoom)
-                                                step.animateTo(target, SpliitMotion.resize()) {
-                                                    zoom = value
+                                                val step = Animatable(0f)
+                                                step.animateTo(1f, SpliitMotion.resize()) {
+                                                    zoom = fromZoom + (target - fromZoom) * value
+                                                    pan = fromPan + (place - fromPan) * value
                                                 }
-                                                val slide = Animatable(pan, Offset.VectorConverter)
-                                                slide.animateTo(place, SpliitMotion.resize()) {
-                                                    pan = value
-                                                }
+                                                zoom = target
+                                                pan = place
                                             }
                                             lastTapTime = 0L
                                         } else {
@@ -659,6 +726,11 @@ private fun ReceiptPage(
                                     } else {
                                         0f
                                     }
+                                    // Where the photograph is picked up: the point under
+                                    // the fingers, worked out through the current zoom and
+                                    // pan, so lifting or adding a finger does not shift it.
+                                    anchor = (focus - middle - pan) / zoom.coerceAtLeast(0.001f)
+                                    startZoom = zoom
                                     fingerCount = pressed.size
                                     if (pressed.size >= 2) pinched = true
                                     continue
@@ -672,34 +744,24 @@ private fun ReceiptPage(
                                     val spread =
                                         (pressed[0].position - pressed[1].position).getDistance()
                                     if (pinchDistance > 0f && spread > 0f) {
-                                        // Never below the size it opened at: the fit is the floor.
-                                        val next = (zoom * (spread / pinchDistance))
+                                        // Read from where the pinch started, not from the last
+                                        // frame: a finger that shakes by a pixel cannot add
+                                        // up into a picture that shakes with it.
+                                        zoom = (startZoom * (spread / pinchDistance))
                                             .coerceIn(1f, MaxReceiptZoom)
-                                        // Keep the paper under the fingers in place while the
-                                        // zoom changes: the scale grows about the card centre,
-                                        // so the pan has to move against that growth.
-                                        val growth = next / zoom
-                                        val middle = Offset(size.width / 2f, size.height / 2f)
-                                        pan = held(
-                                            pan * growth + (focus - middle) * (1f - growth),
-                                            next,
-                                        )
-                                        zoom = next
-                                        pinchDistance = spread
                                     }
-                                    // Two fingers moving together carry the photograph with them.
-                                    if (focus != Offset.Zero) {
-                                        pan = held(pan + (centre - focus), zoom)
-                                    }
+                                    // The point that was under the fingers goes back under
+                                    // them, so two fingers moving together carry the
+                                    // photograph exactly with them.
+                                    pan = held(centre - middle - anchor * zoom, zoom)
                                     focus = centre
                                     changes.forEach { it.consume() }
                                 } else if (zoom > 1.001f) {
                                     // Zoomed in: one finger moves the photograph, and the pager
-                                    // must not take the swipe.
-                                    if (focus != Offset.Zero) {
-                                        pan = held(pan + (pressed[0].position - focus), zoom)
-                                        travelled += (pressed[0].position - focus).getDistance()
-                                    }
+                                    // must not take the swipe. The same anchor makes the
+                                    // travel exactly the finger's own.
+                                    pan = held(pressed[0].position - middle - anchor * zoom, zoom)
+                                    travelled += (pressed[0].position - focus).getDistance()
                                     focus = pressed[0].position
                                     changes.forEach { it.consume() }
                                 } else {
@@ -819,19 +881,47 @@ fun ReorderableReceiptGrid(
     val offsets = remember { mutableStateMapOf<String, androidx.compose.ui.unit.IntOffset>() }
     var motion by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
-    // Each card sits in an 88dp cell with 6dp of air around it. That air is what lets a lifted
-    // card grow and show a shadow inside the grid, instead of being cut off by the grid's edge.
-    // The cell is square, so the entry pitch is the same number in both directions, and the
-    // grid is truly square at any density and screen width.
-    val cellWidth = 88.dp
-    val entryWidthPx = with(LocalDensity.current) { cellWidth.toPx() }
-    val liftShape = RoundedCornerShape(SpliitDimens.TileCorner)
-    // The grid is laid out by hand. It needs this cell pitch, and the drop needs the column
-    // the finger is over: with a FlowRow those are whatever the measurement made of the
-    // children, so they agree only until a density or width changes. The positions, the step
-    // aside, the drop and the settle can then not disagree with each other.
-    val cellPx = entryWidthPx.roundToInt()
-    var columns by remember { mutableIntStateOf(1) }
+    // Each card sits in a cell with 6dp of air around it. That air is what lets a lifted card
+    // grow and show its shadow inside the grid, instead of being cut off by the grid's edge.
+    // The cell is square, so the pitch is the same number in both directions.
+    val baseCell = 88.dp
+    val tileInset = 6.dp
+    // The room a lifted card needs past its own edge: half of the 5% it grows, plus the shadow.
+    val LiftRoom = 10.dp
+    val density = LocalDensity.current
+    val baseCellPx = with(density) { baseCell.toPx() }
+    val tileInsetPx = with(density) { tileInset.toPx() }
+    // The grid is laid out by hand. It needs the cell pitch, and the drop needs the column the
+    // finger is over: with a FlowRow those are whatever the measurement made of the children, so
+    // they agree only until a density or width changes.
+    //
+    // The pitch comes from the width the grid is given, so a full first row fills it rather
+    // than ending in a strip of empty page: when the first row is full, every cell takes an
+    // equal share of the whole width. When the first row is short, the cells keep the base size
+    // and the strip stays — a row with a gap in it is a short row, not a row stretched to fit.
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val given = constraints.maxWidth
+        val gridWidthPx =
+            if (given == androidx.compose.ui.unit.Constraints.Infinity) baseCellPx.roundToInt()
+            else given
+        // The plus card is a cell of the grid too.
+        val cellCount = items.size + 1
+        val columns = maxOf(1, (gridWidthPx / baseCellPx).toInt())
+        // The air between two tiles, and the air a held card needs at the two ends of the row:
+        // the room its lift and its shadow take, so the first and last column are not cut off.
+        // The row still fills the width, shared out with that room kept at both edges.
+        //
+        // The width is shared out the same way whether the row is full or short. A row with
+        // one photograph on it draws that photograph at the size a full row would give it,
+        // instead of holding a smaller width back until more photographs arrive.
+        val gapPx = (tileInsetPx * 2f).roundToInt()
+        val liftRoomPx = with(density) { LiftRoom.toPx() }.roundToInt()
+        val usablePx = (gridWidthPx - liftRoomPx * 2).coerceAtLeast(1)
+        val tilePx = ((usablePx - (columns - 1) * gapPx) / columns).coerceAtLeast(1)
+        val cellPx = tilePx + gapPx
+        val gridRightPx = liftRoomPx + columns * cellPx - gapPx
+        val tileDp = with(density) { tilePx.toDp() }
+        val gridRows = (cellCount + columns - 1) / columns
 
     /** Starts every card at where it is drawn now and moves it to its target. */
     val intOffsetConverter = androidx.compose.animation.core.TwoWayConverter<androidx.compose.ui.unit.IntOffset, androidx.compose.animation.core.AnimationVector2D>(
@@ -845,6 +935,8 @@ fun ReorderableReceiptGrid(
         // that throw into the spring, so the hand and the animation do not disagree at the
         // moment of the drop; a card that steps aside starts from rest.
         velocities: Map<String, androidx.compose.ui.unit.IntOffset> = emptyMap(),
+        // A spec of its own for a named card, where one card has less to travel than the rest.
+        specs: Map<String, FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset>> = emptyMap(),
         done: (() -> Unit)? = null,
     ) {
         motion?.cancel()
@@ -859,7 +951,7 @@ fun ReorderableReceiptGrid(
                     try {
                         anim.animateTo(
                             targetValue = target,
-                            animationSpec = spec,
+                            animationSpec = specs[id] ?: spec,
                             initialVelocity = velocities[id]
                                 ?: androidx.compose.ui.unit.IntOffset.Zero,
                         )
@@ -926,7 +1018,10 @@ fun ReorderableReceiptGrid(
         val target = if (commit && to in items.indices) to else from
         // Where every card is drawn on the screen right now, before the grid moves any of them.
         fun placeOf(index: Int): androidx.compose.ui.unit.IntOffset =
-            androidx.compose.ui.unit.IntOffset((index % columns) * cellPx, (index / columns) * cellPx)
+            androidx.compose.ui.unit.IntOffset(
+                liftRoomPx + (index % columns) * cellPx,
+                (index / columns) * cellPx,
+            )
         val drawn = items.mapIndexed { index, document ->
             val place = placeOf(index)
             val off = if (document.id == dragged.id) {
@@ -963,11 +1058,17 @@ fun ReorderableReceiptGrid(
             offsets[document.id] =
                 androidx.compose.ui.unit.IntOffset(d.x - place.x, d.y - place.y)
         }
+        // Only the card in the hand has a distance to travel. Every other card stepped aside
+        // while the finger moved, and the reorder has now given each of them the place it was
+        // already heading for, so what is left is at most the last part of that step. That
+        // leftover finishes on a very short spring instead of a hard jump, so nothing snaps.
+        val leftovers = order.map { it.id }.filter { it != dragged.id }.toSet()
         // No overshoot on the way in: a card that has been let go lands in its slot instead of
         // passing it and coming back, which is the wobble at the end of a drop.
         glideTo(
             targets = order.associate { it.id to androidx.compose.ui.unit.IntOffset.Zero },
             spec = SpliitMotion.settle(),
+            specs = leftovers.associateWith { SpliitMotion.effectsFast() },
             velocities = mapOf(
                 dragged.id to androidx.compose.ui.unit.IntOffset(
                     velocity.x.roundToInt(),
@@ -1001,10 +1102,20 @@ fun ReorderableReceiptGrid(
                 } else {
                     offsets[document.id] ?: androidx.compose.ui.unit.IntOffset.Zero
                 }
+                // A held card takes Material's lifted shape: its corners open up towards the
+                // card's own corner, it grows a little and it casts a shadow, so the lift is
+                // read as the card rising off the grid rather than as a line drawn around it.
+                val held = isDragging || isSettling
+                val liftCorner by animateDpAsState(
+                    targetValue = if (held) SpliitDimens.CardCorner else SpliitDimens.TileCorner,
+                    animationSpec = SpliitMotion.spatialFast(),
+                    label = "receipt lift corner",
+                )
+                val heldShape = RoundedCornerShape(liftCorner)
                 key(document.id) {
                     Box(
                         modifier = Modifier
-                            .size(cellWidth)
+                            .size(tileDp)
                             .zIndex(if (isDragging || isSettling) 1f else 0f)
                             .offset { off }
                         .semantics { contentDescription = "Receipt photo, hold and move to reorder" }
@@ -1038,16 +1149,30 @@ fun ReorderableReceiptGrid(
                                 onDrag = { change, dragAmount ->
                                     change.consume()
                                     tracker.addPosition(change.uptimeMillis, change.position)
-                                    dragX += dragAmount.x
-                                    dragY += dragAmount.y
                                     // The flat index under the finger: the held card's own place
                                     // plus where it has travelled, both in whole cells.
                                     val fromPlace = androidx.compose.ui.unit.IntOffset(
                                         (dragFrom % columns) * cellPx,
                                         (dragFrom / columns) * cellPx,
                                     )
-                                    val overX = fromPlace.x + dragX.roundToInt() + cellPx / 2
-                                    val overY = fromPlace.y + dragY.roundToInt() + cellPx / 2
+                                    // The card is locked inside the grid: its cell may reach the
+                                    // grid's edge and no further. The cell is the tile plus the
+                                    // 6dp of air around it, so a card stopped at the edge still
+                                    // shows its whole tile and is never masked by the grid.
+                                    val minX = liftRoomPx - fromPlace.x
+                                    val maxX = gridRightPx - tilePx - fromPlace.x
+                                    val minY = -fromPlace.y
+                                    val maxY = gridRows * cellPx - gapPx - tilePx - fromPlace.y
+                                    dragX = (dragX + dragAmount.x).coerceIn(
+                                        minX.toFloat(),
+                                        maxX.coerceAtLeast(minX).toFloat(),
+                                    )
+                                    dragY = (dragY + dragAmount.y).coerceIn(
+                                        minY.toFloat(),
+                                        maxY.coerceAtLeast(minY).toFloat(),
+                                    )
+                                    val overX = fromPlace.x + dragX.roundToInt() + tilePx / 2
+                                    val overY = fromPlace.y + dragY.roundToInt() + tilePx / 2
                                     val col = (overX / cellPx).coerceIn(0, columns - 1)
                                     val row = (overY / cellPx).coerceAtLeast(0)
                                     val next = (row * columns + col).coerceIn(0, items.lastIndex)
@@ -1065,71 +1190,74 @@ fun ReorderableReceiptGrid(
                         },
                     contentAlignment = Alignment.Center,
                                     ) {
-                        val outline = MaterialTheme.colorScheme.outline
                         // The lift and its shadow belong to the tile, not to the cell, so the
-                    // shadow follows the photograph and never the 6dp of air around it. The
-                    // held card drops its rounded corners and gains a plain outline, so a
-                    // long press reads the same way everywhere: this card is in your hand.
+                    // shadow follows the photograph and never the 6dp of air around it. No
+                    // line is drawn around the held card: the corners, the size and the
+                    // shadow say it has been picked up, the way an expressive surface does.
                     Box(
                         modifier = Modifier
-                            .size(76.dp)
+                            .size(tileDp)
                             .graphicsLayer {
-                                scaleX = 1f + 0.04f * lift
-                                scaleY = 1f + 0.04f * lift
-                                shadowElevation = 4f * lift
-                                shape = liftShape
-                                // A lifted card may draw outside its cell, but the plain
-                                // outline and the ripple are cut to the tile, never to
-                                // the shadow's rectangle.
+                                val grow = 1f + 0.05f * lift
+                                scaleX = grow
+                                scaleY = grow
+                                shadowElevation = 8f * lift
+                                shape = heldShape
+                                // A lifted card may draw outside its cell, but its own
+                                // corners and its ripple are cut to the card, never to the
+                                // shadow's rectangle.
                                 clip = false
                             }
-                            .drawWithContent {
-                                drawContent()
-                                if (lift > 0f) {
-                                    drawRoundRect(
-                                        color = outline,
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()),
-                                        alpha = lift,
-                                    )
-                                }
-                            }
-                            .clip(liftShape),
+                            .clip(heldShape),
                     ) {
                         ReceiptThumbnailEdit(
                             document = document,
                             onRemove = { onRemove(document) },
                             onOpen = { onOpen(document) },
+                            size = tileDp,
                         )
+                        if (lift > 0f) {
+                            // A wash of the lifted surface over the photo: the tonal half of
+                            // the lift, so the shadow is not doing the whole job.
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                            .copy(alpha = 0.16f * lift),
+                                    ),
+                            )
+                        }
                     }
                 }
             }
         }
             Box(
-                modifier = Modifier.size(cellWidth),
+                modifier = Modifier.size(tileDp),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.size(76.dp)) {
-                    AddReceiptCard(uploading = uploading, onAdd = onAdd)
+                Box(Modifier.size(tileDp)) {
+                    AddReceiptCard(uploading = uploading, onAdd = onAdd, size = tileDp)
                 }
             }
         },
     ) { measurables, constraints ->
         val width = constraints.maxWidth
-        // The column count is fixed by the cell pitch, and the whole width is divided between
-        // the columns, so no fraction of a cell is left over for the last column to absorb.
-        val cols = (width / cellPx).coerceAtLeast(1)
-        columns = cols
+        // The column count and the pitch were fixed above from this same width, so the cells
+        // are placed on the pitch the drag and the drop already use.
+        val cols = columns
         val total = measurables.size
         val rows = (total + cols - 1) / cols
-        val measured = measurables.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(cellPx, cellPx)) }
-        layout(width, rows * cellPx) {
+        val measured = measurables.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(tilePx, tilePx)) }
+        layout(width, (rows * cellPx - gapPx).coerceAtLeast(tilePx)) {
             measured.forEachIndexed { index, placeable ->
                 placeable.placeRelative(
-                    x = (index % cols) * cellPx,
+                    x = liftRoomPx + (index % cols) * cellPx,
                     y = (index / cols) * cellPx,
                 )
             }
         }
+    }
     }
 }
 
@@ -1138,6 +1266,7 @@ private fun ReceiptThumbnailEdit(
     document: ExpenseDocument,
     onRemove: () -> Unit,
     onOpen: () -> Unit,
+    size: Dp = 76.dp,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(SpliitDimens.TileCorner)
@@ -1147,12 +1276,12 @@ private fun ReceiptThumbnailEdit(
     // Its own interaction source keeps that press apart from the remove button's.
     val press = remember { MutableInteractionSource() }
 
-    Box(modifier = Modifier.size(76.dp)) {
+    Box(modifier = Modifier.size(size)) {
         Surface(
             // The clip comes before the click, so the ripple is cut to the card's corners
             // instead of spilling out as a square.
             modifier = Modifier
-                .size(76.dp)
+                .size(size)
                 .clip(shape)
                 .clickable(
                     interactionSource = press,
@@ -1197,18 +1326,18 @@ private fun ReceiptThumbnailEdit(
 }
 
 @Composable
-private fun AddReceiptCard(uploading: Boolean, onAdd: () -> Unit) {
+private fun AddReceiptCard(uploading: Boolean, onAdd: () -> Unit, size: Dp = 76.dp) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(SpliitDimens.TileCorner)
     Surface(
-        modifier = Modifier.size(76.dp)
+        modifier = Modifier.size(size)
             .clip(shape)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = !uploading, onClick = onAdd)
             .pressScale(interaction, pressedScale = 0.94f),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(76.dp).clip(shape)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size).clip(shape)) {
             if (uploading) {
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
             } else {

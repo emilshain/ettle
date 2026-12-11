@@ -7,8 +7,9 @@ import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,9 +51,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -850,6 +856,21 @@ fun ExpenseFormSheet(
                 // form; this reads as the group it is.
                 Column(verticalArrangement = Arrangement.spacedBy(SpliitDimens.Space0)) {
                     draft.participants.forEachIndexed { index, participant ->
+                        val cardShape = stackedCardShape(
+                            first = index == 0,
+                            last = index == draft.participants.lastIndex,
+                        )
+                        val onChangeIncluded: (Boolean) -> Unit = { included ->
+                            draft = draft.copy(
+                                participants = draft.participants.map {
+                                    if (it.id == participant.id) {
+                                        it.copy(isIncluded = included)
+                                    } else {
+                                        it
+                                    }
+                                },
+                            ).rebalanced()
+                        }
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -860,55 +881,85 @@ fun ExpenseFormSheet(
                                         SpliitDimens.CardGap
                                     },
                                 ),
-                            shape = stackedCardShape(
-                                first = index == 0,
-                                last = index == draft.participants.lastIndex,
-                            ),
+                            shape = cardShape,
                             // The sheet itself is already `surfaceContainerLow`, so a card in that
                             // role would be white on white. One step up the tonal ladder is what
                             // makes the stack visible inside a sheet.
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
-                            Column(
-                                // Tighter than a card's frame: a participant row is a name and a
-                                // share, and in the evenly tab that is one short line, so the
-                                // card's own padding left more space than content.
-                                modifier = Modifier.padding(
-                                    horizontal = SpliitDimens.RowPaddingHorizontal,
-                                    vertical = SpliitDimens.Space100,
-                                ),
+                            // The whole card is the check: the tap area and its ripple cover the
+                            // card's padding as well as the row inside it, clipped to the card's
+                            // corners. A tap is read by its position, so a tap on the field
+                            // inside gives the field the focus and leaves the check alone, while
+                            // a tap anywhere else on the card changes the check.
+                            Box(
+                                modifier = Modifier
+                                    .clip(cardShape)
+                                    .toggleable(
+                                        value = participant.isIncluded,
+                                        role = Role.Checkbox,
+                                        onValueChange = onChangeIncluded,
+                                    ),
                             ) {
-                                ParticipantRow(
-                                    participant = participant,
-                                    splitMode = draft.splitMode,
-                                    shareAmount = shares?.get(participant.id),
-                                    moneyFormatter = groupFormatter(group),
-                                    onChangeIncluded = { included ->
-                                        draft = draft.copy(
-                                            participants = draft.participants.map {
-                                                if (it.id == participant.id) {
-                                                    it.copy(isIncluded = included)
-                                                } else {
-                                                    it
-                                                }
+                                val fieldFocus = remember(participant.id) { FocusRequester() }
+                                val fieldInteraction = remember(participant.id) { MutableInteractionSource() }
+                                var fieldBounds by remember(participant.id) {
+                                    mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+                                }
+                                var rowCoordinates by remember(participant.id) {
+                                    mutableStateOf<LayoutCoordinates?>(null)
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .padding(
+                                            horizontal = SpliitDimens.RowPaddingHorizontal,
+                                            vertical = if (
+                                                !participant.isIncluded ||
+                                                    draft.splitMode == SplitMode.EVENLY
+                                            ) {
+                                                SpliitDimens.RowPaddingHorizontal
+                                            } else {
+                                                SpliitDimens.Space100
                                             },
-                                        ).rebalanced()
-                                    },
-                                    onChangeValue = { value ->
-                                        draft = draft.copy(
-                                            participants = draft.participants.map {
-                                                if (it.id == participant.id) {
-                                                    it.copy(valueText = value)
+                                        )
+                                        .onGloballyPositioned { rowCoordinates = it }
+                                        .pointerInput(participant.id, participant.isIncluded, draft.splitMode, fieldBounds, rowCoordinates) {
+                                            detectTapGestures { offset ->
+                                                val windowOffset = rowCoordinates?.localToWindow(offset) ?: offset
+                                                if (typedFieldVisible(participant, draft.splitMode) &&
+                                                    fieldBounds.contains(windowOffset)
+                                                ) {
+                                                    fieldFocus.requestFocus()
                                                 } else {
-                                                    it
+                                                    onChangeIncluded(!participant.isIncluded)
                                                 }
-                                            },
-                                        ).rebalanced()
-                                    },
-                                )
-                                if (hasAttemptedSave) {
-                                    draft.problemsForParticipant(participant.id).firstOrNull()?.let {
-                                        FieldError(it.message)
+                                            }
+                                        },
+                                ) {
+                                    ParticipantRow(
+                                        participant = participant,
+                                        splitMode = draft.splitMode,
+                                        shareAmount = shares?.get(participant.id),
+                                        moneyFormatter = groupFormatter(group),
+                                        fieldFocus = fieldFocus,
+                                        fieldInteraction = fieldInteraction,
+                                        onFieldBounds = { fieldBounds = it },
+                                        onChangeValue = { value ->
+                                            draft = draft.copy(
+                                                participants = draft.participants.map {
+                                                    if (it.id == participant.id) {
+                                                        it.copy(valueText = value)
+                                                    } else {
+                                                        it
+                                                    }
+                                                },
+                                            ).rebalanced()
+                                        },
+                                    )
+                                    if (hasAttemptedSave) {
+                                        draft.problemsForParticipant(participant.id).firstOrNull()?.let {
+                                            FieldError(it.message)
+                                        }
                                     }
                                 }
                             }
@@ -1194,26 +1245,25 @@ private fun ParticipantRow(
     splitMode: SplitMode,
     shareAmount: Int?,
     moneyFormatter: io.github.emilshain.ettle.domain.MoneyFormatter,
-    onChangeIncluded: (Boolean) -> Unit,
+    fieldFocus: FocusRequester = remember { FocusRequester() },
+    fieldInteraction: MutableInteractionSource = remember { MutableInteractionSource() },
+    onFieldBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     onChangeValue: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val share = shareAmount?.takeIf { participant.isIncluded }
-    val typed = participant.isIncluded && splitMode != SplitMode.EVENLY
+    val typed = typedFieldVisible(participant, splitMode)
 
     // One line, always: the name and what the share comes to on the left, whatever the mode
     // asks the person to type on the right. The amount used to be a row of its own under the
     // whole card, which in Percent — where the field is as tall as a field — left it stranded
     // near the bottom edge as if it belonged to the card rather than to the person.
-    // The whole line is the checkbox, so a tap on the name or the amount includes or leaves
-    // out that person. A field on the line still takes its own tap for typing.
+    // The check belongs to the whole card around this row, so a tap on the name or the amount
+    // includes or leaves out that person, padding included. A field on the line still takes
+    // its own tap for typing, and does not change the check.
+    Column(modifier = modifier.fillMaxWidth()) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .toggleable(
-                value = participant.isIncluded,
-                role = Role.Checkbox,
-                onValueChange = onChangeIncluded,
-            ),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = participant.isIncluded, onCheckedChange = null)
@@ -1237,9 +1287,13 @@ private fun ParticipantRow(
             OutlinedTextField(
                 value = participant.valueText,
                 onValueChange = onChangeValue,
+                interactionSource = fieldInteraction,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.width(100.dp),
+                modifier = Modifier
+                    .width(100.dp)
+                    .focusRequester(fieldFocus)
+                    .onGloballyPositioned { onFieldBounds(it.boundsInWindow()) },
             )
             Spacer(Modifier.width(6.dp))
             Text(
@@ -1256,7 +1310,11 @@ private fun ParticipantRow(
             )
         }
     }
+    }
 }
+
+private fun typedFieldVisible(participant: ParticipantShare, splitMode: SplitMode): Boolean =
+    participant.isIncluded && splitMode != SplitMode.EVENLY
 
 @Composable
 private fun problemText(
