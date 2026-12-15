@@ -74,6 +74,8 @@ import io.github.emilshain.ettle.ui.theme.Symbols
 import io.github.emilshain.ettle.ui.theme.pressScale
 import io.github.emilshain.ettle.ui.theme.stackedCardPadding
 import io.github.emilshain.ettle.ui.theme.stackedCardShape
+import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -158,6 +160,8 @@ private fun SettingsPage(
     val theme by container.appearance.theme.collectAsState(initial = ThemeChoice.System)
     val palette by container.appearance.palette.collectAsState(initial = AppearancePalette.Default)
     val autoCheck by container.updates.autoCheck.collectAsState(initial = true)
+    val lastCheck by container.updates.lastCheck.collectAsState(initial = 0L)
+    val lastUpToDate by container.updates.lastUpToDate.collectAsState(initial = false)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var checking by remember { mutableStateOf(false) }
@@ -217,6 +221,8 @@ private fun SettingsPage(
                     outcome is UpdateCheck.UpToDate -> "You're on the latest version"
                     outcome is UpdateCheck.NoReleases -> "No release published yet"
                     outcome is UpdateCheck.Unreachable -> "Couldn't reach GitHub"
+                    lastUpToDate && System.currentTimeMillis() - lastCheck < 24L * 60L * 60L * 1000L ->
+                        "You're using the latest version"
                     else -> "You have version ${container.appVersion}"
                 },
                 // A check is an action, so the row takes a spinner while it runs rather than
@@ -254,6 +260,23 @@ private fun SettingsPage(
                 },
             )
         }
+        Text(
+            text = if (lastCheck > 0L) {
+                "Last checked " + DateFormat.getDateTimeInstance(
+                    DateFormat.MEDIUM,
+                    DateFormat.SHORT,
+                ).format(Date(lastCheck))
+            } else {
+                "Not checked yet"
+            },
+            style = SpliitType.Secondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(
+                start = SpliitDimens.ScreenGutter,
+                end = SpliitDimens.ScreenGutter,
+                top = SpliitDimens.Space100,
+            ),
+        )
 
         SettingsSection(null) {
             SettingsRow(

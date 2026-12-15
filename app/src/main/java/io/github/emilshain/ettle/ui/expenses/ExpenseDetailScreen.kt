@@ -170,6 +170,7 @@ private fun Receipt(
     }
     val payerPosition = participants.indexOfFirst { it.id == expense.paidBy.id }.coerceAtLeast(0)
     var preview by remember(expense.id) { mutableStateOf<ExpenseDocument?>(null) }
+    val origins = remember(expense.id) { ReceiptOrigins() }
 
     Column(
         modifier = Modifier
@@ -264,6 +265,7 @@ private fun Receipt(
                         ReceiptStrip(
                             documents = expense.documents,
                             onOpen = { preview = it },
+                            origins = origins,
                         )
                     }
 
@@ -380,7 +382,12 @@ private fun Receipt(
 
     preview?.let { document ->
         val index = expense.documents.indexOfFirst { it.id == document.id }.coerceAtLeast(0)
-        ReceiptPreview(documents = expense.documents, initialIndex = index, onDismiss = { preview = null })
+        ReceiptPreview(
+            documents = expense.documents,
+            initialIndex = index,
+            onDismiss = { preview = null },
+            origins = origins,
+        )
     }
 }
 

@@ -714,7 +714,12 @@ private fun SectionHeader(text: String) {
         text = text,
         style = SpliitType.SectionHeader,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
+        modifier = Modifier.padding(
+            start = SpliitDimens.SectionHeaderStart,
+            end = 20.dp,
+            top = SpliitDimens.SectionHeaderTop,
+            bottom = SpliitDimens.SectionHeaderBottom,
+        ),
     )
 }
 

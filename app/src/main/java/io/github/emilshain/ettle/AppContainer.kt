@@ -180,7 +180,7 @@ class AppContainer(
      */
     suspend fun checkForUpdates(): UpdateCheck {
         val result = updateChecker.latest(appVersion)
-        updates.noteChecked(System.currentTimeMillis())
+        updates.noteChecked(System.currentTimeMillis(), upToDate = result is UpdateCheck.UpToDate)
         _availableUpdate.value = result as? UpdateCheck.Available
         return result
     }

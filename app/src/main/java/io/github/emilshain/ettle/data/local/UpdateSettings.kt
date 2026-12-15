@@ -35,14 +35,23 @@ class UpdateSettings(private val dataStore: DataStore<Preferences>) {
     suspend fun isAutoCheckEnabled(): Boolean = autoCheck.first()
 
     /** When the last check of either kind ran, so the automatic one stays once a day. */
-    suspend fun lastCheckAt(): Long = dataStore.data.map { it[LAST_CHECK] ?: 0L }.first()
+    val lastCheck: Flow<Long> = dataStore.data.map { it[LAST_CHECK] ?: 0L }
 
-    suspend fun noteChecked(at: Long) {
-        dataStore.edit { preferences -> preferences[LAST_CHECK] = at }
+    /** Whether that last check found the installed version to be the newest one. */
+    val lastUpToDate: Flow<Boolean> = dataStore.data.map { it[LAST_UP_TO_DATE] ?: false }
+
+    suspend fun lastCheckAt(): Long = lastCheck.first()
+
+    suspend fun noteChecked(at: Long, upToDate: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[LAST_CHECK] = at
+            preferences[LAST_UP_TO_DATE] = upToDate
+        }
     }
 
     private companion object {
         val AUTO_CHECK: Preferences.Key<Boolean> = booleanPreferencesKey("auto_check")
         val LAST_CHECK: Preferences.Key<Long> = longPreferencesKey("last_check")
+        val LAST_UP_TO_DATE: Preferences.Key<Boolean> = booleanPreferencesKey("last_up_to_date")
     }
 }

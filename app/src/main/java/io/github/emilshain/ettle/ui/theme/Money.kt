@@ -1,5 +1,6 @@
 package io.github.emilshain.ettle.ui.theme
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -119,13 +120,16 @@ fun DateBucketHeader(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                start = 20.dp,
+                start = SpliitDimens.SectionHeaderStart,
                 end = 20.dp,
                 top = SpliitDimens.SectionHeaderTop,
                 bottom = SpliitDimens.SectionHeaderBottom,
             )
             // The band the heading keeps in either mode: its mark grows within it.
-            .heightIn(min = SpliitDimens.SectionHeaderHeight),
+            // At rest the heading is only as tall as its text. In a selection it keeps the band
+            // the circle needs, and the change between the two is animated.
+            .heightIn(min = if (selecting) SpliitDimens.SectionHeaderHeight else 0.dp)
+            .animateContentSize(animationSpec = SpliitMotion.snappy()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

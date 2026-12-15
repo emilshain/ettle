@@ -100,7 +100,9 @@ object SpliitDimens {
      */
     val SectionHeaderHeight = 40.dp
     val SectionHeaderTop = Space100
-    val SectionHeaderBottom = Space50
+    /** The left inset of a heading: the card's own inset, plus a card corner's worth of air. */
+    val SectionHeaderStart = SectionLabelStart + CardCorner
+    val SectionHeaderBottom = SectionHeaderTop
 }
 
 /**

@@ -869,7 +869,7 @@ fun ExpenseFormSheet(
                                         it
                                     }
                                 },
-                            ).rebalanced()
+                            )
                         }
                         Surface(
                             modifier = Modifier
@@ -953,7 +953,7 @@ fun ExpenseFormSheet(
                                                         it
                                                     }
                                                 },
-                                            ).rebalanced()
+                                            )
                                         },
                                     )
                                     if (hasAttemptedSave) {

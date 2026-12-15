@@ -1,12 +1,11 @@
 package io.github.emilshain.ettle.data.remote
 
 import io.github.emilshain.ettle.domain.AppVersion
-import io.github.emilshain.ettle.domain.Donations
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
@@ -35,9 +34,9 @@ sealed interface UpdateCheck {
  * list: a check can say a newer version exists and open its page, and the phone's own installer
  * does the rest. There is no download and no self-install here.
  *
- * `releases/latest` is GitHub's own "newest non-draft, non-prerelease" answer, which is exactly
- * the thing a released build should be compared against. A 404 means no release has been
- * published yet, and is not an error worth showing.
+ * The newest version is read from the repository's tags rather than from a GitHub Release, so a
+ * version the maintainer has tagged counts even before a release page is written for it. The
+ * tags are read as versions, not as strings: `v1.0.0-beta10` is newer than `v1.0.0-beta2`.
  */
 class UpdateChecker(
     private val callFactory: Call.Factory = TrpcClient.defaultCallFactory,
@@ -45,7 +44,7 @@ class UpdateChecker(
 
     suspend fun latest(currentVersion: String): UpdateCheck = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url(LATEST_RELEASE)
+            .url(TAGS)
             .header("Accept", "application/vnd.github+json")
             // GitHub rejects a request without a user agent.
             .header("User-Agent", "Ettle/$currentVersion")
@@ -61,30 +60,27 @@ class UpdateChecker(
         if (status == 404) return@withContext UpdateCheck.NoReleases
         if (status !in 200..299) return@withContext UpdateCheck.Unreachable
 
-        val release = runCatching {
-            Json.parseToJsonElement(body).jsonObject
+        val tags = runCatching {
+            Json.parseToJsonElement(body).jsonArray
         }.getOrNull() ?: return@withContext UpdateCheck.Unreachable
 
-        val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        if (tag.isEmpty()) return@withContext UpdateCheck.Unreachable
-        if (release["draft"]?.jsonPrimitive?.booleanOrNull == true) {
-            return@withContext UpdateCheck.Unreachable
-        }
+        // Only a tag that reads as a version counts; the newest of the rest is the release.
+        val newest = tags
+            .mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull?.trim() }
+            .filter { AppVersion.normalize(it).firstOrNull()?.isDigit() == true }
+            .maxWithOrNull { a, b -> AppVersion.compare(a, b) }
+            ?: return@withContext UpdateCheck.NoReleases
 
-        val version = AppVersion.normalize(tag)
-        if (AppVersion.isNewer(tag, currentVersion)) {
-            UpdateCheck.Available(
-                version = version,
-                pageUrl = release["html_url"]?.jsonPrimitive?.contentOrNull
-                    ?.takeIf { it.startsWith("https://") }
-                    ?: Donations.RELEASES_URL,
-            )
+        val version = AppVersion.normalize(newest)
+        if (AppVersion.isNewer(newest, currentVersion)) {
+            UpdateCheck.Available(version = version, pageUrl = "$RELEASE_PAGES/$newest")
         } else {
             UpdateCheck.UpToDate(currentVersion)
         }
     }
 
     private companion object {
-        const val LATEST_RELEASE = "https://api.github.com/repos/emilshain/ettle/releases/latest"
+        const val TAGS = "https://api.github.com/repos/emilshain/ettle/tags?per_page=100"
+        const val RELEASE_PAGES = "https://github.com/emilshain/ettle/releases/tag"
     }
 }

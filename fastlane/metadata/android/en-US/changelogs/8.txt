@@ -1,0 +1,3 @@
+Fifth beta of Ettle.
+
+Closing a receipt photo folds it back into the tile it was opened from: the photo crops and rounds into the tile, and the top buttons no longer flash back during the close. Pinching a photo no longer shakes it. Section headers and date headers keep their normal height, and grow only while a selection is open so the circles fit. The paid-for split takes the amount you type on its own line, and the update check reports the newest published version.

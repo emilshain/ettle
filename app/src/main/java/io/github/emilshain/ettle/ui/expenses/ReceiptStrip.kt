@@ -67,11 +67,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.ScaleFactor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -122,6 +127,7 @@ fun ReceiptStrip(
     documents: List<ExpenseDocument>,
     onOpen: (ExpenseDocument) -> Unit,
     modifier: Modifier = Modifier,
+    origins: ReceiptOrigins? = null,
 ) {
     if (documents.isEmpty()) return
     // The reveal belongs to this expense: opening another one starts folded again.
@@ -141,7 +147,7 @@ fun ReceiptStrip(
             verticalArrangement = Arrangement.spacedBy(TileGap),
         ) {
             documents.take(shown).forEach { document ->
-                ReceiptTile(document = document, onClick = { onOpen(document) })
+                ReceiptTile(document = document, origins = origins, onClick = { onOpen(document) })
             }
             if (shown < documents.size) {
                 ReceiptOverflowTile(
@@ -184,21 +190,12 @@ private fun ReceiptFoldTile(onClick: () -> Unit) {
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(
                 Symbols.KeyboardArrowUp,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
-            )
-            Text(
-                text = "Show less",
-                style = SpliitType.Secondary,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -269,6 +266,24 @@ private fun ReceiptOverflowTile(hidden: Int, peek: ExpenseDocument?, onClick: ()
 private const val MaxReceiptZoom = 4f
 private const val DoubleTapReceiptZoom = 2f
 
+private fun lerpDp(start: Dp, stop: Dp, fraction: Float): Dp =
+    start + (stop - start) * fraction
+
+/**
+ * Fit at the start of a fold and crop at its end, so the photograph fills the tile as the card
+ * becomes it.
+ */
+private fun foldingScale(fraction: Float): ContentScale = object : ContentScale {
+    override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {
+        val fit = ContentScale.Fit.computeScaleFactor(srcSize, dstSize)
+        val crop = ContentScale.Crop.computeScaleFactor(srcSize, dstSize)
+        return ScaleFactor(
+            scaleX = fit.scaleX + (crop.scaleX - fit.scaleX) * fraction,
+            scaleY = fit.scaleY + (crop.scaleY - fit.scaleY) * fraction,
+        )
+    }
+}
+
 /** The zoom at which the card corners are fully square. */
 private const val SquareCornersZoom = 1.5f
 
@@ -282,7 +297,12 @@ private const val SquareCornersZoom = 1.5f
  * photograph meets the screen edge straight instead of leaving a rounded gap behind it.
  */
 @Composable
-fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismiss: () -> Unit) {
+fun ReceiptPreview(
+    documents: List<ExpenseDocument>,
+    initialIndex: Int,
+    onDismiss: () -> Unit,
+    origins: ReceiptOrigins? = null,
+) {
     if (documents.isEmpty()) return
     val start = initialIndex.coerceIn(0, documents.lastIndex)
     val pagerState = rememberPagerState(initialPage = start) { documents.size }
@@ -392,6 +412,7 @@ fun ReceiptPreview(documents: List<ExpenseDocument>, initialIndex: Int, onDismis
                         current = pagerState.currentPage == page,
                         onDismiss = onDismiss,
                         onPull = { pull = it },
+                        origin = { origins?.of(documents[page].id) },
                     )
                 }
             }
@@ -478,8 +499,13 @@ private fun ReceiptPage(
     current: Boolean,
     onDismiss: () -> Unit,
     onPull: (Float) -> Unit,
+    origin: () -> Rect?,
 ) {
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    // The page's own bounds on screen, and how far the photograph has folded into its tile.
+    var pageBounds by remember(document.id) { mutableStateOf(Rect.Zero) }
+    var folded by remember(document.id) { mutableFloatStateOf(0f) }
     // Zoom and pan are plain state read only inside the drawing layer, so a pinch redraws that
     // layer without recomposing and without a new layout. That is what keeps a large photograph
     // light on a slow phone. A double-tap still animates, by writing the state frame by frame.
@@ -513,7 +539,8 @@ private fun ReceiptPage(
         animationSpec = SpliitMotion.resize(),
         label = "receipt corner",
     )
-    val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
+    // Folding into a tile, the corners go to the tile's own corner as the card goes to its size.
+    val shape = RoundedCornerShape(lerpDp(corner, SpliitDimens.TileCorner, folded).coerceAtLeast(0.dp))
 
     // The photograph may move only as far as its own edge allows, so no blank gap appears
     // beside it however it is pushed. At the fit it does not move at all.
@@ -530,40 +557,8 @@ private fun ReceiptPage(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 72.dp, bottom = 48.dp, start = 16.dp, end = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        val ratio = if (document.width > 0 && document.height > 0) {
-            document.width.toFloat() / document.height.toFloat()
-        } else {
-            4f / 3f
-        }
-        val cardWidth = minOf(maxWidth, maxHeight * ratio)
-        OutlinedCard(
-            shape = shape,
-            colors = CardDefaults.outlinedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier
-                .size(cardWidth, cardWidth / ratio)
-                .onSizeChanged { cardSize = it }
-                .graphicsLayer {
-                    // A photo being pulled away shrinks a little as it goes, as a card
-                    // lifted off a stack does. The page under it is what grows.
-                    val away = (dismissOffset / (size.height * 0.9f)).coerceIn(0f, 1f)
-                    scaleX = zoom * (1f - 0.18f * away)
-                    scaleY = zoom * (1f - 0.18f * away)
-                    translationX = pan.x
-                    translationY = pan.y + dismissOffset
-                },
-        ) {
-            SubcomposeAsyncImage(
-                model = document.url,
-                contentDescription = "Receipt photo",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-                    .clip(shape)
+            .padding(top = 72.dp, bottom = 48.dp, start = 16.dp, end = 16.dp)
+                    .onGloballyPositioned { pageBounds = it.boundsInWindow() }
                     .pointerInput(document.url) {
                         // One owner per gesture. A second finger, or a photograph already
                         // zoomed, makes this the owner: pinch and pan run here and are
@@ -628,6 +623,22 @@ private fun ReceiptPage(
                                         // motion the hand had instead of deciding to jump.
                                         val close = dismissOffset > size.height * 0.22f ||
                                             pullSpeed > 1200f
+                                        if (close && origin() != null) {
+                                            // Continue from the pull the finger ended on, so the
+                                            // controls keep fading out rather than flashing back.
+                                            val pullAtRelease = (dismissOffset / (size.height * 0.9f))
+                                                .coerceIn(0f, 1f)
+                                            scope.launch {
+                                                Animatable(0f).animateTo(1f, SpliitMotion.snappy()) {
+                                                    folded = value
+                                                    onPull(pullAtRelease + (1f - pullAtRelease) * value)
+                                                }
+                                                onDismiss()
+                                            }
+                                            downTime = 0L
+                                            forgetPinch()
+                                            continue
+                                        }
                                         scope.launch {
                                             val slide = Animatable(dismissOffset)
                                             slide.animateTo(
@@ -732,7 +743,12 @@ private fun ReceiptPage(
                                     anchor = (focus - middle - pan) / zoom.coerceAtLeast(0.001f)
                                     startZoom = zoom
                                     fingerCount = pressed.size
-                                    if (pressed.size >= 2) pinched = true
+                                    if (pressed.size >= 2) {
+                                        pinched = true
+                                        // The pager must not see the frame the second finger
+                                        // lands on, or it starts a swipe the pinch then fights.
+                                        changes.forEach { it.consume() }
+                                    }
                                     continue
                                 }
 
@@ -799,6 +815,52 @@ private fun ReceiptPage(
                             }
                         }
                     },
+        contentAlignment = Alignment.Center,
+    ) {
+        val ratio = if (document.width > 0 && document.height > 0) {
+            document.width.toFloat() / document.height.toFloat()
+        } else {
+            4f / 3f
+        }
+        val cardWidth = minOf(maxWidth, maxHeight * ratio)
+        val tileRect = origin()
+        val foldWidth = tileRect?.let { with(density) { it.width.toDp() } } ?: cardWidth
+        val foldHeight = tileRect?.let { with(density) { it.height.toDp() } } ?: (cardWidth / ratio)
+        OutlinedCard(
+            shape = shape,
+            colors = CardDefaults.outlinedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .size(
+                    lerpDp(cardWidth, foldWidth, folded),
+                    lerpDp(cardWidth / ratio, foldHeight, folded),
+                )
+                .onSizeChanged { cardSize = it }
+                .graphicsLayer {
+                    // A photo being pulled away shrinks a little as it goes, as a card
+                    // lifted off a stack does. The page under it is what grows.
+                    val away = (dismissOffset / (size.height * 0.9f)).coerceIn(0f, 1f)
+                    // Closing into a tile: the card meets the tile's centre and width, and the
+                    // pull it was released from gives way to that path.
+                    val tile = origin()
+                    val k = folded
+                    val towardX = tile?.let { it.center.x - pageBounds.center.x } ?: 0f
+                    val towardY = tile?.let { it.center.y - pageBounds.center.y } ?: 0f
+                    val base = zoom * (1f - 0.18f * away)
+                    scaleX = base + (1f - base) * k
+                    scaleY = base + (1f - base) * k
+                    translationX = pan.x + (towardX - pan.x) * k
+                    translationY = (pan.y + dismissOffset) * (1f - k) + towardY * k
+                },
+        ) {
+            SubcomposeAsyncImage(
+                model = document.url,
+                contentDescription = "Receipt photo",
+                contentScale = foldingScale(folded),
+                modifier = Modifier.fillMaxSize()
+                    .clip(shape),
             ) {
                 // A photograph that has not arrived yet, or cannot arrive, must not leave a
                 // blank card that looks like a broken page. The card keeps its shape and says
@@ -1352,12 +1414,27 @@ private fun AddReceiptCard(uploading: Boolean, onAdd: () -> Unit, size: Dp = 76.
     }
 }
 
+/**
+ * Where each receipt tile sits on screen, so the preview can fold back into the tile it was
+ * opened from. Read only when a preview closes, so it is not state.
+ */
+class ReceiptOrigins {
+    private val bounds = HashMap<String, Rect>()
+
+    fun record(id: String, rect: Rect) {
+        bounds[id] = rect
+    }
+
+    fun of(id: String): Rect? = bounds[id]
+}
+
 @Composable
-private fun ReceiptTile(document: ExpenseDocument, onClick: () -> Unit) {
+private fun ReceiptTile(document: ExpenseDocument, origins: ReceiptOrigins?, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(SpliitDimens.TileCorner)
     Surface(
         modifier = Modifier.size(76.dp)
+            .onGloballyPositioned { origins?.record(document.id, it.boundsInWindow()) }
             .clip(shape)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
             .pressScale(interaction, pressedScale = 0.94f),

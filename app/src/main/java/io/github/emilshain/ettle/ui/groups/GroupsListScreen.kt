@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -1279,12 +1280,14 @@ private fun SectionHeader(
                 // because a section title is a small thing to have to aim at.
                 .clickable(enabled = expandable) { onExpand() }
                 .padding(
-                    start = SpliitDimens.SectionLabelStart,
+                    start = SpliitDimens.SectionHeaderStart,
                     top = SpliitDimens.SectionHeaderTop,
                     bottom = SpliitDimens.SectionHeaderBottom,
                 )
-                // The band the heading keeps in either mode: its mark grows within it.
-                .heightIn(min = SpliitDimens.SectionHeaderHeight),
+                // At rest the heading is only as tall as its text. In a selection it keeps the
+                // band the circle needs, and the change between the two is animated.
+                .heightIn(min = if (selecting) SpliitDimens.SectionHeaderHeight else 0.dp)
+                .animateContentSize(animationSpec = SpliitMotion.snappy()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
