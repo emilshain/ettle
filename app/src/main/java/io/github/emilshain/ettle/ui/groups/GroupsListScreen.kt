@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,9 +39,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -56,6 +53,7 @@ import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -67,7 +65,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -98,7 +95,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.ettle.AppContainer
@@ -138,7 +134,6 @@ import io.github.emilshain.ettle.ui.theme.Symbols
 import io.github.emilshain.ettle.ui.theme.pressScale
 import io.github.emilshain.ettle.ui.theme.stackedCardPadding
 import io.github.emilshain.ettle.ui.theme.stackedCardShape
-import io.github.emilshain.ettle.ui.theme.topBarExit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -327,31 +322,47 @@ fun GroupsListScreen(
         .map { it.groupId }
     val everyShownChosen = selection.containsAll(shownGroupIds)
 
-    // The header is a Material 3 top bar with a scroll behaviour of its own — the way the
-    // reference app hides its headers: the bar leaves as the list goes down and is back the
-    // moment it goes up, and it is the list's own scroll that decides, so a drag anywhere on
-    // the page moves it.
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-    // The bar's contents leave through its top edge as it collapses, rather than being cut off by
-    // its bottom edge: see [topBarExit].
-    val leavingTheBar = Modifier.topBarExit { scrollBehavior.state.heightOffset }
+    // The header is an expressive flexible top bar: the large title folds down into the compact
+    // row as the list goes down, and unfolds again when the list comes back up.
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(undoHost) },
         topBar = {
-            if (selection.active) {
-                // The app's name and its settings are not things to do to a group, so the
-                // selection replaces them with the things that are — in the page's own colour,
-                // so selecting does not repaint the top of the screen.
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.statusBars)
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+            // One flexible bar for both states: the app's own name at rest, and the selection's
+            // count while rows are picked. Keeping the same bar keeps the page still when a
+            // selection starts: the title slot swaps, the height does not.
+            MediumFlexibleTopAppBar(
+                title = {
+                    if (selection.active) {
+                        // The count is the selection's heading in the same title slot, in the
+                        // highlight's own tone: the page does not jump when rows are picked.
+                        Text(
+                            text = selection.count.toString(),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            // The mark is taller than it is wide (46.89 by 66), so its height
+                            // sets the size and its width follows, level with the title's x-height.
+                            Image(
+                                painter = painterResource(R.drawable.ic_mark),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.size(width = 18.dp, height = 26.dp),
+                            )
+                            Text(text = "Ettle")
+                        }
+                    }
+                },
+                navigationIcon = {
+                    if (selection.active) {
                         IconButton(onClick = { selection.clear() }) {
                             Icon(
                                 Symbols.Close,
@@ -359,19 +370,10 @@ fun GroupsListScreen(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }
-                        // Row-sized rather than the page title's size: the bar has to hold the
-                        // count and up to four actions on a phone.
-                        Text(
-                            text = selection.count.toString(),
-                            style = SpliitType.RowTitle,
-                            // The count is a label, not a heading: unbolded, in the highlight's
-                            // own tone, so the bar states the selection instead of shouting it.
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                    }
+                },
+                actions = {
+                    if (selection.active) {
                         // Editing changes one group, so it is only offered for one.
                         if (selection.count == 1) {
                             IconButton(
@@ -435,33 +437,12 @@ fun GroupsListScreen(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }
-                    }
-                }
-            } else {
-                // The app's own name, once: the list below is plainly the groups, and a heading
-                // saying so would be a label on the obvious. Search sits beside it, because a
-                // group you already have is something you look for rather than something you add.
-                TopAppBar(
-                    title = {
-                        Row(
-                            modifier = leavingTheBar,
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            // The mark is taller than it is wide (46.89 by 66), so its height
-                            // sets the size and its width follows, level with the title's x-height.
-                            Image(
-                                painter = painterResource(R.drawable.ic_mark),
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
-                                modifier = Modifier.size(width = 18.dp, height = 26.dp),
-                            )
-                            Text(text = "Ettle", style = SpliitType.Title)
-                        }
-                    },
-                    actions = {
+                    } else {
+                        // The app's own name, once: the list below is plainly the groups, and a
+                        // heading saying so would be a label on the obvious. Search sits beside
+                        // it, because a group you already have is something you look for rather
+                        // than something you add.
                         IconButton(
-                            modifier = leavingTheBar,
                             onClick = {
                                 searching = !searching
                                 if (!searching) query = ""
@@ -484,7 +465,6 @@ fun GroupsListScreen(
                         // Settings lives beside search, both being things about the app
                         // rather than about a group.
                         IconButton(
-                            modifier = leavingTheBar,
                             onClick = onOpenSettings,
                         ) {
                             Icon(
@@ -493,16 +473,17 @@ fun GroupsListScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        // The bar keeps the page's own colour in every state: no tint when it
-                        // is scrolled, no tonal switch when it comes back.
-                        scrolledContainerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    scrollBehavior = scrollBehavior,
-                )
-            }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    // The bar keeps the page's own colour in every state: no tint when it
+                    // is scrolled, no tonal switch when it comes back.
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
+                // A selection pins the bar so its actions stay in reach while the list moves.
+                scrollBehavior = if (selection.active) null else scrollBehavior,
+            )
         },
         floatingActionButton = {
             // Adding is not one of the things a selection is for. Everything else keeps it: it
