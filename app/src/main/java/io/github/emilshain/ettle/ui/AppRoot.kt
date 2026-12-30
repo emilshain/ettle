@@ -48,7 +48,12 @@ fun SpliitApp(container: AppContainer) {
         ThemeChoice.Dark -> true
     }
 
-    SpliitTheme(dark = dark, dynamicColor = dynamicColor, palette = palette) {
+    SpliitTheme(
+        dark = dark,
+        dynamicColor = dynamicColor,
+        palette = palette,
+        reducedMotion = reduceMotion,
+    ) {
         val background = MaterialTheme.colorScheme.background
         val context = LocalContext.current
 

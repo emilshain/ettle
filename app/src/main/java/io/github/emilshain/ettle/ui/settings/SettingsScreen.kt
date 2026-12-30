@@ -531,7 +531,7 @@ private fun AppearancePage(
                 last = true,
                 icon = Symbols.Speed,
                 title = "Reduce motion",
-                subtitle = "Turn off page and list animations",
+                subtitle = "Turn off page, list and control animations",
                 onClick = {
                     scope.launch { container.appearance.setReduceMotion(!reduceMotion) }
                 },

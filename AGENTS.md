@@ -79,7 +79,8 @@ The app is built on Material 3 Expressive. `app/build.gradle.kts` pins
 `androidx.graphics:graphics-shapes:1.0.1` (the `RoundedPolygon` and morph engine underneath).
 The rest of Compose comes from BOM 2026.11.01; the toolchain is AGP 9.1.1, Gradle 9.6,
 Kotlin 2.3.21, compileSdk 37 and targetSdk 36. `SpliitTheme` wraps `MaterialExpressiveTheme` with
-`MotionScheme.expressive()` so framework controls move with the expressive springs too.
+`MotionScheme.expressive()` so framework controls move with the expressive springs too; with
+Reduce motion on, it gives Material a snap motion scheme instead.
 
 Rules for any new screen or component:
 

@@ -1,6 +1,8 @@
 package io.github.emilshain.ettle.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.draw.shadow
 import androidx.compose.material3.ColorScheme
@@ -434,12 +436,27 @@ object SpliitType {
     )
 }
 
+/**
+ * The framework controls' motion when Reduce motion is on: every spec snaps, so sheets, switches,
+ * menus and loading indicators change state in one frame instead of animating.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private object StillMotionScheme : MotionScheme {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = snap()
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SpliitTheme(
     dark: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     palette: AppearancePalette = AppearancePalette.Default,
+    reducedMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -464,10 +481,11 @@ fun SpliitTheme(
     }
     // MaterialExpressiveTheme gives the framework's own controls their expressive motion:
     // bottom sheets, switches, menus and loading indicators spring instead of using timed
-    // curves. Screens still use SpliitMotion for their own transitions.
+    // curves. With Reduce motion on they snap instead. Screens still use SpliitMotion for
+    // their own transitions.
     MaterialExpressiveTheme(
         colorScheme = scheme,
-        motionScheme = MotionScheme.expressive(),
+        motionScheme = if (reducedMotion) StillMotionScheme else MotionScheme.expressive(),
         typography = Typography(),
         shapes = SpliitShapes.Material,
     ) {

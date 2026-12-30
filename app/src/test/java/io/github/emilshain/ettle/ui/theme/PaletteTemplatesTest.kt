@@ -1,6 +1,9 @@
 package io.github.emilshain.ettle.ui.theme
 
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.SnapSpec
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
@@ -36,6 +39,35 @@ class PaletteTemplatesTest {
     val compose = createComposeRule()
 
     private val templates = AppearancePalette.entries - AppearancePalette.Spliit
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Test
+    fun reducedMotion_snapsFrameworkControlMotion() {
+        val specs = mutableListOf<FiniteAnimationSpec<Float>>()
+
+        compose.setContent {
+            SpliitTheme(
+                dark = false,
+                dynamicColor = false,
+                palette = AppearancePalette.Default,
+                reducedMotion = true,
+            ) {
+                val motion = MaterialTheme.motionScheme
+                SideEffect {
+                    specs += motion.defaultSpatialSpec<Float>()
+                    specs += motion.fastSpatialSpec<Float>()
+                    specs += motion.slowSpatialSpec<Float>()
+                    specs += motion.defaultEffectsSpec<Float>()
+                    specs += motion.fastEffectsSpec<Float>()
+                    specs += motion.slowEffectsSpec<Float>()
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertEquals(6, specs.size)
+        assertTrue(specs.all { it is SnapSpec<*> })
+    }
 
     @Test
     fun everyTemplatePairClearsAa() {
