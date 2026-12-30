@@ -7,3 +7,5 @@ Selections animate the expense balance card. Section headers and date headers ke
 Pull-to-refresh no longer collapses the header before the refresh spinner retracts.
 
 Offline reading and edits now work through poor connectivity for groups and expenses. Waiting changes are included in the home total and in balances and suggested payments.
+
+Saving an expense now completes instantly by caching it locally; the upload happens in the background.
