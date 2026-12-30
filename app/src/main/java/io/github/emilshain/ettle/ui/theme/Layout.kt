@@ -42,14 +42,10 @@ object SpliitDimens {
     val Space300 = 24.dp
     val Space400 = 32.dp
 
-    /**
-     * The two corners a card owns, and the two it shares with the card beside it.
-     *
-     * 28 takes Material's expressive "extra large" corner, which is what every settings card
-     * uses, so a card reads as the same object wherever it is. The shared corner is a quarter of it:
-     * the join between two cards is a fold, not a cut.
-     */
+    /** The 20 dp radius on exposed corners of a card. */
     val CardCorner = 20.dp
+
+    /** The 4 dp radius on corners that face the next card in a stack. */
     val AdjacentCorner = 4.dp
 
     /**
@@ -85,23 +81,25 @@ object SpliitDimens {
     /** The margin under the tab bar, between the pill and the top of a tab's content. */
     val TabBarGap = Space150
 
-    /** A section title above its cards, aligned to the card's own text rather than its edge. */
+    /** The 20 dp start inset for plain section labels. */
     val SectionLabelStart = Space250
     val SectionLabelTop = Space250
     val SectionLabelBottom = Space50
 
     /**
-     * The band a section heading sits in, and its air on either side.
-     *
-     * The height is the same whether or not a selection is open: the heading's own mark — a
-     * section, or a day, taken as a whole — then grows inside the band instead of making the
-     * heading taller, so nothing on the page moves when a selection starts and the gap above a
-     * group of cards is the gap it had a moment before.
+     * The 40 dp minimum content height for selectable section headings during selection.
+     * The heading expands to fit the checkbox and returns to its content height when selection ends.
+     * Top and bottom padding are outside this minimum.
      */
     val SectionHeaderHeight = 40.dp
+
+    /** The 8 dp padding above the heading content. */
     val SectionHeaderTop = Space100
-    /** The left inset of a heading: the card's own inset, plus a card corner's worth of air. */
-    val SectionHeaderStart = SectionLabelStart + CardCorner
+
+    /** The heading starts one outer corner radius in from the card's start edge. */
+    val SectionHeaderStart = ScreenGutter + CardCorner
+
+    /** The same 8 dp padding below the heading content. */
     val SectionHeaderBottom = SectionHeaderTop
 }
 

@@ -125,9 +125,7 @@ fun DateBucketHeader(
                 top = SpliitDimens.SectionHeaderTop,
                 bottom = SpliitDimens.SectionHeaderBottom,
             )
-            // The band the heading keeps in either mode: its mark grows within it.
-            // At rest the heading is only as tall as its text. In a selection it keeps the band
-            // the circle needs, and the change between the two is animated.
+            // The heading grows to fit the section checkbox while selection is active.
             .heightIn(min = if (selecting) SpliitDimens.SectionHeaderHeight else 0.dp)
             .animateContentSize(animationSpec = SpliitMotion.snappy()),
         verticalAlignment = Alignment.CenterVertically,
