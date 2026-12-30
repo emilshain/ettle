@@ -47,6 +47,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -165,7 +166,11 @@ private enum class GroupPage { MAIN, SETTINGS, DETAIL, SETTLEMENTS }
  * The tabs share one model, which is what lets an expense added on the first update the others
  * without any of them knowing about each other.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalSharedTransitionApi::class,
+)
 @Composable
 fun GroupScreen(
     container: AppContainer,
@@ -968,7 +973,7 @@ fun GroupScreen(
                                 onRefresh = { model.refresh() },
                                 state = refreshState,
                                 indicator = {
-                                    PullToRefreshDefaults.Indicator(
+                                    PullToRefreshDefaults.LoadingIndicator(
                                         state = refreshState,
                                         isRefreshing = model.isRefreshing,
                                         // Below the header, which the gesture is now

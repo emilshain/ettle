@@ -3,6 +3,7 @@ package io.github.emilshain.ettle.ui.groups
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.emilshain.ettle.data.local.RecentGroup
@@ -42,6 +43,40 @@ class GroupsListScreenTest {
         }
 
         compose.onNodeWithText("Welcome to Ettle").assertIsDisplayed()
+        compose.onNodeWithText("Create group").assertIsDisplayed()
+        compose.onNodeWithText("Add by link").assertIsDisplayed()
+    }
+
+    @Test
+    fun addGroupMenu_opensTheCreateAndLinkActions() {
+        val server = FakeSpliitServer()
+        server.answer("groups.list", """{"groups":[]}""")
+        val container = server.container()
+        seedGroups(
+            container.recentGroups,
+            RecentGroup(groupId = "g-flat", groupName = "Flat"),
+        )
+
+        compose.setContent {
+            SpliitTheme {
+                GroupsListScreen(
+                    container = container,
+                    onOpenGroup = {},
+                    onEditGroup = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodesWithText("Flat").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithContentDescription("Add group").performClick()
+        compose.mainClock.advanceTimeBy(1_000L)
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Close").assertIsDisplayed()
         compose.onNodeWithText("Create group").assertIsDisplayed()
         compose.onNodeWithText("Add by link").assertIsDisplayed()
     }

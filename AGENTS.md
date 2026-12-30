@@ -74,11 +74,12 @@ loading note under "Material 3 Expressive".
 ## Material 3 Expressive
 
 The app is built on Material 3 Expressive. `app/build.gradle.kts` pins
-`androidx.compose.material3:material3:1.4.0` (it includes `MaterialShapes`, `LoadingIndicator` and
-the expressive component set) and `androidx.graphics:graphics-shapes:1.0.1` (the `RoundedPolygon`
-and morph engine underneath). The rest of Compose comes from BOM 2026.06.01; the toolchain is
-AGP 8.13.2, Kotlin 2.3.21, compileSdk and targetSdk 36. Material3 1.5.0 resolves to Compose UI
-1.12, which requires compileSdk 37 and AGP 9.1, so it cannot be bumped on its own.
+`androidx.compose.material3:material3:1.5.0` (it includes `MaterialShapes`, `LoadingIndicator`,
+`FloatingActionButtonMenu` and the expressive component set) and
+`androidx.graphics:graphics-shapes:1.0.1` (the `RoundedPolygon` and morph engine underneath).
+The rest of Compose comes from BOM 2026.11.01; the toolchain is AGP 9.1.1, Gradle 9.6,
+Kotlin 2.3.21, compileSdk 37 and targetSdk 36. `SpliitTheme` wraps `MaterialExpressiveTheme` with
+`MotionScheme.expressive()` so framework controls move with the expressive springs too.
 
 Rules for any new screen or component:
 

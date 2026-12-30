@@ -4,7 +4,10 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.draw.shadow
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.Typography
@@ -431,6 +434,7 @@ object SpliitType {
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SpliitTheme(
     dark: Boolean = isSystemInDarkTheme(),
@@ -458,8 +462,12 @@ fun SpliitTheme(
         }
         else -> templateColors(scheme)
     }
-    MaterialTheme(
+    // MaterialExpressiveTheme gives the framework's own controls their expressive motion:
+    // bottom sheets, switches, menus and loading indicators spring instead of using timed
+    // curves. Screens still use SpliitMotion for their own transitions.
+    MaterialExpressiveTheme(
         colorScheme = scheme,
+        motionScheme = MotionScheme.expressive(),
         typography = Typography(),
         shapes = SpliitShapes.Material,
     ) {

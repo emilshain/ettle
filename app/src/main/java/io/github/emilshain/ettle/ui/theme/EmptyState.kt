@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -117,6 +120,7 @@ fun EmptyState(
  * floating glyph. The glyph stays at just over half strength so the title underneath is still
  * the sentence and the picture is still the mark.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Artwork(art: EmptyStateArt) {
     val accent = MaterialTheme.colorScheme.primary
@@ -136,11 +140,11 @@ private fun Artwork(art: EmptyStateArt) {
     // Only a glyph reaches this point, so its shape and its mark are all there is to draw.
     art as EmptyStateArt.Icon
     val shape = when (art.shape) {
-        EmptyArtShape.SoftBurst -> ExpressiveShapes.SoftBurst
-        EmptyArtShape.Flower -> ExpressiveShapes.Flower
-        EmptyArtShape.Sunny -> ExpressiveShapes.Sunny
-        EmptyArtShape.Cookie9Sided -> ExpressiveShapes.Cookie9Sided
-        EmptyArtShape.Cookie4Sided -> ExpressiveShapes.Cookie4Sided
+        EmptyArtShape.SoftBurst -> MaterialShapes.SoftBurst
+        EmptyArtShape.Flower -> MaterialShapes.Flower
+        EmptyArtShape.Sunny -> MaterialShapes.Sunny
+        EmptyArtShape.Cookie9Sided -> MaterialShapes.Cookie9Sided
+        EmptyArtShape.Cookie4Sided -> MaterialShapes.Cookie4Sided
     }
 
     Box(

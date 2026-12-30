@@ -5,10 +5,8 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -48,11 +46,12 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,9 +65,12 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -87,9 +89,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
@@ -127,7 +127,6 @@ import io.github.emilshain.ettle.ui.theme.SearchPill
 import io.github.emilshain.ettle.ui.theme.SelectionCircle
 import io.github.emilshain.ettle.ui.theme.SelectionState
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
-import io.github.emilshain.ettle.ui.theme.SpliitElevation
 import io.github.emilshain.ettle.ui.theme.SpliitMotion
 import io.github.emilshain.ettle.ui.theme.SpliitPalette
 import io.github.emilshain.ettle.ui.theme.SpliitTranslucency
@@ -135,7 +134,6 @@ import io.github.emilshain.ettle.ui.theme.SpliitType
 import io.github.emilshain.ettle.ui.theme.SwipeAction
 import io.github.emilshain.ettle.ui.theme.SwipeSide
 import io.github.emilshain.ettle.ui.theme.Symbols
-import io.github.emilshain.ettle.ui.theme.m3eShadow
 import io.github.emilshain.ettle.ui.theme.pressScale
 import io.github.emilshain.ettle.ui.theme.stackedCardPadding
 import io.github.emilshain.ettle.ui.theme.stackedCardShape
@@ -158,7 +156,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * The list itself is local — Spliit has no accounts — so it renders immediately and the server
  * details fill in. A server that can't be reached costs detail, not the list.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GroupsListScreen(
     container: AppContainer,
@@ -586,9 +584,18 @@ fun GroupsListScreen(
                     title = "No groups match “${query.trim()}”",
                 )
             } else {
+                val refreshState = rememberPullToRefreshState()
                 PullToRefreshBox(
                     isRefreshing = model.isRefreshing,
                     onRefresh = { model.refresh() },
+                    state = refreshState,
+                    indicator = {
+                        PullToRefreshDefaults.LoadingIndicator(
+                            state = refreshState,
+                            isRefreshing = model.isRefreshing,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    },
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     GroupsList(
@@ -661,16 +668,14 @@ private fun StartupMark(visible: Boolean) {
 /**
  * The one way in to a new group, at the bottom right where an add belongs.
  *
- * Tapping it unfolds the two kinds of adding — making one, or pasting a link to one — as pills
- * that rise out of the button, staggered from the one nearest it upwards. The plus turns into a
- * close, and the same button folds them away again.
+ * The framework's Material 3 Expressive FAB menu unfolds the two ways to add — making a group,
+ * or pasting a link to one — as pills above the toggle button. The toggle button owns the shape
+ * and icon morph; this composable only says which actions the menu offers.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    var revealed by remember { mutableStateOf(emptyList<Int>()) }
-    val fabInteraction = remember { MutableInteractionSource() }
-
     val actions = remember(onCreate, onAddByLink) {
         listOf(
             FabAction("Create group", Symbols.Add, onCreate),
@@ -678,141 +683,43 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
         )
     }
 
-    // Revealed from the button upwards, one per beat: the stack unfolds instead of appearing
-    // all at once. Closing clears them together, because a stagger on the way out reads as lag.
-    LaunchedEffect(open) {
-        if (!open) {
-            revealed = emptyList()
-            return@LaunchedEffect
-        }
-        for (index in actions.indices.reversed()) {
-            revealed = revealed + index
-            delay(50)
-        }
-    }
-
-    val rotation by animateFloatAsState(
-        targetValue = if (open) 45f else 0f,
-        animationSpec = SpliitMotion.spatialDefault(),
-        label = "add button rotation",
-    )
-    // The plus folds into a close by turning, and the button comes with it: the squarish FAB
-    // rounds out to a circle while it is open, so the X sits in a shape that says "close" rather
-    // than a rotated plus in a square. 56dp tall, so half of it is a circle.
-    // The same spring as the turn and the pills, so the button's own morph is one movement.
-    val corner by animateDpAsState(
-        targetValue = if (open) 28.dp else SpliitDimens.FabCorner,
-        animationSpec = SpliitMotion.spatialDefault(),
-        label = "add button corner",
-    )
-    val containerColor by animateColorAsState(
-        targetValue = if (open) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.primary
-        },
-        animationSpec = SpliitMotion.effectsDefault(),
-        label = "add button container",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (open) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onPrimary
-        },
-        animationSpec = SpliitMotion.effectsDefault(),
-        label = "add button content",
-    )
-
     // The Scaffold puts its button 16dp off the edges; 4 more on both sides lands it at the
     // same 20dp the expense page's add button keeps, so the two sit in the same place on screen
     // and the thumb finds them at the same reach.
-    Column(
+    Box(
         modifier = Modifier.padding(end = 4.dp, bottom = 4.dp),
-        horizontalAlignment = Alignment.End,
+        contentAlignment = Alignment.BottomEnd,
     ) {
-        actions.forEachIndexed { index, action ->
-            AnimatedVisibility(
-                visible = index in revealed,
-                // Only the fade and the appear/disappear are the transition's: the pill scales
-                // and casts its shadow on one layer of its own, see [FabActionPill]. A fade is an
-                // effect, so it does not wait for the pill's spring to come round.
-                enter = fadeIn(SpliitMotion.effectsDefault()),
-                exit = fadeOut(SpliitMotion.effectsFast()),
-            ) {
-                FabActionPill(
-                    action = action,
+        FloatingActionButtonMenu(
+            expanded = open,
+            button = {
+                ToggleFloatingActionButton(
+                    checked = open,
+                    onCheckedChange = { open = it },
+                ) {
+                    Icon(
+                        imageVector = if (open) Symbols.Close else Symbols.Add,
+                        contentDescription = if (open) "Close" else "Add group",
+                    )
+                }
+            },
+        ) {
+            actions.forEach { action ->
+                FloatingActionButtonMenuItem(
                     onClick = {
                         open = false
                         action.onClick()
                     },
-                    modifier = Modifier.padding(bottom = 10.dp),
+                    text = { Text(action.label, style = SpliitType.RowTitle) },
+                    icon = {
+                        Icon(
+                            imageVector = action.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
                 )
             }
-        }
-
-        FloatingActionButton(
-            onClick = { open = !open },
-            interactionSource = fabInteraction,
-            modifier = Modifier
-                .m3eShadow(RoundedCornerShape(corner))
-                .pressScale(fabInteraction),
-            shape = RoundedCornerShape(corner),
-            containerColor = containerColor,
-            contentColor = contentColor,
-        ) {
-            Icon(
-                imageVector = Symbols.Add,
-                contentDescription = if (open) "Close" else "Add group",
-                modifier = Modifier.rotate(rotation),
-            )
-        }
-    }
-}
-
-/**
- * One of the action pills that unfolds from the add button.
- *
- * The arrival is a single `graphicsLayer`: the scale that grows the pill out of the button's
- * corner and the elevation that draws its shadow are on the same render node, so the shadow is
- * drawn in the same pass as the shape it belongs to. With `scaleIn` and `Modifier.shadow` those
- * sat on two layers and the render thread recomputed the shadow a frame behind the pill.
- */
-@Composable
-private fun FabActionPill(
-    action: FabAction,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(50)
-    val scale = remember { Animatable(0.86f) }
-    LaunchedEffect(Unit) { scale.animateTo(1f, SpliitMotion.spatialDefault()) }
-
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = modifier.graphicsLayer {
-            scaleX = scale.value
-            scaleY = scale.value
-            transformOrigin = TransformOrigin(1f, 1f)
-            shadowElevation = SpliitElevation.FloatingAction.toPx()
-            this.shape = shape
-            clip = false
-        },
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(action.label, style = SpliitType.RowTitle)
         }
     }
 }
