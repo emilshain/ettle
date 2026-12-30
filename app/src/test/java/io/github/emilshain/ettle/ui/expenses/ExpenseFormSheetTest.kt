@@ -86,7 +86,7 @@ class ExpenseFormSheetTest {
             onSaved = { saved = true },
         )
 
-        // The mode is a segmented picker: one tap changes what every field means.
+        // The mode is a button group: one tap changes what every field means.
         compose.onNodeWithText("Percent").performClick()
         compose.onNode(hasText("Save") or hasText("Create")).performClick()
 

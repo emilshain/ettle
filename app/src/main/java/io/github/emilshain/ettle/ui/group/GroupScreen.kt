@@ -1287,6 +1287,7 @@ private val NoHeaderScroll = object : NestedScrollConnection {}
  * A stock TabRow draws the selection as an underline, which reads as "page". A pill in a track
  * reads as "choice", and the change of page is something the thumb sees before the content lands.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GroupPillTabs(
     selected: Int,
@@ -1304,14 +1305,17 @@ private fun GroupPillTabs(
     val sides = with(density) { TabSidePadding.toPx() * 2f }
     val widths = GroupTabs.indices.map { textWidths[it] + sides }
     val measured = textWidths.all { it > 0 }
+    // The Material motion scheme gives the pill the same expressive springs as the framework's
+    // controls, and Reduce motion snaps them through the theme.
+    val motion = MaterialTheme.motionScheme
     val slide by animateDpAsState(
         targetValue = with(density) { widths.take(selected).sum().toDp() },
-        animationSpec = SpliitMotion.spatialDefault(),
+        animationSpec = motion.defaultSpatialSpec(),
         label = "tab pill slide",
     )
     val stretch by animateDpAsState(
         targetValue = with(density) { (widths[selected] + iconBlock).toDp() },
-        animationSpec = SpliitMotion.spatialDefault(),
+        animationSpec = motion.defaultSpatialSpec(),
         label = "tab pill width",
     )
 
@@ -1373,6 +1377,7 @@ private val TabIconSize = 16.dp
  * The name is measured as it is drawn, so the pill behind it knows where the tab is and how wide
  * it is without the bar having to assume a quarter of the screen.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GroupPillTab(
     tab: GroupTab,
@@ -1395,12 +1400,13 @@ private fun GroupPillTab(
             .padding(horizontal = TabSidePadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val motion = MaterialTheme.motionScheme
         AnimatedVisibility(
             visible = selected,
-            enter = expandHorizontally(SpliitMotion.spatialFast()) +
-                fadeIn(SpliitMotion.effectsDefault()),
-            exit = shrinkHorizontally(SpliitMotion.spatialFast()) +
-                fadeOut(SpliitMotion.effectsFast()),
+            enter = expandHorizontally(motion.fastSpatialSpec()) +
+                fadeIn(motion.defaultEffectsSpec()),
+            exit = shrinkHorizontally(motion.fastSpatialSpec()) +
+                fadeOut(motion.fastEffectsSpec()),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(

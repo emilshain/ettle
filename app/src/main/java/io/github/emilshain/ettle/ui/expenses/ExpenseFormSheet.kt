@@ -30,6 +30,8 @@ import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -39,9 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -885,15 +884,17 @@ fun ExpenseFormSheet(
                     }
                 }
 
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SplitMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = draft.splitMode == mode,
-                            onClick = { draft = draft.copy(splitMode = mode) },
-                            shape = SegmentedButtonDefaults.itemShape(index, SplitMode.entries.size),
-                        ) {
-                            Text(mode.label)
-                        }
+                ButtonGroup(
+                    overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    SplitMode.entries.forEach { mode ->
+                        toggleableItem(
+                            checked = draft.splitMode == mode,
+                            label = mode.label,
+                            onCheckedChange = { draft = draft.copy(splitMode = mode) },
+                            weight = 1f,
+                        )
                     }
                 }
 
