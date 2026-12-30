@@ -15,18 +15,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import io.github.emilshain.ettle.data.model.Participant
 import io.github.emilshain.ettle.data.model.Reimbursement
@@ -49,7 +51,7 @@ import io.github.emilshain.ettle.ui.theme.Symbols
  * payment, with the way to record it. It reads the same suggested payments the tab does, so a
  * settlement recorded here disappears from both at once.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettlementsScreen(
     model: GroupScreenModel,
@@ -65,29 +67,31 @@ fun SettlementsScreen(
         model.displayReimbursements.filter { it.from == identity.id || it.to == identity.id }
     }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            MediumFlexibleTopAppBar(
+                title = { Text("My settlements") },
+                subtitle = if (identity != null && mine.isNotEmpty()) {
+                    {
+                        Text(
+                            if (mine.size == 1) "1 payment left" else "${mine.size} payments left",
+                        )
+                    }
+                } else {
+                    null
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
                 ),
-                title = {
-                    Column {
-                        Text("My settlements", style = SpliitType.RowTitle)
-                        if (identity != null && mine.isNotEmpty()) {
-                            Text(
-                                text = if (mine.size == 1) "1 payment left" else "${mine.size} payments left",
-                                style = SpliitType.Secondary,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Symbols.ArrowBack, contentDescription = "Back")
                     }
                 },
+                scrollBehavior = scrollBehavior,
             )
         },
     ) { padding ->
