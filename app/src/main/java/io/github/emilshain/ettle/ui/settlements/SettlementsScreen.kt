@@ -62,7 +62,7 @@ fun SettlementsScreen(
     val mine = if (identity == null) {
         emptyList()
     } else {
-        model.reimbursements.filter { it.from == identity.id || it.to == identity.id }
+        model.displayReimbursements.filter { it.from == identity.id || it.to == identity.id }
     }
 
     Scaffold(

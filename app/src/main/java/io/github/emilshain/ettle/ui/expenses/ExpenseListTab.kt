@@ -588,7 +588,7 @@ private fun ExpensesToolbar(
 @Composable
 private fun BalanceSummaryCard(model: GroupScreenModel) {
     val actor = model.actorId ?: return
-    val balance = model.balances[actor]?.total ?: return
+    val balance = model.displayBalances[actor]?.total ?: return
     val participants = model.group?.participants.orEmpty()
 
     val label = when {

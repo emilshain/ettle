@@ -130,7 +130,7 @@ private fun BalancesContent(
     onOpenSettlements: () -> Unit,
     topInset: Dp = 0.dp,
 ) {
-    val largest = maxOf(model.balances.values.maxOfOrNull { abs(it.total) } ?: 0, 1)
+    val largest = maxOf(model.displayBalances.values.maxOfOrNull { abs(it.total) } ?: 0, 1)
     var suggestedOpen by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -140,7 +140,7 @@ private fun BalancesContent(
         item(key = "you-header") { SectionHeader("You") }
         item(key = "you-card") {
             YouCard(
-                balance = identity?.let { model.balances[it.id] } ?: Balance(0, 0, 0),
+                balance = identity?.let { model.displayBalances[it.id] } ?: Balance(0, 0, 0),
                 hasIdentity = identity != null,
                 model = model,
                 onClick = if (identity != null) onOpenSettlements else onIdentify,
@@ -156,7 +156,7 @@ private fun BalancesContent(
             BalanceCard(
                 participant = participant,
                 position = index,
-                balance = model.balances[participant.id] ?: Balance(0, 0, 0),
+                balance = model.displayBalances[participant.id] ?: Balance(0, 0, 0),
                 largest = largest,
                 isYou = identity?.id == participant.id,
                 formatter = model.moneyFormatter,
@@ -170,7 +170,7 @@ private fun BalancesContent(
         item(key = "suggested") {
             SuggestedPaymentsCard(
                 expanded = suggestedOpen,
-                remaining = model.reimbursements.size,
+                remaining = model.displayReimbursements.size,
                 onToggle = { suggestedOpen = !suggestedOpen },
                 model = model,
                 group = group,
@@ -250,7 +250,7 @@ private fun SuggestedPaymentsCard(
                         .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(SpliitDimens.CardGap),
                 ) {
-                    if (model.reimbursements.isEmpty()) {
+                    if (model.displayReimbursements.isEmpty()) {
                         Text(
                             text = "Everyone is settled up.",
                             style = SpliitType.Secondary,
@@ -258,7 +258,7 @@ private fun SuggestedPaymentsCard(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                         )
                     }
-                    model.reimbursements.forEachIndexed { index, reimbursement ->
+                    model.displayReimbursements.forEachIndexed { index, reimbursement ->
                         ReimbursementCard(
                             reimbursement = reimbursement,
                             from = model.participant(reimbursement.from),
@@ -268,7 +268,7 @@ private fun SuggestedPaymentsCard(
                             amount = model.moneyFormatter.string(reimbursement.amount),
                             shape = stackedCardShape(
                                 first = index == 0,
-                                last = index == model.reimbursements.lastIndex,
+                                last = index == model.displayReimbursements.lastIndex,
                             ),
                             first = index == 0,
                             horizontalPadding = 0.dp,
