@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -52,7 +54,6 @@ import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -82,7 +83,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
@@ -90,7 +90,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -114,7 +113,6 @@ import io.github.emilshain.ettle.ui.group.pendingParticipantBalanceDelta
 import io.github.emilshain.ettle.domain.DateHeading
 import io.github.emilshain.ettle.domain.Failures
 import io.github.emilshain.ettle.domain.ServerInstance
-import io.github.emilshain.ettle.ui.theme.flexibleTopBarScrollBehavior
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
 import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
@@ -174,8 +172,6 @@ fun GroupsListScreen(
     // reader's move. Deliberately not remembered across visits — leaving the page and coming back
     // puts the archive away again, which is what "archived" is for.
     var archivedOpen by remember { mutableStateOf(false) }
-    // The list scrolls itself so the header can follow it: down hides the title and the search,
-    // up brings them straight back, which is what gives the cards the whole screen to travel in.
     val listState = rememberScrollState()
     // Removing a group is only a forgetting, so it is offered back for a moment: the row is put
     // back by the same store change that took it away.
@@ -202,6 +198,11 @@ fun GroupsListScreen(
             }
         }
         container.dismissAvailableUpdate()
+    }
+
+    val showSearch = searching || selection.active
+    LaunchedEffect(showSearch) {
+        if (!showSearch) query = ""
     }
 
     // A group that has left the list cannot stay picked.
@@ -317,34 +318,99 @@ fun GroupsListScreen(
         .map { it.groupId }
     val everyShownChosen = selection.containsAll(shownGroupIds)
 
-    // The header is an expressive flexible top bar: the large title folds down into the compact
-    // row as the list goes down, and unfolds again when the list comes back up.
-    val scrollBehavior = flexibleTopBarScrollBehavior()
-    val compactHeaderHeight = 56.dp
-
     Scaffold(
-        modifier = if (selection.active) {
-            Modifier
-        } else {
-            Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-        },
         snackbarHost = { SnackbarHost(undoHost) },
         topBar = {
             val colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background,
                 scrolledContainerColor = MaterialTheme.colorScheme.background,
             )
-            // Keep the flexible bar measuring at its current scroll height. The contextual
-            // bar covers its compact row, leaving the content at the same position.
-            Box {
-                MediumFlexibleTopAppBar(
-                    modifier = if (selection.active) {
-                        Modifier.clearAndSetSemantics {}
-                    } else {
-                        Modifier
+            if (selection.active) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = selection.count.toString(),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     },
-                    collapsedHeight = compactHeaderHeight,
-                    expandedHeight = 88.dp,
+                    navigationIcon = {
+                        IconButton(onClick = { selection.clear() }) {
+                            Icon(
+                                Symbols.Close,
+                                contentDescription = "Stop selecting",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    actions = {
+                        // Editing changes one group, so it is only offered for one.
+                        if (selection.count == 1) {
+                            IconButton(
+                                onClick = {
+                                    val id = selection.ids.firstOrNull() ?: return@IconButton
+                                    selection.clear()
+                                    onEditGroup(id)
+                                },
+                            ) {
+                                Icon(
+                                    Symbols.Edit,
+                                    contentDescription = "Edit group",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        if (starTarget != null) {
+                            IconButton(onClick = { starSelection() }) {
+                                Icon(
+                                    // Unstarring is the hollow star, so the icon is the state
+                                    // the set is heading for rather than the one it is in.
+                                    if (starTarget) Symbols.StarBorder else Symbols.StarFilled,
+                                    contentDescription = if (starTarget) "Unstar" else "Star",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        if (archiveTarget != null) {
+                            IconButton(onClick = { archiveSelection() }) {
+                                Icon(
+                                    if (archiveTarget) Symbols.Unarchive else Symbols.Archive,
+                                    contentDescription = if (archiveTarget) "Unarchive" else "Archive",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        // Everything the list is showing, in one tap — the same control the
+                        // group page's selection bar carries, in the same place.
+                        IconButton(
+                            onClick = {
+                                if (everyShownChosen) selection.clear() else selection.selectAll(shownGroupIds)
+                            },
+                        ) {
+                            Icon(
+                                Symbols.SelectAll,
+                                contentDescription = if (everyShownChosen) {
+                                    "Clear selection"
+                                } else {
+                                    "Select all"
+                                },
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        // Removing only forgets this device's copy, which is why it is not in
+                        // the error colour: the group and its link stay on the server. It sits
+                        // last because it is the one action here with no way back.
+                        IconButton(onClick = { removeSelection() }) {
+                            Icon(
+                                Symbols.PlaylistRemove,
+                                contentDescription = "Remove from this phone",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    colors = colors,
+                )
+            } else {
+                TopAppBar(
                     title = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -362,133 +428,44 @@ fun GroupsListScreen(
                         }
                     },
                     actions = {
-                        if (!selection.active) {
-                            // The app's own name, once: the list below is plainly the groups, and a
-                            // heading saying so would be a label on the obvious. Search sits beside
-                            // it, because a group you already have is something you look for rather
-                            // than something you add.
-                            IconButton(
-                                onClick = {
-                                    searching = !searching
-                                    if (!searching) query = ""
+                        // The app's own name, once: the list below is plainly the groups, and a
+                        // heading saying so would be a label on the obvious. Search sits beside
+                        // it, because a group you already have is something you look for rather
+                        // than something you add.
+                        IconButton(
+                            onClick = {
+                                searching = !searching
+                                if (!searching) query = ""
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (searching) {
+                                    Symbols.Close
+                                } else {
+                                    Symbols.Search
                                 },
-                            ) {
-                                Icon(
-                                    imageVector = if (searching) {
-                                        Symbols.Close
-                                    } else {
-                                        Symbols.Search
-                                    },
-                                    contentDescription = if (searching) {
-                                        "Close search"
-                                    } else {
-                                        "Search groups"
-                                    },
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            // Settings lives beside search, both being things about the app
-                            // rather than about a group.
-                            IconButton(
-                                onClick = onOpenSettings,
-                            ) {
-                                Icon(
-                                    imageVector = Symbols.Settings,
-                                    contentDescription = "Settings",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                                contentDescription = if (searching) {
+                                    "Close search"
+                                } else {
+                                    "Search groups"
+                                },
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        // Settings lives beside search, both being things about the app
+                        // rather than about a group.
+                        IconButton(
+                            onClick = onOpenSettings,
+                        ) {
+                            Icon(
+                                imageVector = Symbols.Settings,
+                                contentDescription = "Settings",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     },
                     colors = colors,
-                    scrollBehavior = scrollBehavior,
                 )
-                if (selection.active) {
-                    TopAppBar(
-                        expandedHeight = compactHeaderHeight,
-                        title = {
-                            Text(
-                                text = selection.count.toString(),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = { selection.clear() }) {
-                                Icon(
-                                    Symbols.Close,
-                                    contentDescription = "Stop selecting",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        },
-                        actions = {
-                            // Editing changes one group, so it is only offered for one.
-                            if (selection.count == 1) {
-                                IconButton(
-                                    onClick = {
-                                        val id = selection.ids.firstOrNull() ?: return@IconButton
-                                        selection.clear()
-                                        onEditGroup(id)
-                                    },
-                                ) {
-                                    Icon(
-                                        Symbols.Edit,
-                                        contentDescription = "Edit group",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                            if (starTarget != null) {
-                                IconButton(onClick = { starSelection() }) {
-                                    Icon(
-                                        // Unstarring is the hollow star, so the icon is the state
-                                        // the set is heading for rather than the one it is in.
-                                        if (starTarget) Symbols.StarBorder else Symbols.StarFilled,
-                                        contentDescription = if (starTarget) "Unstar" else "Star",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                            if (archiveTarget != null) {
-                                IconButton(onClick = { archiveSelection() }) {
-                                    Icon(
-                                        if (archiveTarget) Symbols.Unarchive else Symbols.Archive,
-                                        contentDescription = if (archiveTarget) "Unarchive" else "Archive",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                            // Everything the list is showing, in one tap — the same control the
-                            // group page's selection bar carries, in the same place.
-                            IconButton(
-                                onClick = {
-                                    if (everyShownChosen) selection.clear() else selection.selectAll(shownGroupIds)
-                                },
-                            ) {
-                                Icon(
-                                    Symbols.SelectAll,
-                                    contentDescription = if (everyShownChosen) {
-                                        "Clear selection"
-                                    } else {
-                                        "Select all"
-                                    },
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            // Removing only forgets this device's copy, which is why it is not in
-                            // the error colour: the group and its link stay on the server. It sits
-                            // last because it is the one action here with no way back.
-                            IconButton(onClick = { removeSelection() }) {
-                                Icon(
-                                    Symbols.PlaylistRemove,
-                                    contentDescription = "Remove from this phone",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        },
-                        colors = colors,
-                    )
-                }
             }
         },
         floatingActionButton = {
@@ -524,9 +501,9 @@ fun GroupsListScreen(
                 .consumeWindowInsets(padding)
                 .imePadding(),
         ) {
-            // Selection keeps the existing search and list layout in place.
+            // Selection reveals the field without asking for keyboard focus.
             AnimatedVisibility(
-                visible = searching,
+                visible = showSearch,
                 enter = expandVertically(SpliitMotion.spatialDefault()) +
                     fadeIn(SpliitMotion.effectsDefault()),
                 exit = shrinkVertically(SpliitMotion.spatialFast()) +
@@ -596,7 +573,7 @@ fun GroupsListScreen(
                         listState = listState,
                         archivedOpen = archivedOpen,
                         onToggleArchived = { archivedOpen = !archivedOpen },
-                        showOutstanding = !searching,
+                        showOutstanding = !showSearch,
                         onOpenGroup = onOpenGroup,
                     )
                 }
@@ -964,7 +941,13 @@ private fun GroupsList(
         val outstanding = model.outstanding
         // The one thing that takes it away is the search field: the card is the page's own
         // figure, and the field is a question about the list under it.
-        if (showOutstanding) {
+        AnimatedVisibility(
+            visible = showOutstanding,
+            enter = expandVertically(SpliitMotion.spatialDefault()) +
+                fadeIn(SpliitMotion.effectsDefault()),
+            exit = shrinkVertically(SpliitMotion.spatialFast()) +
+                fadeOut(SpliitMotion.effectsFast()),
+        ) {
             OutstandingCard(
                 outstanding = outstanding,
                 loading = outstanding == null,
@@ -1186,7 +1169,9 @@ private fun SectionHeader(
                     start = SpliitDimens.SectionHeaderStart,
                     top = SpliitDimens.SectionHeaderTop,
                     bottom = SpliitDimens.SectionHeaderBottom,
-                ),
+                )
+                .heightIn(min = if (selecting) SpliitDimens.SectionHeaderHeight else 0.dp)
+                .animateContentSize(animationSpec = SpliitMotion.snappy()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
@@ -1235,22 +1220,22 @@ private fun SectionHeader(
             // Picking a section is picking what is in it: a whole section in one tap, where
             // the header's select-all used to do the lot. It is the section's own mark rather
             // than a row's, so it sits at the section's edge, above the cards it picks.
-            // Keep the hit target's space in both modes so showing it cannot move the cards.
-            Box(
-                modifier = Modifier
-                    .padding(
-                        end = SpliitDimens.ScreenGutter +
-                            SpliitDimens.RowPaddingHorizontal + 11.dp -
-                            SpliitDimens.SectionHeaderHeight / 2f,
-                    )
-                    .size(SpliitDimens.SectionHeaderHeight)
-                    .then(
-                        if (selecting) Modifier.clip(CircleShape).clickable { onToggle() }
-                        else Modifier,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selecting) {
+            if (selecting) {
+                Box(
+                    modifier = Modifier
+                        // On the rows' own axis: the screen gutter, the card's side padding,
+                        // and half the mark less half the hit box, so the section's circle sits
+                        // directly above the circles of the cards it picks.
+                        .padding(
+                            end = SpliitDimens.ScreenGutter +
+                                SpliitDimens.RowPaddingHorizontal + 11.dp -
+                                SpliitDimens.SectionHeaderHeight / 2f,
+                        )
+                        .size(SpliitDimens.SectionHeaderHeight)
+                        .clip(CircleShape)
+                        .clickable { onToggle() },
+                    contentAlignment = Alignment.Center,
+                ) {
                     SelectionCircle(
                         selected = selected,
                         contentDescription = if (selected) {
