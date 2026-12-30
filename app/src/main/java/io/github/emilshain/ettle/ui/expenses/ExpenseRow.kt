@@ -154,7 +154,7 @@ fun ExpenseRow(
                 }
             }
 
-            if (reading != null && balance != null) {
+            if (reading != null) {
                 Column(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(3.dp),

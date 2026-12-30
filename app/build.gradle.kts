@@ -3,7 +3,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
@@ -25,7 +24,7 @@ val hasReleaseKey = keystoreProperties.getProperty("storeFile") != null
 
 android {
     namespace = "io.github.emilshain.ettle"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.github.emilshain.ettle"
@@ -100,7 +99,7 @@ kotlin {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.16.0")
@@ -110,7 +109,7 @@ dependencies {
     // Material 3 Expressive: LoadingIndicator, MaterialShapes, MotionScheme and the rest of
     // the expressive component set. Pinned rather than left to the BOM so the expressive
     // APIs cannot slide backwards silently.
-    implementation("androidx.compose.material3:material3:1.4.0")
+    implementation("androidx.compose.material3:material3:1.5.0")
     // The polygon and morph engine behind MaterialShapes and LoadingIndicator.
     implementation("androidx.graphics:graphics-shapes:1.0.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.1")

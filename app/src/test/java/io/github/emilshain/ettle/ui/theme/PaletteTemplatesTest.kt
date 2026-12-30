@@ -6,7 +6,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import io.github.emilshain.ettle.data.local.AppearancePalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

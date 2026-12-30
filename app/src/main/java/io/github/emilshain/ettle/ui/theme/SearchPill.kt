@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -19,7 +23,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +57,30 @@ fun SearchPill(
     onSearch: (() -> Unit)? = null,
 ) {
     val focusRequester = remember { FocusRequester() }
+    val textFieldState = rememberTextFieldState(initialText = query)
+    val currentOnQueryChange = rememberUpdatedState(onQueryChange)
     val keyboard = LocalSoftwareKeyboardController.current
+    // The last text this field either typed or took from the caller. Without it, a caller
+    // recomposition with an older query can land before the typing flow delivers the newest
+    // text, and the sync below would write the older text back into the field.
+    val lastReported = remember { mutableStateOf(query) }
+
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { value ->
+            if (value != lastReported.value) {
+                lastReported.value = value
+                currentOnQueryChange.value(value)
+            }
+        }
+    }
+    LaunchedEffect(query) {
+        if (query != lastReported.value) {
+            lastReported.value = query
+            if (textFieldState.text.toString() != query) {
+                textFieldState.setTextAndPlaceCursorAtEnd(query)
+            }
+        }
+    }
 
     LaunchedEffect(requestFocus) {
         if (requestFocus) {
@@ -76,19 +106,18 @@ fun SearchPill(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
+                state = textFieldState,
                 modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() }),
-                decorationBox = { field ->
+                onKeyboardAction = KeyboardActionHandler { onSearch?.invoke() },
+                decorator = TextFieldDecorator { field ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
+                        if (textFieldState.text.isEmpty()) {
                             Text(
                                 text = placeholder,
                                 style = SpliitType.Secondary,
@@ -99,7 +128,7 @@ fun SearchPill(
                     }
                 },
             )
-            if (query.isNotEmpty()) {
+            if (textFieldState.text.isNotEmpty()) {
                 Icon(
                     imageVector = Symbols.Close,
                     contentDescription = "Clear search",
