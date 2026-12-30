@@ -112,7 +112,8 @@ class ExpenseFormSheetTest {
                 ),
             )
 
-        show(server = server, draft = draft, onSaved = { saved = true })
+        val container = server.container()
+        show(server = server, container = container, draft = draft, onSaved = { saved = true })
 
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodesWithText("Save").fetchSemanticsNodes().isNotEmpty() ||
@@ -122,18 +123,11 @@ class ExpenseFormSheetTest {
 
         compose.waitUntil(TIMEOUT) { saved }
 
-        val body = server.lastBody("groups.expenses.create").orEmpty()
-        assertTrue("expected the total in the body, got $body", body.contains("\"amount\":3000"))
-        assertTrue("expected percentages on the ×100 scale, got $body", body.contains("\"shares\":6000"))
-        assertTrue(body.contains("\"shares\":4000"))
-        assertTrue(body.contains("\"splitMode\":\"BY_PERCENTAGE\""))
+        val waiting = runBlocking { container.outbox.forGroup(group.id) }.single()
+        assertEquals(3000, waiting.amount)
+        assertEquals(io.github.emilshain.ettle.data.model.SplitMode.BY_PERCENTAGE, waiting.splitMode)
         // The ID is minted before the save, so the split the form showed is the one stored.
-        assertTrue(body.contains("\"expenseId\":\"exp-1\""))
-        // Written to the server the group is on, not to whatever its ID happens to spell.
-        assertTrue(
-            "expected the group's instance, got ${server.lastUrl("groups.expenses.create")}",
-            server.lastUrl("groups.expenses.create").orEmpty().startsWith("https://spliit.app/"),
-        )
+        assertEquals("exp-1", waiting.key)
     }
 
     @Test
@@ -148,14 +142,15 @@ class ExpenseFormSheetTest {
             title = "Payment from Bruno to Ana",
         )
 
-        show(server = server, draft = draft, onSaved = { saved = true })
+        val container = server.container()
+        show(server = server, container = container, draft = draft, onSaved = { saved = true })
 
         compose.onNode(hasText("Save") or hasText("Create")).performClick()
         compose.waitUntil(TIMEOUT) { saved }
 
-        val body = server.lastBody("groups.expenses.create").orEmpty()
-        assertTrue(body.contains("\"isReimbursement\":true"))
-        assertTrue(body.contains("\"paidBy\":\"p2\""))
+        val waiting = runBlocking { container.outbox.forGroup(group.id) }.single()
+        assertTrue(waiting.isReimbursement)
+        assertEquals("p2", waiting.paidById)
     }
 
     @Test

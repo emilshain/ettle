@@ -425,47 +425,16 @@ fun ExpenseFormSheet(
         isSaving = true
         scope.launch {
             try {
-                if (readsFailed) {
-                    // The list just failed to load, so this instance is not answering now. A
-                    // write to it would wait out the whole network timeout only to end up
-                    // where the read did, and the person would watch "Saving…" for it. The
-                    // parts are kept instead, and the reload that follows the save sends them
-                    // the moment the group reads again.
-                    ledger.pending(writes).forEach { (id, part) ->
-                        queue(part, id, asUpdate = ledger.written(id))
-                    }
-                    onSaved()
-                    return@launch
-                }
-                // Only what an earlier attempt did not get through: the parts it did write
-                // are expenses already, and sending them again would duplicate the bill.
+                // The save is instant: the change is written to the local outbox right away, so
+                // the form can close and the row shows up at once. The instance is reached
+                // afterwards, in the background, by the group screen's pending sync. Nothing
+                // here waits for the network, and a slow or missing connection cannot hold the
+                // form open.
                 ledger.pending(writes).forEach { (id, part) ->
-                    // The expense being edited is already on the server, so its part is
-                    // corrected in place; the payers added beside it are new expenses.
-                    val onServer = ledger.written(id) || id == editing?.id
-                    client.call(
-                        // A part sitting on the server that the bill has changed since is
-                        // corrected in place — the same expense, not a second one beside it.
-                        if (onServer) {
-                            SpliitApi.updateExpense(
-                                groupId = group.id,
-                                expenseId = id,
-                                values = part,
-                                byParticipantId = actorId,
-                            )
-                        } else {
-                            SpliitApi.createExpense(
-                                groupId = group.id,
-                                values = part,
-                                byParticipantId = actorId,
-                                expenseId = id,
-                            )
-                        },
-                    )
-                    ledger.accept(id, part)
+                    queue(part, id, asUpdate = ledger.written(id))
                 }
-                // Only once the expense is actually written: a split remembered from a save the
-                // server refused would go on prefilling expenses that never happened.
+                // A split remembered locally does not depend on the server having taken the
+                // expense, so it is kept the moment the change is saved.
                 if (draft.saveSplitAsDefault && draft.isSplitWorthRemembering) {
                     container.recentGroups.setDefaultSplit(
                         DefaultSplit.remembering(values, group.participants),
@@ -476,19 +445,7 @@ fun ExpenseFormSheet(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (offline(error)) {
-                    // Saved, from the person's side: it is on the list, marked as waiting, and it
-                    // survives closing the app. Every part waits under its own ID, so a bill
-                    // paid by three people is three waiting expenses, not one overwritten one.
-                    // Parts an earlier attempt already wrote are not put in the outbox: they are
-                    // on the server, and a create for them would be refused as a duplicate.
-                    ledger.pending(writes).forEach { (id, part) ->
-                        queue(part, id, asUpdate = ledger.written(id))
-                    }
-                    onSaved()
-                } else {
-                    failure = Failures.message(error, "Couldn’t save the expense.")
-                }
+                failure = Failures.message(error, "Couldn’t save the expense.")
             } finally {
                 isSaving = false
             }
