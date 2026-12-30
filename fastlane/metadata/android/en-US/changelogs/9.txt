@@ -1,0 +1,9 @@
+Sixth beta of Ettle.
+
+Material 3 Expressive 1.5 throughout: the home header is a flexible top bar that folds as the list scrolls and unfolds again on the way back, secondary screens use the same flexible bars, and the home add button, the expense add button and the split control now share the expressive Material shapes. The home header stays steady while a selection is open. Add buttons use the Material 3 Expressive margin, and the checkbox in the paid-for section now has a gap before the name.
+
+Selections animate the expense balance card. Section headers and date headers keep their normal height and grow only while a selection is open, and their inset now matches the card's outer corner radius.
+
+Pull-to-refresh no longer collapses the header before the refresh spinner retracts.
+
+Offline reading and edits now work through poor connectivity for groups and expenses. Waiting changes are included in the home total and in balances and suggested payments.
