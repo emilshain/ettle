@@ -186,9 +186,7 @@ fun GroupScreen(
     // One pager for the four tabs: tapping and swiping move the same state, so the pill has one
     // position to follow rather than two that could disagree.
     val pagerState = rememberPagerState(pageCount = { GroupTabs.size })
-    // The group's header leaves as any of the four pages is scrolled down and comes back on the
-    // way up, the same behaviour the home header has. It is the nested scroll on the Scaffold
-    // that lets the pager's lists drive it.
+    // The group's header leaves as the pages scroll down and comes back on the way up.
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     var destination by remember {
         mutableStateOf(if (openSettings) GroupDestination.SETTINGS else GroupDestination.TABS)
@@ -550,11 +548,13 @@ fun GroupScreen(
         // margin, so a bar pinned at the top floats off the edge instead of growing out of it.
         val pinnedGap = with(LocalDensity.current) { SpliitDimens.ScreenGutter.toPx() }
 
+        val headerScroll = if (selectingExpenses) NoHeaderScroll else scrollBehavior.nestedScrollConnection
         Scaffold(
-            modifier = Modifier.nestedScroll(
-                // A selection pins the header: nothing the list does may collapse it.
-                if (selectingExpenses) NoHeaderScroll else scrollBehavior.nestedScrollConnection,
-            ),
+            modifier = if (destination == GroupDestination.SEARCH) {
+                Modifier.nestedScroll(headerScroll)
+            } else {
+                Modifier
+            },
             topBar = {
                 // The bar is part of the header, not a thing floating over the pages: nothing
                 // scrolls under it, so the first card can start where the header ends.
@@ -992,7 +992,9 @@ fun GroupScreen(
                                 // across, and the pill in the header answers before they settle.
                                 HorizontalPager(
                                     state = pagerState,
-                                    modifier = Modifier.fillMaxSize(),
+                                    // PullToRefreshBox must retract an active pull before the header
+                                    // can consume the upward drag.
+                                    modifier = Modifier.fillMaxSize().nestedScroll(headerScroll),
                                 ) { page ->
                                     when (page) {
                                         0 -> ExpenseListTab(
