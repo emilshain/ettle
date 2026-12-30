@@ -2,10 +2,12 @@ package io.github.emilshain.ettle.ui.expenses
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.LocalIndication
@@ -195,8 +197,16 @@ fun ExpenseListTab(
                         // The balance is the page's own figure, about the whole group; a
                         // selection is a question about the rows. It steps aside while one is
                         // open, so the rows have the room to be picked.
-                        if (!selection.active) {
-                            item(key = "summary") { BalanceSummaryCard(model = model) }
+                        item(key = "summary") {
+                            AnimatedVisibility(
+                                visible = !selection.active,
+                                enter = expandVertically(SpliitMotion.spatialDefault()) +
+                                    fadeIn(SpliitMotion.effectsDefault()),
+                                exit = shrinkVertically(SpliitMotion.spatialFast()) +
+                                    fadeOut(SpliitMotion.effectsFast()),
+                            ) {
+                                BalanceSummaryCard(model = model)
+                            }
                         }
 
                         item(key = "search") {
