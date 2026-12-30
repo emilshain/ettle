@@ -1,13 +1,14 @@
 package io.github.emilshain.ettle.ui.expenses
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.toTextFieldBuffer
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.text.AnnotatedString
 import io.github.emilshain.ettle.AppContainer
 import io.github.emilshain.ettle.data.local.PendingExpense
 import io.github.emilshain.ettle.data.local.RecentGroup
@@ -157,6 +158,29 @@ class ExpenseFormSheetTest {
         assertTrue(body.contains("\"paidBy\":\"p2\""))
     }
 
+    @Test
+    fun aNewExpenseSavedOfflineWaitsInTheOutbox() {
+        val server = FakeSpliitServer()
+        server.offline("groups.expenses.create")
+        val container = server.container()
+        var saved = false
+        show(
+            server = server,
+            container = container,
+            draft = ExpenseFormDraft.creatingIn(group).copy(title = "Coffee", amountText = "4.50"),
+            onSaved = { saved = true },
+        )
+
+        compose.onNode(hasText("Save") or hasText("Create")).performClick()
+        compose.waitUntil(TIMEOUT) { saved }
+
+        val waiting = runBlocking { container.outbox.forGroup(group.id) }.single()
+        assertEquals(PendingExpense.Kind.CREATE, waiting.kind)
+        assertEquals("Coffee", waiting.title)
+        assertEquals(450, waiting.amount)
+        assertTrue(waiting.valuesJson.orEmpty().contains("Coffee"))
+    }
+
     private fun show(
         server: FakeSpliitServer,
         draft: ExpenseFormDraft,
@@ -303,10 +327,10 @@ class ExpenseFormSheetTest {
     /** The figure is written the way the region writes numbers, with its own separators. */
     @Test
     fun aLongAmountIsWrittenInTheRegionsGroups() {
-        assertEquals("1,234,567", AmountGrouping(Locale.US).filter(AnnotatedString("1234567")).text.text)
+        assertEquals("1,234,567", AmountGrouping(Locale.US).group("1234567"))
         assertEquals(
             "1.234.567,8",
-            AmountGrouping(Locale.GERMANY).filter(AnnotatedString("1234567,8")).text.text,
+            AmountGrouping(Locale.GERMANY).group("1234567,8"),
         )
     }
 
@@ -320,27 +344,27 @@ class ExpenseFormSheetTest {
     fun eitherSeparatorEndsTheWholePart() {
         assertEquals(
             "1.234,56",
-            AmountGrouping(Locale.GERMANY).filter(AnnotatedString("1234.56")).text.text,
+            AmountGrouping(Locale.GERMANY).group("1234.56"),
         )
         assertEquals(
             "1,234.56",
-            AmountGrouping(Locale.US).filter(AnnotatedString("1234,56")).text.text,
+            AmountGrouping(Locale.US).group("1234,56"),
         )
     }
 
     /** A calculation under the caret is not a figure yet, so it is left alone. */
     @Test
     fun aCalculationIsLeftUngrouped() {
-        assertEquals("12+3", AmountGrouping(Locale.US).filter(AnnotatedString("12+3")).text.text)
+        assertEquals("12+3", AmountGrouping(Locale.US).group("12+3"))
     }
 
-    /** Every separator the person did not type is invisible to the caret. */
+    /** The output transformation inserts only the separators the region draws. */
     @Test
-    fun theCaretFollowsTheFigureThroughItsSeparators() {
-        val mapping = AmountGrouping(Locale.US).filter(AnnotatedString("1234567")).offsetMapping
-        for (offset in 0..7) {
-            assertEquals(offset, mapping.transformedToOriginal(mapping.originalToTransformed(offset)))
-        }
+    fun theOutputTransformationGroupsTheFigure() {
+        val buffer = TextFieldState("1234567").toTextFieldBuffer()
+        val grouping = AmountGrouping(Locale.US)
+        with(grouping) { buffer.transformOutput() }
+        assertEquals("1,234,567", buffer.toString())
     }
 
     private companion object {

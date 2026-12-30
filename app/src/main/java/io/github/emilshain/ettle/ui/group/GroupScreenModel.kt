@@ -27,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -67,6 +68,13 @@ class GroupScreenModel(
      */
     var pendingExpenses by mutableStateOf<List<PendingExpense>>(emptyList())
         internal set
+
+    /** Why the last attempt to send waiting changes failed, while they are still waiting. */
+    var pendingSyncFailure by mutableStateOf<String?>(null)
+        internal set
+
+    internal val flushMutex = Mutex()
+    internal var pendingSyncJob: Job? = null
     var balances by mutableStateOf<Map<String, Balance>>(emptyMap())
         internal set
     var reimbursements by mutableStateOf<List<Reimbursement>>(emptyList())
@@ -270,19 +278,81 @@ class GroupScreenModel(
      * what will be sent).
      */
     internal val displayExpenses: List<ExpenseListItem> by derivedStateOf {
+        applyPending(expenses)
+    }
+
+    private val balanceView: BalanceView by derivedStateOf { balancesWithPending() }
+
+    /** What each person owes or is owed, with waiting changes folded in. */
+    val displayBalances: Map<String, Balance> get() = balanceView.balances
+
+    /** The payments that settle the group, with waiting changes folded in. */
+    val displayReimbursements: List<Reimbursement> get() = balanceView.reimbursements
+
+    /**
+     * Draws waiting changes over server rows: creates are added, edits replace the card's
+     * fields with the waiting version, and deletes hide the row.
+     */
+    internal fun applyPending(items: List<ExpenseListItem>): List<ExpenseListItem> {
         val queued = pendingExpenses
-        if (queued.isEmpty()) {
-            expenses
-        } else {
-            // A queued delete hides the row; a queued edit keeps it, because the server's
-            // version is still the one on screen and the newest version is what will be sent.
-            val replaced = queued.filter { it.kind == PendingExpense.Kind.DELETE }
-                .map { it.key }
-                .toSet()
-            val local = queued.filter { it.kind == PendingExpense.Kind.CREATE }
-                .mapNotNull { it.toListItem(group) }
-            local + expenses.filterNot { it.id in replaced }
-        }
+        if (queued.isEmpty()) return items
+        val deletes = queued.filter { it.kind == PendingExpense.Kind.DELETE }
+            .map { it.key }
+            .toSet()
+        val updates = queued.filter { it.kind == PendingExpense.Kind.UPDATE }
+            .associateBy { it.key }
+        val creates = queued.filter { it.kind == PendingExpense.Kind.CREATE }
+            .mapNotNull { it.toListItem(group) }
+        val rows = items.filterNot { it.id in deletes || it.id in creates.map { row -> row.id } }
+            .map { row -> updates[row.id]?.applyTo(row, group) ?: row }
+        return creates + rows
+    }
+
+    /**
+     * The same overlay for a server search page: waiting creates and edits that match the
+     * words are shown, and deletes are hidden. A waiting create was never on the server, so
+     * the server's search cannot return it on its own.
+     */
+    internal fun applyPendingForSearch(
+        items: List<ExpenseListItem>,
+        query: String,
+    ): List<ExpenseListItem> {
+        val queued = pendingExpenses
+        if (queued.isEmpty()) return items
+        val needle = query.trim()
+        val deletes = queued.filter { it.kind == PendingExpense.Kind.DELETE }
+            .map { it.key }
+            .toSet()
+        val updates = queued.filter { it.kind == PendingExpense.Kind.UPDATE }
+            .associateBy { it.key }
+        val creates = queued.filter { it.kind == PendingExpense.Kind.CREATE }
+            .filter { it.title.contains(needle, ignoreCase = true) }
+            .map { it.toRow(group) }
+        val rows = items.filterNot { it.id in deletes }
+            .map { row -> updates[row.id]?.applyTo(row, group) ?: row }
+        val missingUpdates = updates.values
+            .filter { pending ->
+                items.none { it.id == pending.key } &&
+                    pending.title.contains(needle, ignoreCase = true)
+            }
+            .map { pending ->
+                val known = displayExpenses.firstOrNull { it.id == pending.key }
+                known
+                    ?: pending.baseRow(group)?.let { pending.applyTo(it, group) }
+                    ?: pending.toRow(group)
+            }
+        val known = rows.mapTo(HashSet()) { it.id } + creates.map { it.id }
+        return creates + rows + missingUpdates.filterNot { it.id in known }
+    }
+
+    /** A fresh ID that no row on screen or in the outbox already uses. */
+    fun mintExpenseId(): String {
+        val used = HashSet<String>()
+        used += expenses.map { it.id }
+        used += pendingExpenses.map { it.key }
+        used += searchResults.map { it.id }
+        return generateSequence { io.github.emilshain.ettle.domain.ExpenseIds.mint() }
+            .first { it !in used }
     }
 
     /** One formatter per group, not one per read: every row on screen asks for it. */
@@ -352,12 +422,16 @@ class GroupScreenModel(
         reconnectJob = scope.launch {
             // Reading the outbox is a file, so it happens in here rather than before the launch.
             refreshPending()
+            if (pendingExpenses.isNotEmpty()) requestPendingSync()
             if (!isOffline && pendingExpenses.isEmpty()) return@launch
             repeat(RECONNECT_ATTEMPTS) { attempt ->
                 reload()
                 if (!isOffline && pendingExpenses.isEmpty()) return@launch
                 if (attempt < RECONNECT_ATTEMPTS - 1) delay(RECONNECT_DELAY_MS)
             }
+            // The read attempts are over, but waiting changes may still need to go out: the
+            // queue keeps trying on its own while this screen is open.
+            if (pendingExpenses.isNotEmpty()) requestPendingSync()
         }
     }
 

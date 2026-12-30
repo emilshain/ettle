@@ -64,6 +64,17 @@ class PayerPartLedgerTest {
     }
 
     @Test
+    fun `a part id never repeats the lead id or an earlier part`() {
+        val ids = ArrayDeque(listOf("lead", "same", "same", "fresh"))
+        val ledger = PayerPartLedger("lead") { ids.removeFirst() }
+
+        val writes = ledger.writes(parts)
+
+        assertEquals(listOf("lead", "same", "fresh"), writes.map { it.first })
+        assertEquals(3, writes.map { it.first }.toSet().size)
+    }
+
+    @Test
     fun `a part whose amount changed is pending again, and known to exist`() {
         val ledger = PayerPartLedger("lead")
         val writes = ledger.writes(parts)

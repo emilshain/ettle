@@ -27,7 +27,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** One call to the Spliit API: where the procedure lives and whether it reads or writes. */
-data class TrpcProcedure<T> internal constructor(
+class TrpcProcedure<T> internal constructor(
     val path: String,
     val kind: Kind,
     val input: JsonElement?,
@@ -382,11 +382,11 @@ class TrpcClient(
          * there is no certificate to insist on.
          */
         val defaultCallFactory: Call.Factory = OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
-            .callTimeout(30, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(false)
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .callTimeout(120, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.CLEARTEXT))
             .build()
     }

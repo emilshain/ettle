@@ -51,7 +51,12 @@ data class CategorySpending(
 
         private val totals = LinkedHashMap<Int, CategorySpending>()
 
-        fun add(expenses: List<ExpenseListItem>) {
+        fun add(expenses: List<ExpenseListItem>) = apply(expenses, 1)
+
+        /** Takes back rows a waiting edit or delete replaces or removes. */
+        fun subtract(expenses: List<ExpenseListItem>) = apply(expenses, -1)
+
+        private fun apply(expenses: List<ExpenseListItem>, sign: Int) {
             for (expense in expenses) {
                 if (expense.isReimbursement) continue
                 val category = expense.category
@@ -61,7 +66,7 @@ data class CategorySpending(
                     categoryId = id,
                     grouping = category?.grouping ?: "Uncategorized",
                     name = category?.name ?: "General",
-                    total = running + expense.amount,
+                    total = running + sign * expense.amount,
                 )
             }
         }

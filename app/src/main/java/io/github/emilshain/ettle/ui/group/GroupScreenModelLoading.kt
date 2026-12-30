@@ -12,6 +12,7 @@ import io.github.emilshain.ettle.data.model.Participant
 import io.github.emilshain.ettle.data.remote.SpliitApi
 import io.github.emilshain.ettle.data.remote.TrpcClient
 import io.github.emilshain.ettle.data.remote.TrpcServerException
+import io.github.emilshain.ettle.domain.ExpenseIds
 import io.github.emilshain.ettle.domain.Failures
 import java.io.IOException
 import java.time.Instant
@@ -19,7 +20,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
@@ -28,23 +31,81 @@ suspend fun GroupScreenModel.refreshPending() {
     pendingExpenses = container.outbox.forGroup(groupId)
 }
 
+private const val MAX_CREATE_REKEYS = 3
+
+/** Whether a server error looks like an ID that is already taken. */
+private fun looksLikeIdConflict(error: TrpcServerException): Boolean {
+    if (error.httpStatus == 409) return true
+    val text = (error.code.orEmpty() + " " + error.message.orEmpty()).lowercase()
+    return listOf("unique", "already exists", "duplicate", "p2002", "conflict").any { it in text }
+}
+
+private sealed interface CreateCollision {
+    /** [base] is set when the server holds an older version of this create, not the newest. */
+    data class AlreadyCreated(val base: PendingExpense.Base? = null) : CreateCollision
+    data class Rekey(val newKey: String) : CreateCollision
+    data object RetryLater : CreateCollision
+}
+
+/**
+ * Finds out what an ID conflict means for a waiting create.
+ *
+ * A retry after a timeout can meet the expense this same create already made; a matching row
+ * with the same title and amount is that expense, so it is treated as sent. A different row
+ * owns the ID, so the create gets a fresh ID instead of overwriting or dropping the expense.
+ */
+private suspend fun GroupScreenModel.resolveCreateCollision(
+    current: TrpcClient,
+    pending: PendingExpense,
+): CreateCollision {
+    val existing = try {
+        current.call(SpliitApi.expense(groupId, pending.key)).expense
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: TrpcServerException) {
+        if (error.httpStatus == 404 || error.isUnknownProcedure) null
+        else return CreateCollision.RetryLater
+    } catch (error: Exception) {
+        return CreateCollision.RetryLater
+    }
+    if (existing != null) {
+        val base = pending.base
+        if (base != null && existing.title == base.title && existing.amount == base.amount) {
+            return CreateCollision.AlreadyCreated(base)
+        }
+        if (existing.title == pending.title && existing.amount == pending.amount) {
+            return CreateCollision.AlreadyCreated()
+        }
+    }
+    val used = container.outbox.forGroup(groupId).mapTo(HashSet()) { it.key }
+    used += expenses.map { it.id }
+    val newKey = generateSequence { ExpenseIds.mint() }
+        .first { it != pending.key && it !in used }
+    return CreateCollision.Rekey(newKey)
+}
+
 /**
  * Sends whatever was waiting, oldest first.
  *
- * A change the server accepts leaves the outbox; a change the server refuses is dropped
- * rather than retried forever, because the answer will not change; a change that still cannot
- * be sent stops the run, so the next one is not sent out of order.
+ * A change the server accepts leaves the outbox. A newer edit saved while the request was in
+ * flight stays, and becomes an update when a create lands. A server refusal is dropped only
+ * when retrying cannot help; a network failure or a 5xx error stops the run and keeps everything
+ * for the next try. A create whose ID is taken gets a new ID, or is treated as sent when it is
+ * the same expense a timeout already created.
  */
-suspend fun GroupScreenModel.flushPendingExpenses(): Boolean {
-    val current = client ?: return false
+suspend fun GroupScreenModel.flushPendingExpenses(): Boolean = flushMutex.withLock {
+    val current = client ?: return@withLock false
     var sent = false
-    for (pending in container.outbox.forGroup(groupId)) {
+    var rekeys = 0
+    pendingLoop@ while (true) {
+        val pending = container.outbox.forGroup(groupId).firstOrNull() ?: break
         val values: JsonElement? = pending.valuesJson?.let {
             runCatching { Json.parseToJsonElement(it) }.getOrNull()
         }
         if (pending.kind != PendingExpense.Kind.DELETE && values == null) {
-            container.outbox.remove(pending)
-            continue
+            container.outbox.removeIfCurrent(pending)
+            refreshPending()
+            continue@pendingLoop
         }
         try {
             when (pending.kind) {
@@ -70,19 +131,131 @@ suspend fun GroupScreenModel.flushPendingExpenses(): Boolean {
                     SpliitApi.deleteExpenseRaw(groupId, pending.key, pending.actorId),
                 )
             }
-            container.outbox.remove(pending)
+            if (pending.kind == PendingExpense.Kind.CREATE) {
+                container.outbox.settleCreate(pending)
+            } else {
+                container.outbox.removeIfCurrent(pending)
+            }
+            refreshPending()
+            pendingSyncFailure = null
             sent = true
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (error: TrpcServerException) {
-            container.outbox.remove(pending)
+            if (pending.kind == PendingExpense.Kind.CREATE &&
+                looksLikeIdConflict(error) &&
+                rekeys < MAX_CREATE_REKEYS
+            ) {
+                when (val collision = resolveCreateCollision(current, pending)) {
+                    is CreateCollision.AlreadyCreated -> {
+                        // Same as a plain success: an edit saved while this retry was in
+                        // flight becomes an update over the row that already exists.
+                        val old = collision.base
+                        val sentRow = if (old == null) {
+                            pending
+                        } else {
+                            pending.copy(
+                                title = old.title,
+                                amount = old.amount,
+                                categoryId = old.categoryId,
+                                categoryName = old.categoryName,
+                                categoryGrouping = old.categoryGrouping,
+                                paidById = old.paidById,
+                                paidFor = old.paidFor,
+                                isReimbursement = old.isReimbursement,
+                                splitMode = old.splitMode,
+                            )
+                        }
+                        container.outbox.settleCreate(sentRow, keepAsUpdate = old != null)
+                        refreshPending()
+                        pendingSyncFailure = null
+                        sent = true
+                        continue@pendingLoop
+                    }
+
+                    is CreateCollision.Rekey -> {
+                        container.outbox.rekey(pending, collision.newKey)
+                        refreshPending()
+                        rekeys++
+                        continue@pendingLoop
+                    }
+
+                    CreateCollision.RetryLater -> {
+                        pendingSyncFailure = Failures.message(
+                            error,
+                            "Waiting changes could not be sent yet. The app will try again.",
+                        )
+                        break@pendingLoop
+                    }
+                }
+            }
+            val retryable = error.httpStatus >= 500 || error.httpStatus == 408 || error.httpStatus == 429
+            if (retryable) {
+                pendingSyncFailure = Failures.message(
+                    error,
+                    "Waiting changes could not be sent yet. The app will try again.",
+                )
+                break@pendingLoop
+            }
+            if (pending.kind == PendingExpense.Kind.DELETE &&
+                (error.httpStatus == 404 || error.code == "NOT_FOUND")
+            ) {
+                // Somebody else already deleted it: the wanted result is already true.
+                container.outbox.removeIfCurrent(pending)
+                refreshPending()
+                sent = true
+                continue@pendingLoop
+            }
+            // The server refused this change, so trying it again would get the same answer.
+            container.outbox.removeIfCurrent(pending)
+            refreshPending()
             expensesFailure = Failures.message(error)
         } catch (error: Exception) {
-            break
+            pendingSyncFailure = Failures.message(
+                error,
+                "Waiting changes could not be sent yet. The app will try again.",
+            )
+            break@pendingLoop
         }
     }
-    if (sent) refreshPending()
-    return sent
+    sent
+}
+
+/**
+ * Keeps sending waiting changes while this screen is open.
+ *
+ * One attempt can fail on a slow or weak network; stopping after one attempt or a short
+ * window left the queue on disk forever. Each failure waits a little longer and then tries
+ * again, and a successful item leaves the queue at once so the list and the badge follow it.
+ */
+fun GroupScreenModel.requestPendingSync() {
+    if (pendingSyncJob?.isActive == true) return
+    pendingSyncJob = scope.launch {
+        val waits = longArrayOf(2_000L, 5_000L, 10_000L, 20_000L, 30_000L)
+        var failures = 0
+        try {
+            while (true) {
+                refreshPending()
+                if (pendingExpenses.isEmpty()) break
+                val sent = flushPendingExpenses()
+                refreshPending()
+                if (pendingExpenses.isEmpty()) {
+                    pendingSyncFailure = null
+                    if (sent) reloadAfterExpenseChangeNow()
+                    refreshPending()
+                    if (pendingExpenses.isEmpty()) break
+                }
+                if (sent) {
+                    failures = 0
+                    continue
+                }
+                delay(waits[failures.coerceAtMost(waits.lastIndex)])
+                failures++
+            }
+        } finally {
+            pendingSyncJob = null
+        }
+    }
 }
 
 suspend fun GroupScreenModel.reload() {
@@ -116,15 +289,10 @@ suspend fun GroupScreenModel.reload() {
     // the file holds the whole group, so a write before the flush would only be undone by
     // the one after it.
     if (group != null && !isOffline) {
-        if (flushPendingExpenses()) {
-            loadFirstPage(current)
-            // What was just sent is part of the server's answer now. Without asking again
-            // the cached total stays the one from before it was sent, and the next offline
-            // visit would be short by that expense.
-            reloadStatsIfRequested(current)
-        }
         persistSnapshot()
     }
+    refreshPending()
+    if (pendingExpenses.isNotEmpty()) requestPendingSync()
 }
 
 /** Writes the group as it stands, so the next launch has something to open. */
@@ -170,7 +338,7 @@ suspend fun GroupScreenModel.restoreSnapshot(snapshot: CachedGroup) {
     snapshot.stats?.let { saved ->
         statsBase = saved
         statsBaseParticipantId = snapshot.statsParticipantId
-        stats = saved
+        stats = withPendingStats(saved, snapshot.statsParticipantId)
         statsAreLocal = false
         statsParticipantId = snapshot.statsParticipantId
         didRequestStats = true
@@ -178,6 +346,10 @@ suspend fun GroupScreenModel.restoreSnapshot(snapshot: CachedGroup) {
     if (snapshot.categorySpending.isNotEmpty()) {
         categorySpending = snapshot.categorySpending
         didLoadCategorySpending = true
+    }
+    if (pendingExpenses.isNotEmpty()) {
+        // The saved breakdown is the server's; waiting changes still have to show in it.
+        categorySpending = io.github.emilshain.ettle.domain.CategorySpending.breakdownOf(displayExpenses)
     }
     nextCursor = snapshot.nextCursor
     hasMoreExpenses = false
@@ -234,14 +406,10 @@ suspend fun GroupScreenModel.reloadAfterExpenseChangeNow() {
     // The snapshot is what the page shows next time it opens with no network, so a change
     // written here has to reach it too - otherwise going offline would undo the edit.
     if (!isOffline) {
-        // Anything queued elsewhere on the screen (a delete, an import) goes now too.
-        if (flushPendingExpenses()) {
-            loadFirstPage(current)
-            reloadStatsIfRequested(current)
-        }
         persistSnapshot()
     }
     refreshPending()
+    if (pendingExpenses.isNotEmpty()) requestPendingSync()
 }
 
 suspend fun GroupScreenModel.loadGroup(client: TrpcClient) {
@@ -360,10 +528,11 @@ suspend fun GroupScreenModel.loadCategories(client: TrpcClient) {
  */
 suspend fun GroupScreenModel.expense(id: String): ExpenseDetails? {
     val cached = container.groupCache.load(groupId)?.details?.get(id)
-    // Whatever was written here is newer than any read, and with no network the read is not
-    // going to happen at all.
+    // A waiting edit is newer than both the cache and the server's copy, so it is always the
+    // detail shown — online or offline.
     val queued = pendingDetail(id)
-    val offlineCopy = { queued ?: cached ?: listDetail(id) }
+    if (queued != null) return queued
+    val offlineCopy = { cached ?: listDetail(id) }
     val current = client ?: return offlineCopy()
     if (isOffline) return offlineCopy()
     val loaded = runCatching {
@@ -410,6 +579,7 @@ internal fun GroupScreenModel.listDetail(id: String): ExpenseDetails? {
 internal suspend fun GroupScreenModel.pendingDetail(id: String): ExpenseDetails? {
     val currentGroup = group ?: return null
     val pending = container.outbox.forGroup(groupId).firstOrNull { it.key == id } ?: return null
+    if (pending.kind == PendingExpense.Kind.DELETE) return null
     val payer = currentGroup.participants.firstOrNull { it.id == pending.paidById }
         ?: Participant(id = pending.paidById, name = "Someone")
     val category = pending.categoryId.takeIf { it != 0 }?.let {
@@ -435,6 +605,8 @@ internal suspend fun GroupScreenModel.pendingDetail(id: String): ExpenseDetails?
         },
         isReimbursement = pending.isReimbursement,
         splitMode = pending.splitMode,
+        notes = pending.notes,
+        documents = pending.documents,
     )
 }
 

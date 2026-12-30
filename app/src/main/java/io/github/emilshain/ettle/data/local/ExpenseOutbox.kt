@@ -1,7 +1,9 @@
 package io.github.emilshain.ettle.data.local
 
 import android.content.Context
+import io.github.emilshain.ettle.data.model.DocumentCount
 import io.github.emilshain.ettle.data.model.ExpenseCategory
+import io.github.emilshain.ettle.data.model.ExpenseDocument
 import io.github.emilshain.ettle.data.model.ExpenseListItem
 import io.github.emilshain.ettle.data.model.Group
 import io.github.emilshain.ettle.data.model.Participant
@@ -48,45 +50,103 @@ data class PendingExpense(
     val paidFor: List<PaidFor> = emptyList(),
     val isReimbursement: Boolean = false,
     val splitMode: SplitMode = SplitMode.EVENLY,
+    val documents: List<ExpenseDocument> = emptyList(),
+    val notes: String? = null,
     val queuedAtEpochMillis: Long = 0L,
+    /** The server's version of an edited expense, kept so totals can replace it exactly. */
+    val base: Base? = null,
 ) {
     enum class Kind { CREATE, UPDATE, DELETE }
 
     @Serializable
     data class PaidFor(val participantId: String, val shares: Int)
 
+    @Serializable
+    data class Base(
+        val title: String = "",
+        val amount: Int = 0,
+        val categoryId: Int = 0,
+        val categoryName: String? = null,
+        val categoryGrouping: String? = null,
+        val paidById: String = "",
+        val paidFor: List<PaidFor> = emptyList(),
+        val isReimbursement: Boolean = false,
+        val splitMode: SplitMode = SplitMode.EVENLY,
+    )
+
+    private fun payer(group: Group?, id: String): Participant =
+        group?.participants?.firstOrNull { it.id == id }
+            ?: Participant(id = id, name = "Someone")
+
+    private fun category(id: Int, name: String?, grouping: String?): ExpenseCategory? =
+        id.takeIf { it != 0 }?.let { categoryId ->
+            ExpenseCategory(
+                id = categoryId,
+                grouping = grouping ?: "Uncategorized",
+                name = name ?: "General",
+            )
+        }
+
+    private fun shareRows(
+        group: Group?,
+        rows: List<PaidFor>,
+    ): List<ExpenseListItem.PaidFor> = rows.map { share ->
+        ExpenseListItem.PaidFor(
+            participant = payer(group, share.participantId),
+            shares = share.shares,
+        )
+    }
+
     /** The row this change draws while it waits, for a create that has never been on the server. */
     fun toListItem(group: Group?): ExpenseListItem? {
         if (kind != Kind.CREATE) return null
-        val payer = group?.participants?.firstOrNull { it.id == paidById }
-            ?: Participant(id = paidById, name = "Someone")
-        val category = categoryId.takeIf { it != 0 }?.let { id ->
-            ExpenseCategory(
-                id = id,
-                grouping = categoryGrouping ?: "Uncategorized",
-                name = categoryName ?: "General",
-            )
-        }
+        return toRow(group)
+    }
+
+    /** The waiting values as a list row, whatever the kind. */
+    fun toRow(group: Group?): ExpenseListItem = ExpenseListItem(
+        id = key,
+        title = title,
+        amount = amount,
+        createdAt = Instant.ofEpochMilli(queuedAtEpochMillis),
+        expenseDate = Instant.ofEpochMilli(expenseDateEpochMillis),
+        isReimbursement = isReimbursement,
+        splitMode = splitMode,
+        category = category(categoryId, categoryName, categoryGrouping),
+        paidBy = payer(group, paidById),
+        paidFor = shareRows(group, paidFor),
+        counts = DocumentCount(documents.size),
+    )
+
+    /** The server's version as a row, for taking its old values out of the totals. */
+    fun baseRow(group: Group?): ExpenseListItem? {
+        val saved = base ?: return null
         return ExpenseListItem(
             id = key,
-            title = title,
-            amount = amount,
+            title = saved.title,
+            amount = saved.amount,
             createdAt = Instant.ofEpochMilli(queuedAtEpochMillis),
             expenseDate = Instant.ofEpochMilli(expenseDateEpochMillis),
-            isReimbursement = isReimbursement,
-            splitMode = splitMode,
-            category = category,
-            paidBy = payer,
-            paidFor = paidFor.map { share ->
-                ExpenseListItem.PaidFor(
-                    participant = group?.participants?.firstOrNull {
-                        it.id == share.participantId
-                    } ?: Participant(id = share.participantId, name = "Someone"),
-                    shares = share.shares,
-                )
-            },
+            isReimbursement = saved.isReimbursement,
+            splitMode = saved.splitMode,
+            category = category(saved.categoryId, saved.categoryName, saved.categoryGrouping),
+            paidBy = payer(group, saved.paidById),
+            paidFor = shareRows(group, saved.paidFor),
         )
     }
+
+    /** The server's row with this waiting edit drawn over it, so the card is not stale. */
+    fun applyTo(row: ExpenseListItem, group: Group?): ExpenseListItem = row.copy(
+        title = title,
+        amount = amount,
+        expenseDate = Instant.ofEpochMilli(expenseDateEpochMillis),
+        isReimbursement = isReimbursement,
+        splitMode = splitMode,
+        category = category(categoryId, categoryName, categoryGrouping),
+        paidBy = payer(group, paidById),
+        paidFor = shareRows(group, paidFor),
+        counts = DocumentCount(documents.size),
+    )
 }
 
 /**
@@ -120,13 +180,99 @@ class ExpenseOutbox(context: Context) {
     /** Adds or replaces the change for one expense: the newest version of it is the one to send. */
     suspend fun put(pending: PendingExpense) = mutex.withLock {
         val rows = readLocked().toMutableList()
+        val previous = rows.firstOrNull {
+            it.groupId == pending.groupId && it.key == pending.key
+        }
         rows.removeAll { it.groupId == pending.groupId && it.key == pending.key }
-        rows += pending
+        // A create replaced by a newer create may already have reached the server before the
+        // network dropped. Keep the older values so an ID conflict can be recognised as ours.
+        val next = if (pending.kind == PendingExpense.Kind.CREATE &&
+            previous?.kind == PendingExpense.Kind.CREATE
+        ) {
+            pending.copy(
+                base = PendingExpense.Base(
+                    title = previous.title,
+                    amount = previous.amount,
+                    categoryId = previous.categoryId,
+                    categoryName = previous.categoryName,
+                    categoryGrouping = previous.categoryGrouping,
+                    paidById = previous.paidById,
+                    paidFor = previous.paidFor,
+                    isReimbursement = previous.isReimbursement,
+                    splitMode = previous.splitMode,
+                ),
+            )
+        } else {
+            pending
+        }
+        rows += next
         writeLocked(rows)
     }
 
+    /** Removes every waiting change for one expense, old or new. */
     suspend fun remove(pending: PendingExpense) = mutex.withLock {
         writeLocked(readLocked().filterNot { it.groupId == pending.groupId && it.key == pending.key })
+    }
+
+    /**
+     * Removes a sent change only when it is still the newest one.
+     *
+     * Edit can save a newer version while the old one is in flight. Removing by key alone
+     * would delete that newer version, so only an exact match is removed here.
+     */
+    suspend fun removeIfCurrent(pending: PendingExpense) = mutex.withLock {
+        val rows = readLocked()
+        val kept = rows.filterNot { it == pending }
+        if (kept.size != rows.size) writeLocked(kept)
+    }
+
+    /**
+     * Settles a create the server accepted.
+     *
+     * A newer edit saved while the create was in flight is still waiting under the same key.
+     * The expense now exists on the server, so that newer create becomes an update whose base
+     * is the version that just landed. Future totals then replace the right server row.
+     */
+    suspend fun settleCreate(sent: PendingExpense, keepAsUpdate: Boolean = false) = mutex.withLock {
+        val rows = readLocked().toMutableList()
+        val index = rows.indexOfFirst { it.groupId == sent.groupId && it.key == sent.key }
+        if (index < 0) return@withLock
+        val current = rows[index]
+        if (current == sent && !keepAsUpdate) {
+            rows.removeAt(index)
+            writeLocked(rows)
+        } else if (current.kind == PendingExpense.Kind.CREATE) {
+            rows[index] = current.copy(
+                kind = PendingExpense.Kind.UPDATE,
+                base = PendingExpense.Base(
+                    title = sent.title,
+                    amount = sent.amount,
+                    categoryId = sent.categoryId,
+                    categoryName = sent.categoryName,
+                    categoryGrouping = sent.categoryGrouping,
+                    paidById = sent.paidById,
+                    paidFor = sent.paidFor,
+                    isReimbursement = sent.isReimbursement,
+                    splitMode = sent.splitMode,
+                ),
+            )
+            writeLocked(rows)
+        }
+    }
+
+    /** Moves a waiting create to a fresh ID, for an ID that already belongs to another row. */
+    suspend fun rekey(old: PendingExpense, newKey: String) = mutex.withLock {
+        val rows = readLocked()
+        var changed = false
+        val next = rows.map { row ->
+            if (row.groupId == old.groupId && row.key == old.key && row.kind == PendingExpense.Kind.CREATE) {
+                changed = true
+                row.copy(key = newKey)
+            } else {
+                row
+            }
+        }
+        if (changed) writeLocked(next)
     }
 
     suspend fun forget(groupId: String) = mutex.withLock {

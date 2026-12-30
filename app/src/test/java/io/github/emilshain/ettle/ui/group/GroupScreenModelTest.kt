@@ -1,7 +1,14 @@
 package io.github.emilshain.ettle.ui.group
 
 import io.github.emilshain.ettle.AppContainer
+import io.github.emilshain.ettle.data.local.CachedGroup
 import io.github.emilshain.ettle.data.local.PendingExpense
+import io.github.emilshain.ettle.data.model.ExpenseDocument
+import io.github.emilshain.ettle.data.model.ExpenseListItem
+import io.github.emilshain.ettle.data.model.Group
+import io.github.emilshain.ettle.data.model.GroupStatsResponse
+import io.github.emilshain.ettle.data.model.Participant
+import io.github.emilshain.ettle.data.model.SplitMode
 import io.github.emilshain.ettle.ui.FakeSpliitServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -16,6 +23,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The model's Phase 4 behaviour: which procedure the totals are asked for, the paging sweep behind
@@ -272,7 +283,714 @@ class GroupScreenModelTest {
         assertEquals(listOf("Dinner"), model.searchResults.map { it.title })
     }
 
+    // MARK: - Waiting changes
+
+    /** A waiting edit is what the card shows, and the totals count the edited figure. */
+    @Test
+    fun `a waiting edit is drawn and counted in the totals`() = runBlocking {
+        val server = server()
+        server.answer(
+            "groups.stats.overview",
+            """{"totalGroupSpendings":1000,"totalParticipantSpendings":1000,
+               "totalParticipantShare":1000}""",
+        )
+        server.answerMatching("groups.expenses.list") {
+            """{"expenses":[${expense("e1", "Dinner", 1000, null, null)}],
+               "hasMore":false,"nextCursor":0}"""
+        }
+        // Keep the edit waiting while the test reads it.
+        server.offline("groups.expenses.update")
+        val container = server.container()
+        val model = startedModel(server, container)
+        await { model.expenses.size == 1 }
+
+        container.outbox.put(
+            PendingExpense(
+                key = "e1",
+                groupId = "g1",
+                kind = PendingExpense.Kind.UPDATE,
+                valuesJson = """{"title":"New dinner","amount":2000}""",
+                title = "New dinner",
+                amount = 2000,
+                expenseDateEpochMillis = 1_786_000_000_000L,
+                paidById = "p1",
+                paidFor = listOf(PendingExpense.PaidFor("p1", 100)),
+                base = PendingExpense.Base(
+                    title = "Dinner",
+                    amount = 1000,
+                    paidById = "p1",
+                    paidFor = listOf(PendingExpense.PaidFor("p1", 100)),
+                ),
+            ),
+        )
+        model.refreshPending()
+
+        val row = model.displayExpenses.single { it.id == "e1" }
+        assertEquals("New dinner", row.title)
+        assertEquals(2000, row.amount)
+
+        model.loadStats("p1")
+        assertEquals(2000, model.stats?.totalGroupSpendings)
+        assertEquals(2000, model.stats?.totalParticipantSpendings)
+        assertEquals(2000.0, model.stats?.totalParticipantShare ?: 0.0, 0.0)
+        model.pendingSyncJob?.cancel()
+        Unit
+    }
+
+    /** Opening a waiting edit shows its new data and receipts, not the server's old copy. */
+    @Test
+    fun `a waiting edit supplies its detail over the server copy`() = runBlocking {
+        val server = server()
+        server.answerMatching("groups.expenses.list") {
+            """{"expenses":[${expense("e1", "Dinner", 1000, null, null)}],
+               "hasMore":false,"nextCursor":0}"""
+        }
+        server.answer(
+            "groups.expenses.get",
+            """{"expense":{"id":"e1","groupId":"g1","title":"Dinner","amount":1000,
+               "categoryId":0,"expenseDate":"2026-08-13T00:00:00Z",
+               "createdAt":"2026-08-13T09:00:00Z","paidById":"p1",
+               "paidBy":{"id":"p1","name":"Ana"},"paidFor":[],
+               "isReimbursement":false,"splitMode":"EVENLY","documents":[]}}""",
+        )
+        server.offline("groups.expenses.update")
+        val container = server.container()
+        val model = startedModel(server, container)
+        await { model.expenses.size == 1 }
+
+        container.outbox.put(
+            PendingExpense(
+                key = "e1",
+                groupId = "g1",
+                kind = PendingExpense.Kind.UPDATE,
+                valuesJson = """{"title":"New dinner","amount":2000}""",
+                title = "New dinner",
+                amount = 2000,
+                paidById = "p1",
+                paidFor = listOf(PendingExpense.PaidFor("p1", 100)),
+                documents = listOf(ExpenseDocument("d2", "https://example.test/d2.jpg", 10, 10)),
+            ),
+        )
+
+        val detail = model.expense("e1")
+        assertEquals("New dinner", detail?.title)
+        assertEquals(listOf("d2"), detail?.documents?.map { it.id })
+        model.pendingSyncJob?.cancel()
+        Unit
+    }
+
+    /** A server error does not drop a waiting change; the queue retries and sends it. */
+    @Test
+    fun `a waiting change survives a server error and is sent on retry`() = runBlocking {
+        val server = server()
+        server.fail("groups.expenses.create", 500)
+        val container = server.container()
+        container.outbox.put(pendingCreate("w1", "Taxi"))
+
+        val model = startedModel(server, container)
+        await { server.callsTo("groups.expenses.create") >= 1 }
+        assertEquals(1, container.outbox.forGroup("g1").size)
+
+        server.answer("groups.expenses.create", """{"expenseId":"w1"}""")
+        server.stopFailing("groups.expenses.create")
+        withTimeout(10_000) {
+            while (container.outbox.forGroup("g1").isNotEmpty()) delay(50)
+        }
+        assertTrue(server.callsTo("groups.expenses.create") >= 2)
+    }
+
+    // MARK: - Travel: no signal, bad signal, and collisions
+
+    @Test
+    fun `a cached group opens offline and shows its waiting expense`() = runBlocking {
+        val server = server()
+        server.offline("groups.get")
+        server.offline("groups.expenses.list")
+        server.offline("groups.balances.list")
+        server.offline("categories.list")
+        server.offline("groups.expenses.create")
+        val container = server.container()
+        container.groupCache.save(
+            CachedGroup(
+                group = Group(
+                    id = "g1",
+                    name = "Trip",
+                    currency = "€",
+                    currencyCode = "EUR",
+                    createdAt = Instant.parse("2026-01-05T10:00:00Z"),
+                    participants = listOf(Participant("p1", "Ana"), Participant("p2", "Bruno")),
+                ),
+                expenses = listOf(
+                    ExpenseListItem(
+                        id = "e1",
+                        title = "Hotel",
+                        amount = 9000,
+                        createdAt = Instant.parse("2026-08-13T09:00:00Z"),
+                        expenseDate = Instant.parse("2026-08-13T00:00:00Z"),
+                        isReimbursement = false,
+                        splitMode = SplitMode.EVENLY,
+                        paidBy = Participant("p1", "Ana"),
+                    ),
+                ),
+                savedAtEpochMillis = 1_786_000_000_000L,
+            ),
+        )
+        container.outbox.put(pendingCreate("w1", "Taxi"))
+
+        val model = startedModel(server, container)
+        await { model.displayExpenses.size == 2 }
+
+        assertTrue(model.isOffline)
+        assertEquals("Trip", model.group?.name)
+        assertEquals(setOf("w1", "e1"), model.displayExpenses.map { it.id }.toSet())
+        assertEquals(9000, model.expenses.single().amount)
+        model.pendingSyncJob?.cancel()
+        Unit
+    }
+
+    @Test
+    fun `waiting create, edit and delete adjust totals and category breakdown`() = runBlocking {
+        val server = server()
+        server.answer(
+            "groups.stats.overview",
+            """{"totalGroupSpendings":3000,"totalParticipantSpendings":3000,
+               "totalParticipantShare":3000}""",
+        )
+        val rows = listOf(
+            expense("e1", "Dinner", 1000, 5, "Groceries"),
+            expense("e2", "Taxi", 2000, 12, "Taxi"),
+        ).joinToString(",")
+        server.answer("groups.expenses.list", """{"expenses":[$rows],"hasMore":false,"nextCursor":0}""")
+        server.offline("groups.expenses.create")
+        server.offline("groups.expenses.update")
+        server.offline("groups.expenses.delete")
+        val container = server.container()
+        val model = startedModel(server, container)
+        await { model.expenses.size == 2 }
+        val shares = listOf(PendingExpense.PaidFor("p1", 100))
+        val base = PendingExpense.Base(
+            title = "Dinner",
+            amount = 1000,
+            categoryId = 5,
+            categoryName = "Groceries",
+            categoryGrouping = "Uncategorised",
+            paidById = "p1",
+            paidFor = shares,
+        )
+
+        container.outbox.put(
+            PendingExpense(
+                key = "w1",
+                groupId = "g1",
+                kind = PendingExpense.Kind.CREATE,
+                valuesJson = """{"title":"Market","amount":500}""",
+                title = "Market",
+                amount = 500,
+                expenseDateEpochMillis = 1_786_000_000_000L,
+                categoryId = 5,
+                categoryName = "Groceries",
+                categoryGrouping = "Uncategorised",
+                paidById = "p1",
+                paidFor = shares,
+                splitMode = SplitMode.EVENLY,
+            ),
+        )
+        container.outbox.put(
+            PendingExpense(
+                key = "e1",
+                groupId = "g1",
+                kind = PendingExpense.Kind.UPDATE,
+                valuesJson = """{"title":"Dinner out","amount":1500}""",
+                title = "Dinner out",
+                amount = 1500,
+                expenseDateEpochMillis = 1_786_000_000_000L,
+                categoryId = 5,
+                categoryName = "Groceries",
+                categoryGrouping = "Uncategorised",
+                paidById = "p1",
+                paidFor = shares,
+                splitMode = SplitMode.EVENLY,
+                base = base,
+            ),
+        )
+        container.outbox.put(
+            PendingExpense(
+                key = "e2",
+                groupId = "g1",
+                kind = PendingExpense.Kind.DELETE,
+                title = "Taxi",
+                amount = 2000,
+                expenseDateEpochMillis = 1_786_000_000_000L,
+                categoryId = 12,
+                categoryName = "Taxi",
+                categoryGrouping = "Uncategorised",
+                paidById = "p1",
+                paidFor = shares,
+                splitMode = SplitMode.EVENLY,
+            ),
+        )
+        model.refreshPending()
+        await { model.displayExpenses.size == 2 }
+
+        model.loadStats("p1")
+        assertEquals(2000, model.stats?.totalGroupSpendings)
+        assertEquals(2000, model.stats?.totalParticipantSpendings)
+        assertEquals(2000.0, model.stats?.totalParticipantShare ?: 0.0, 0.0)
+
+        model.refreshCategorySpending()
+        assertEquals(listOf(5), model.categorySpending.map { it.categoryId })
+        assertEquals(listOf(2000), model.categorySpending.map { it.total })
+        assertTrue(model.categorySpendingReconciles)
+        model.pendingSyncJob?.cancel()
+        Unit
+    }
+
+    @Test
+    fun `online search shows a waiting create that matches the words`() = runBlocking {
+        val server = server()
+        server.answerMatching("groups.expenses.list") { request ->
+            val input = request.url.queryParameter("input").orEmpty()
+            if (input.contains("\"filter\":\"Dinner\"") || !input.contains("filter")) {
+                """{"expenses":[${expense("e1", "Dinner", 1000, null, null)}],
+                   "hasMore":false,"nextCursor":0}"""
+            } else {
+                """{"expenses":[],"hasMore":false,"nextCursor":0}"""
+            }
+        }
+        server.offline("groups.expenses.create")
+        val container = server.container()
+        container.outbox.put(pendingCreate("w1", "Dinner by the sea"))
+        val model = startedModel(server, container)
+        await { model.expenses.size == 1 }
+
+        model.search("Dinner")
+        await { model.searchResults.any { it.id == "w1" } }
+
+        assertEquals(setOf("w1", "e1"), model.searchResults.map { it.id }.toSet())
+        model.pendingSyncJob?.cancel()
+        Unit
+    }
+
+    @Test
+    fun `a taken create id is sent again under a fresh id`() = runBlocking {
+        val server = server()
+        var attempts = 0
+        server.failMatching("groups.expenses.create") {
+            if (attempts++ == 0) 409 else null
+        }
+        server.answer("groups.expenses.create", """{"expenseId":"fresh"}""")
+        val container = server.container()
+        container.outbox.put(pendingCreate("w1", "Taxi"))
+
+        val model = startedModel(server, container)
+        await { server.callsTo("groups.expenses.create") >= 1 }
+        awaitSyncDone(model)
+
+        assertEquals(0, container.outbox.forGroup("g1").size)
+        assertEquals(2, server.callsTo("groups.expenses.create"))
+        assertEquals(1, server.callsTo("groups.expenses.get"))
+        val bodies = server.bodiesTo("groups.expenses.create")
+        assertTrue(bodies[0].orEmpty().contains("w1"))
+        assertFalse(bodies[1].orEmpty().contains("w1"))
+    }
+
+    @Test
+    fun `a timeout that already created the row is not sent twice`() = runBlocking {
+        val server = server()
+        var attempts = 0
+        server.failMatching("groups.expenses.create") {
+            when (attempts++) {
+                0 -> 500
+                1 -> 409
+                else -> null
+            }
+        }
+        server.answer("groups.expenses.create", """{"expenseId":"w1"}""")
+        server.answer(
+            "groups.expenses.get",
+            """{"expense":{"id":"w1","groupId":"g1","title":"Taxi","amount":1000,
+               "categoryId":0,"expenseDate":"2026-08-13T00:00:00Z",
+               "createdAt":"2026-08-13T09:00:00Z","paidById":"p1",
+               "paidBy":{"id":"p1","name":"Ana"},"paidFor":[],
+               "isReimbursement":false,"splitMode":"EVENLY","documents":[]}}""",
+        )
+        val container = server.container()
+        container.outbox.put(pendingCreate("w1", "Taxi"))
+
+        val model = startedModel(server, container)
+        await { server.callsTo("groups.expenses.create") >= 1 }
+        awaitSyncDone(model)
+
+        assertEquals(0, container.outbox.forGroup("g1").size)
+        assertEquals(2, server.callsTo("groups.expenses.create"))
+        assertEquals(1, server.callsTo("groups.expenses.get"))
+        val bodies = server.bodiesTo("groups.expenses.create")
+        assertTrue(bodies[0].orEmpty().contains("w1"))
+        assertTrue(bodies[1].orEmpty().contains("w1"))
+    }
+
+    @Test
+    fun `an edit saved before a retry conflict becomes an update, not a second row`() = runBlocking {
+        val server = server()
+        var attempts = 0
+        server.failMatching("groups.expenses.create") {
+            when (attempts++) {
+                0 -> 500
+                1 -> 409
+                else -> null
+            }
+        }
+        server.answer("groups.expenses.create", """{"expenseId":"w1"}""")
+        server.answer("groups.expenses.update", """{"expenseId":"w1"}""")
+        server.answer(
+            "groups.expenses.get",
+            """{"expense":{"id":"w1","groupId":"g1","title":"Taxi","amount":1000,
+               "categoryId":0,"expenseDate":"2026-08-13T00:00:00Z",
+               "createdAt":"2026-08-13T09:00:00Z","paidById":"p1",
+               "paidBy":{"id":"p1","name":"Ana"},"paidFor":[],
+               "isReimbursement":false,"splitMode":"EVENLY","documents":[]}}""",
+        )
+        val container = server.container()
+        container.outbox.put(pendingCreate("w1", "Taxi"))
+
+        val model = startedModel(server, container)
+        await { server.callsTo("groups.expenses.create") >= 1 }
+        container.outbox.put(
+            PendingExpense(
+                key = "w1",
+                groupId = "g1",
+                kind = PendingExpense.Kind.CREATE,
+                valuesJson = """{"title":"Taxi to airport","amount":1200}""",
+                title = "Taxi to airport",
+                amount = 1200,
+                paidById = "p1",
+                paidFor = listOf(PendingExpense.PaidFor("p1", 100)),
+                queuedAtEpochMillis = System.currentTimeMillis(),
+            ),
+        )
+        awaitSyncDone(model)
+
+        assertEquals(0, container.outbox.forGroup("g1").size)
+        assertEquals(2, server.callsTo("groups.expenses.create"))
+        assertEquals(1, server.callsTo("groups.expenses.get"))
+        assertEquals(1, server.callsTo("groups.expenses.update"))
+        assertTrue(server.lastBody("groups.expenses.update").orEmpty().contains("Taxi to airport"))
+    }
+
+    @Test
+    fun `an edit saved while a create is in flight is sent as an update`() = runBlocking {
+        val server = server()
+        server.answer("groups.expenses.create", """{"expenseId":"w1"}""")
+        server.answer("groups.expenses.update", """{"expenseId":"w1"}""")
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val first = AtomicBoolean(true)
+        server.beforeAnswer = { procedure, _ ->
+            if (procedure == "groups.expenses.create" && first.compareAndSet(true, false)) {
+                entered.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+        }
+        val container = server.container()
+        container.outbox.put(pendingCreate("w1", "Taxi"))
+
+        val model = startedModel(server, container)
+        awaitLatch(entered)
+        container.outbox.put(
+            PendingExpense(
+                key = "w1",
+                groupId = "g1",
+                kind = PendingExpense.Kind.CREATE,
+                valuesJson = """{"title":"Taxi to airport","amount":1200}""",
+                title = "Taxi to airport",
+                amount = 1200,
+                paidById = "p1",
+                paidFor = listOf(PendingExpense.PaidFor("p1", 100)),
+                queuedAtEpochMillis = System.currentTimeMillis(),
+            ),
+        )
+        release.countDown()
+        awaitSyncDone(model)
+
+        assertEquals(0, container.outbox.forGroup("g1").size)
+        assertEquals(1, server.callsTo("groups.expenses.create"))
+        assertEquals(1, server.callsTo("groups.expenses.update"))
+        assertTrue(server.lastBody("groups.expenses.update").orEmpty().contains("Taxi to airport"))
+    }
+
+    @Test
+    fun `a delete while a create is in flight deletes the row after it lands`() = runBlocking {
+        val server = server()
+        server.answer("groups.expenses.create", """{"expenseId":"w1"}""")
+        server.answer("groups.expenses.delete", "null")
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val first = AtomicBoolean(true)
+        server.beforeAnswer = { procedure, _ ->
+            if (procedure == "groups.expenses.create" && first.compareAndSet(true, false)) {
+                entered.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+        }
+        val container = server.container()
+        container.outbox.put(pendingCreate("w1", "Taxi"))
+
+        val model = startedModel(server, container)
+        awaitLatch(entered)
+        await { model.displayExpenses.any { it.id == "w1" } }
+        model.requestDelete(model.displayExpenses.single { it.id == "w1" })
+        model.commitPendingDeletion()
+        release.countDown()
+        awaitSyncDone(model)
+
+        assertEquals(0, container.outbox.forGroup("g1").size)
+        assertEquals(1, server.callsTo("groups.expenses.create"))
+        assertEquals(1, server.callsTo("groups.expenses.delete"))
+        assertTrue(model.displayExpenses.none { it.id == "w1" })
+    }
+
+    @Test
+    fun `an offline delete of a waiting edit keeps its base row`() = runBlocking {
+        val server = server()
+        server.answerMatching("groups.expenses.list") {
+            """{"expenses":[${expense("e1", "Dinner", 1000, null, null)}],
+               "hasMore":false,"nextCursor":0}"""
+        }
+        server.offline("groups.expenses.update")
+        server.offline("groups.expenses.delete")
+        val container = server.container()
+        val model = startedModel(server, container)
+        await { model.expenses.size == 1 }
+        container.outbox.put(
+            PendingExpense(
+                key = "e1",
+                groupId = "g1",
+                kind = PendingExpense.Kind.UPDATE,
+                valuesJson = """{"title":"Dinner out","amount":2000}""",
+                title = "Dinner out",
+                amount = 2000,
+                paidById = "p1",
+                paidFor = listOf(PendingExpense.PaidFor("p1", 100)),
+                base = PendingExpense.Base(
+                    title = "Dinner",
+                    amount = 1000,
+                    paidById = "p1",
+                    paidFor = listOf(PendingExpense.PaidFor("p1", 100)),
+                ),
+            ),
+        )
+        model.refreshPending()
+
+        model.requestDelete(model.displayExpenses.single { it.id == "e1" })
+        model.commitPendingDeletion()
+        withTimeout(5_000) {
+            while (container.outbox.forGroup("g1").none { it.kind == PendingExpense.Kind.DELETE }) delay(10)
+        }
+
+        val waiting = container.outbox.forGroup("g1").single()
+        assertEquals(PendingExpense.Kind.DELETE, waiting.kind)
+        assertEquals(2000, waiting.amount)
+        assertEquals(1000, waiting.base?.amount)
+        model.pendingSyncJob?.cancel()
+        Unit
+    }
+
+    @Test
+    fun `a waiting delete counts its saved base when the server row is not loaded`() = runBlocking {
+        val server = server()
+        server.answer(
+            "groups.stats.overview",
+            """{"totalGroupSpendings":1000,"totalParticipantSpendings":1000,
+               "totalParticipantShare":1000}""",
+        )
+        server.offline("groups.expenses.delete")
+        val container = server.container()
+        val model = startedModel(server, container)
+        container.outbox.put(
+            PendingExpense(
+                key = "e-far",
+                groupId = "g1",
+                kind = PendingExpense.Kind.DELETE,
+                title = "Dinner",
+                amount = 2000,
+                paidById = "p1",
+                paidFor = listOf(PendingExpense.PaidFor("p1", 100)),
+                base = PendingExpense.Base(
+                    title = "Dinner",
+                    amount = 1000,
+                    paidById = "p1",
+                    paidFor = listOf(PendingExpense.PaidFor("p1", 100)),
+                ),
+            ),
+        )
+        model.refreshPending()
+
+        model.loadStats("p1")
+
+        assertEquals(0, model.stats?.totalGroupSpendings)
+        assertEquals(0, model.stats?.totalParticipantSpendings)
+        model.pendingSyncJob?.cancel()
+        Unit
+    }
+
+    // MARK: - Balances with waiting changes
+
+    @Test
+    fun `waiting creates change balances and suggested payments, and a settlement clears them`() = runBlocking {
+        val server = server()
+        server.answer(
+            "groups.balances.list",
+            """{"balances":{"p1":{"paid":0,"paidFor":0,"total":0},
+               "p2":{"paid":0,"paidFor":0,"total":0}},"reimbursements":[]}""",
+        )
+        server.offline("groups.expenses.create")
+        val container = server.container()
+        container.outbox.put(
+            PendingExpense(
+                key = "w1",
+                groupId = "g1",
+                kind = PendingExpense.Kind.CREATE,
+                valuesJson = """{"title":"Taxi","amount":1000}""",
+                title = "Taxi",
+                amount = 1000,
+                paidById = "p1",
+                paidFor = listOf(PendingExpense.PaidFor("p2", 100)),
+                splitMode = SplitMode.EVENLY,
+            ),
+        )
+
+        val model = startedModel(server, container)
+        await { model.displayReimbursements.isNotEmpty() }
+
+        assertEquals(1000, model.displayBalances["p1"]?.total)
+        assertEquals(-1000, model.displayBalances["p2"]?.total)
+        assertEquals(
+            listOf(Triple("p2", "p1", 1000)),
+            model.displayReimbursements.map { Triple(it.from, it.to, it.amount) },
+        )
+
+        // Recording that payment offline settles the group in the balances tab at once.
+        container.outbox.put(
+            PendingExpense(
+                key = "w2",
+                groupId = "g1",
+                kind = PendingExpense.Kind.CREATE,
+                valuesJson = """{"title":"Payment","amount":1000}""",
+                title = "Payment",
+                amount = 1000,
+                paidById = "p2",
+                paidFor = listOf(PendingExpense.PaidFor("p1", 100)),
+                isReimbursement = true,
+                splitMode = SplitMode.EVENLY,
+            ),
+        )
+        model.refreshPending()
+        await { model.displayReimbursements.isEmpty() }
+
+        assertEquals(0, model.displayBalances["p1"]?.total)
+        assertEquals(0, model.displayBalances["p2"]?.total)
+        model.pendingSyncJob?.cancel()
+        Unit
+    }
+
+    @Test
+    fun `waiting edit and delete change balances and suggested payments`() = runBlocking {
+        val server = server()
+        server.answer(
+            "groups.balances.list",
+            """{"balances":{"p1":{"paid":500,"paidFor":0,"total":500},
+               "p2":{"paid":0,"paidFor":500,"total":-500}},
+               "reimbursements":[{"from":"p2","to":"p1","amount":500}]}""",
+        )
+        val e1 = balanceExpense("e1", "Dinner", 1000, "p1", "Ana", listOf("p2" to "Bruno"))
+        val e2 = balanceExpense("e2", "Taxi", 500, "p2", "Bruno", listOf("p1" to "Ana"))
+        server.answer("groups.expenses.list", """{"expenses":[$e1,$e2],"hasMore":false,"nextCursor":0}""")
+        server.offline("groups.expenses.update")
+        server.offline("groups.expenses.delete")
+        val container = server.container()
+        container.outbox.put(
+            PendingExpense(
+                key = "e1",
+                groupId = "g1",
+                kind = PendingExpense.Kind.UPDATE,
+                valuesJson = """{"title":"Dinner out","amount":2000}""",
+                title = "Dinner out",
+                amount = 2000,
+                paidById = "p1",
+                paidFor = listOf(PendingExpense.PaidFor("p2", 100)),
+                splitMode = SplitMode.EVENLY,
+                base = PendingExpense.Base(
+                    title = "Dinner",
+                    amount = 1000,
+                    paidById = "p1",
+                    paidFor = listOf(PendingExpense.PaidFor("p2", 100)),
+                    splitMode = SplitMode.EVENLY,
+                ),
+            ),
+        )
+
+        val model = startedModel(server, container)
+        await { model.expenses.size == 2 && model.displayBalances["p1"]?.total == 1500 }
+
+        assertEquals(-1500, model.displayBalances["p2"]?.total)
+        assertEquals(1500, model.displayReimbursements.single().amount)
+        assertEquals("p2", model.displayReimbursements.single().from)
+
+        container.outbox.put(
+            PendingExpense(
+                key = "e2",
+                groupId = "g1",
+                kind = PendingExpense.Kind.DELETE,
+                title = "Taxi",
+                amount = 500,
+                paidById = "p2",
+                paidFor = listOf(PendingExpense.PaidFor("p1", 100)),
+                splitMode = SplitMode.EVENLY,
+            ),
+        )
+        model.refreshPending()
+        await { model.displayBalances["p1"]?.total == 2000 }
+
+        assertEquals(-2000, model.displayBalances["p2"]?.total)
+        assertEquals(2000, model.displayReimbursements.single().amount)
+        model.pendingSyncJob?.cancel()
+        Unit
+    }
+
     // MARK: - Helpers
+
+    private fun balanceExpense(
+        id: String,
+        title: String,
+        amount: Int,
+        paidById: String,
+        paidByName: String,
+        paidFor: List<Pair<String, String>>,
+    ): String {
+        val shares = paidFor.joinToString(",") { (participantId, name) ->
+            """{"participant":{"id":"$participantId","name":"$name"},"shares":100}"""
+        }
+        return """
+            {"id":"$id","title":"$title","amount":$amount,
+             "createdAt":"2026-08-13T09:00:00Z","expenseDate":"2026-08-13T00:00:00Z",
+             "isReimbursement":false,"splitMode":"EVENLY","category":null,
+             "paidBy":{"id":"$paidById","name":"$paidByName"},
+             "paidFor":[$shares]}
+        """.trimIndent()
+    }
+
+    private suspend fun awaitSyncDone(model: GroupScreenModel) {
+        withTimeout(15_000) {
+            while (model.pendingSyncJob != null) delay(20)
+        }
+        delay(50)
+    }
+
+    private suspend fun awaitLatch(latch: CountDownLatch) {
+        withTimeout(5_000) {
+            while (latch.count > 0) delay(10)
+        }
+    }
 
     private suspend fun CoroutineScope.startedModel(
         server: FakeSpliitServer,

@@ -101,7 +101,6 @@ import io.github.emilshain.ettle.data.model.Reimbursement
 import io.github.emilshain.ettle.data.remote.DeleteGroupInput
 import io.github.emilshain.ettle.data.remote.SpliitApi
 import io.github.emilshain.ettle.domain.ExpenseFormDraft
-import io.github.emilshain.ettle.domain.ExpenseIds
 import io.github.emilshain.ettle.domain.Failures
 import io.github.emilshain.ettle.domain.GroupExport
 import io.github.emilshain.ettle.domain.GroupFormDraft
@@ -603,7 +602,7 @@ fun GroupScreen(
                 CenterAlignedTopAppBar(
                 // The header above already fills this area; the bar drawing its own block
                 // would put a hard edge back across the bottom of the fade.
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
                     scrolledContainerColor = Color.Transparent,
                 ),
@@ -1476,7 +1475,7 @@ private fun createPresentation(
         defaultSplit = stored?.defaultSplit,
     ),
     editing = null,
-    mintedId = ExpenseIds.mint(),
+    mintedId = model.mintExpenseId(),
 )
 
 private fun settlePresentation(
@@ -1493,7 +1492,7 @@ private fun settlePresentation(
             title = "Payment from $from to $to",
         ),
         editing = null,
-        mintedId = ExpenseIds.mint(),
+        mintedId = model.mintExpenseId(),
     )
 }
 
@@ -1853,7 +1852,7 @@ private fun settingsCurrencySummary(draft: GroupFormDraft): String {
     val currency = draft.selectedCurrency()
     return when {
         currency != null -> "${currency.name} (${currency.symbol})"
-        !draft.currencyCode.isNullOrEmpty() -> draft.currencyCode!!
+        !draft.currencyCode.isNullOrEmpty() -> draft.currencyCode
         else -> draft.currency
     }
 }

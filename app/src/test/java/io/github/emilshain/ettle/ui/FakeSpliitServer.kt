@@ -35,6 +35,7 @@ class FakeSpliitServer : Interceptor {
     private val answers = ConcurrentHashMap<String, String>()
     private val handlers = ConcurrentHashMap<String, (Request) -> String?>()
     private val failures = ConcurrentHashMap<String, Int>()
+    private val failureHandlers = ConcurrentHashMap<String, (Request) -> Int?>()
     private val unreachable = Collections.synchronizedSet(mutableSetOf<String>())
     private val recorded = Collections.synchronizedList(mutableListOf<Call>())
 
@@ -59,6 +60,21 @@ class FakeSpliitServer : Interceptor {
         failures[procedure] = status
     }
 
+    /** Fails [procedure] only when the handler returns a status; null lets the answer through. */
+    fun failMatching(procedure: String, handler: (Request) -> Int?) {
+        failureHandlers[procedure] = handler
+        failures.remove(procedure)
+    }
+
+    /** Lets [procedure] answer from the table again after [fail]. */
+    fun stopFailing(procedure: String) {
+        failures.remove(procedure)
+    }
+
+    /** Runs before [procedure] is answered, so a test can hold a request in flight. */
+    @Volatile
+    var beforeAnswer: ((String, Request) -> Unit)? = null
+
     /**
      * Makes `procedure` unreachable rather than refused: the call fails with the IO error a phone
      * with no signal produces, which is what the app's offline paths are written against.
@@ -80,6 +96,10 @@ class FakeSpliitServer : Interceptor {
     fun lastBody(procedure: String): String? =
         recorded.lastOrNull { it.procedure == procedure }?.body
 
+    /** The body of every call to [procedure], in order. */
+    fun bodiesTo(procedure: String): List<String?> =
+        recorded.filter { it.procedure == procedure }.map { it.body }
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val procedure = request.url.encodedPath.substringAfter("/api/trpc/")
@@ -89,9 +109,10 @@ class FakeSpliitServer : Interceptor {
             url = request.url.toString(),
         )
 
+        beforeAnswer?.invoke(procedure, request)
         if (procedure in unreachable) throw IOException("Failed to connect to $procedure")
 
-        val failedStatus = failures[procedure]
+        val failedStatus = failureHandlers[procedure]?.invoke(request) ?: failures[procedure]
         val body = if (failedStatus != null) {
             """{"error":{"json":{"message":"Server error for $procedure","code":-32603,
                "data":{"code":"INTERNAL_SERVER_ERROR","httpStatus":$failedStatus}}}}"""

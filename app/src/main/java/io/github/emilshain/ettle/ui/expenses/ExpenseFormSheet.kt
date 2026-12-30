@@ -24,6 +24,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
@@ -42,13 +47,16 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,9 +76,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -111,6 +116,7 @@ import java.text.NumberFormat
 import java.time.ZoneOffset
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -157,7 +163,7 @@ fun ExpenseFormSheet(
     onSaved: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
 
     var draft by remember(initialDraft, editing?.id) { mutableStateOf(initialDraft) }
     var hasAttemptedSave by remember { mutableStateOf(false) }
@@ -344,6 +350,26 @@ fun ExpenseFormSheet(
             editing.id == key -> PendingExpense.Kind.UPDATE
             else -> PendingExpense.Kind.CREATE
         }
+        val savedBase = if (kind == PendingExpense.Kind.UPDATE) {
+            waiting?.takeIf { it.kind == PendingExpense.Kind.UPDATE }?.base
+                ?: editing?.takeIf { it.id == key }?.let { old ->
+                    PendingExpense.Base(
+                        title = old.title,
+                        amount = old.amount,
+                        categoryId = old.categoryId,
+                        categoryName = old.category?.name,
+                        categoryGrouping = old.category?.grouping,
+                        paidById = old.paidById,
+                        paidFor = old.paidFor.map {
+                            PendingExpense.PaidFor(it.participantId, it.shares)
+                        },
+                        isReimbursement = old.isReimbursement,
+                        splitMode = old.splitMode,
+                    )
+                }
+        } else {
+            null
+        }
         container.outbox.put(
             PendingExpense(
                 key = key,
@@ -366,7 +392,10 @@ fun ExpenseFormSheet(
                 },
                 isReimbursement = values.isReimbursement,
                 splitMode = values.splitMode,
+                documents = values.documents,
+                notes = values.notes,
                 queuedAtEpochMillis = System.currentTimeMillis(),
+                base = savedBase,
             ),
         )
     }
@@ -542,13 +571,37 @@ fun ExpenseFormSheet(
                         // two are one centred statement: a short figure sits in the middle of the
                         // page, and a long one takes the room the symbol leaves and scrolls within
                         // itself rather than pushing the symbol off the edge.
+                        val amountFieldState = rememberTextFieldState(initialText = draft.amountText)
+                        // The last amount the field typed or took from the draft. This keeps a
+                        // stale draft value from being written back over newer typing and
+                        // moving the cursor to the end.
+                        val lastReportedAmount = remember { mutableStateOf(draft.amountText) }
+                        LaunchedEffect(amountFieldState) {
+                            snapshotFlow { amountFieldState.text.toString() }.collect { text ->
+                                if (text != lastReportedAmount.value) {
+                                    lastReportedAmount.value = text
+                                    if (text != draft.amountText) {
+                                        draft = draft.copy(amountText = text)
+                                    }
+                                }
+                            }
+                        }
+                        LaunchedEffect(draft.amountText) {
+                            if (draft.amountText != lastReportedAmount.value) {
+                                lastReportedAmount.value = draft.amountText
+                                if (amountFieldState.text.toString() != draft.amountText) {
+                                    amountFieldState.setTextAndPlaceCursorAtEnd(draft.amountText)
+                                }
+                            }
+                        }
                         BasicTextField(
-                            value = draft.amountText,
-                            onValueChange = { draft = draft.copy(amountText = it) },
+                            state = amountFieldState,
                             textStyle = amountTextStyle,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            visualTransformation = amountGrouping,
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            outputTransformation = OutputTransformation {
+                                amountGrouping.run { transformOutput() }
+                            },
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -569,7 +622,7 @@ fun ExpenseFormSheet(
                             // figure began at the left edge. The figure is therefore given the
                             // width its drawn text needs — the symbol and that box are what the
                             // Row centres, and the pair sits on the middle of the page.
-                            decorationBox = { field ->
+                            decorator = { field ->
                                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                                     val measurer = rememberTextMeasurer()
                                     val density = LocalDensity.current
@@ -579,9 +632,7 @@ fun ExpenseFormSheet(
                                         maxLines = 1,
                                     ).size.width
                                     // Grouped, because the separators are drawn too.
-                                    val shown = amountGrouping
-                                        .filter(AnnotatedString(draft.amountText))
-                                        .text
+                                    val shown = amountGrouping.group(draft.amountText)
                                     val figureWidth = if (shown.isEmpty()) {
                                         // Nothing typed yet: the box holds the hint.
                                         measurer.measure(
@@ -1380,7 +1431,7 @@ private fun amountStyle(color: Color): TextStyle = SpliitType.Display.copy(
  * group sizes come from the device's locale, which needs no location permission. A calculation
  * being worked out is left alone: its symbols and brackets are not a figure yet.
  */
-internal class AmountGrouping(private val locale: Locale = Locale.getDefault()) : VisualTransformation {
+internal class AmountGrouping(private val locale: Locale = Locale.getDefault()) : OutputTransformation {
 
     private val symbols = DecimalFormatSymbols(locale)
     private val decimalSeparator = symbols.decimalSeparator
@@ -1403,8 +1454,7 @@ internal class AmountGrouping(private val locale: Locale = Locale.getDefault()) 
             ?: groupingSize
     }
 
-    override fun filter(text: AnnotatedString): TransformedText {
-        val original = text.text
+    fun group(original: String): String {
         // Either separator, because the keyboard and the person disagree with the region often
         // enough to matter: a decimal point typed on a phone set to a comma region (or the other
         // way round) is a decimal point, and refusing it dropped the grouping for the whole
@@ -1412,7 +1462,7 @@ internal class AmountGrouping(private val locale: Locale = Locale.getDefault()) 
         if (original.any { !it.isDigit() && it != '.' && it != ',' } ||
             original.count { it == '.' || it == ',' } > 1
         ) {
-            return TransformedText(text, OffsetMapping.Identity)
+            return original
         }
 
         val separatorAt = original.indexOfFirst { it == '.' || it == ',' }
@@ -1429,34 +1479,44 @@ internal class AmountGrouping(private val locale: Locale = Locale.getDefault()) 
         }
 
         val builder = StringBuilder(original.length + breaks.size)
-        val originToTransformed = IntArray(original.length + 1)
-        val transformedToOrigin = IntArray(original.length + breaks.size + 1) { original.length }
         var out = 0
         for (i in original.indices) {
             if (i in breaks) {
-                transformedToOrigin[out] = i
                 builder.append(groupingSeparator)
                 out++
             }
-            originToTransformed[i] = out
-            transformedToOrigin[out] = i
             // The region's own decimal separator, whichever one was typed.
             builder.append(if (i == separatorAt) decimalSeparator else original[i])
             out++
         }
-        originToTransformed[original.length] = out
-        transformedToOrigin[out] = original.length
+        return builder.toString()
+    }
 
-        return TransformedText(
-            AnnotatedString(builder.toString(), text.spanStyles, text.paragraphStyles),
-            object : OffsetMapping {
-                override fun originalToTransformed(offset: Int): Int =
-                    originToTransformed[offset.coerceIn(0, original.length)]
-
-                override fun transformedToOriginal(offset: Int): Int =
-                    transformedToOrigin[offset.coerceIn(0, out)]
-            },
-        )
+    override fun TextFieldBuffer.transformOutput() {
+        val raw = toString()
+        if (raw.any { !it.isDigit() && it != '.' && it != ',' } ||
+            raw.count { it == '.' || it == ',' } > 1
+        ) {
+            return
+        }
+        val separatorAt = raw.indexOfFirst { it == '.' || it == ',' }
+        val wholeLength = if (separatorAt >= 0) separatorAt else raw.length
+        // Insert only the separators, from the end so earlier indices stay valid. Replacing
+        // the whole text made the field lose the cursor's place in the middle of a figure.
+        var end = wholeLength
+        var size = groupingSize
+        val breaks = ArrayList<Int>()
+        while (end > size) {
+            breaks.add(end - size)
+            end -= size
+            size = secondaryGroupingSize
+        }
+        if (separatorAt >= 0 && raw[separatorAt] != decimalSeparator) {
+            replace(separatorAt, separatorAt + 1, decimalSeparator.toString())
+        }
+        for (index in breaks.sortedDescending()) {
+            replace(index, index, groupingSeparator.toString())
+        }
     }
 }
 

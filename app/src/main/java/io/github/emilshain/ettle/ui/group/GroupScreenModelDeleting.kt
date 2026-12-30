@@ -5,10 +5,12 @@ package io.github.emilshain.ettle.ui.group
 import io.github.emilshain.ettle.data.local.PendingExpense
 import io.github.emilshain.ettle.data.model.ExpenseListItem
 import io.github.emilshain.ettle.data.remote.SpliitApi
+import io.github.emilshain.ettle.data.remote.TrpcServerException
 import io.github.emilshain.ettle.domain.Failures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Takes the expense off the screen and starts the undo window.
@@ -82,13 +84,21 @@ fun GroupScreenModel.commitPendingDeletion() {
     pendingDeletion = null
 
     scope.launch {
-        // A change still waiting has never reached the server, so there is nothing there to
-        // delete: the delete is this phone forgetting it, and sending one would leave the
-        // create in the outbox instead.
-        val waiting = container.outbox.forGroup(groupId)
-            .firstOrNull { it.key == pending.expense.id }
-        if (waiting?.kind == PendingExpense.Kind.CREATE) {
-            container.outbox.remove(waiting)
+        // Wait for a send in flight to finish first: a waiting create may just have reached
+        // the server, and then it has to be deleted there instead of only forgotten here.
+        var base: PendingExpense.Base? = null
+        val wasWaitingCreate = flushMutex.withLock {
+            val waiting = container.outbox.forGroup(groupId)
+                .firstOrNull { it.key == pending.expense.id }
+            base = waiting?.takeIf { it.kind == PendingExpense.Kind.UPDATE }?.base
+            if (waiting?.kind == PendingExpense.Kind.CREATE) {
+                container.outbox.remove(waiting)
+                true
+            } else {
+                false
+            }
+        }
+        if (wasWaitingCreate) {
             refreshPending()
             return@launch
         }
@@ -99,21 +109,14 @@ fun GroupScreenModel.commitPendingDeletion() {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
+            if (isAlreadyGone(error)) {
+                reloadAfterExpenseChangeNow()
+                return@launch
+            }
             if (isOfflineNetworkFailure(error)) {
                 // The delete is kept, and the row stays gone: the intention is the data, not
                 // the row. It will be sent when the instance answers.
-                container.outbox.put(
-                    PendingExpense(
-                        key = pending.expense.id,
-                        groupId = groupId,
-                        kind = PendingExpense.Kind.DELETE,
-                        actorId = pending.actorId,
-                        title = pending.expense.title,
-                        amount = pending.expense.amount,
-                        expenseDateEpochMillis = pending.expense.expenseDate.toEpochMilli(),
-                        queuedAtEpochMillis = System.currentTimeMillis(),
-                    ),
-                )
+                container.outbox.put(pendingDelete(pending.expense, pending.actorId, base))
                 isOffline = true
                 refreshPending()
                 return@launch
@@ -160,30 +163,39 @@ fun GroupScreenModel.deleteExpenses(ids: Collection<String>) {
     pendingExpenses = pendingExpenses.filterNot { it.key in ids }
 
     scope.launch {
-        queued.forEach { container.outbox.remove(it) }
+        // A queued create that a send in flight finishes now exists on the server, so after
+        // the wait it must be deleted there too, not only forgotten from the outbox.
+        val extraDeletes = mutableListOf<ExpenseListItem>()
+        flushMutex.withLock {
+            val currentQueued = container.outbox.forGroup(groupId)
+            for (pending in queued) {
+                val stillQueued = currentQueued.any {
+                    it.groupId == pending.groupId && it.key == pending.key
+                }
+                if (stillQueued) {
+                    container.outbox.remove(pending)
+                } else if (pending.kind == PendingExpense.Kind.CREATE) {
+                    extraDeletes += pending.toRow(group)
+                }
+            }
+        }
         refreshPending()
         val current = client ?: return@launch
         var failure: String? = null
         val refused = mutableListOf<ExpenseListItem>()
-        for (item in removed) {
+        val targets = removed + extraDeletes.filterNot { row -> removed.any { it.id == row.id } }
+        for (item in targets) {
             try {
                 current.call(SpliitApi.deleteExpense(groupId, item.id, actorId))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                if (isAlreadyGone(error)) continue
                 if (isOfflineNetworkFailure(error)) {
-                    container.outbox.put(
-                        PendingExpense(
-                            key = item.id,
-                            groupId = groupId,
-                            kind = PendingExpense.Kind.DELETE,
-                            actorId = actorId,
-                            title = item.title,
-                            amount = item.amount,
-                            expenseDateEpochMillis = item.expenseDate.toEpochMilli(),
-                            queuedAtEpochMillis = System.currentTimeMillis(),
-                        ),
-                    )
+                    val base = queued.firstOrNull {
+                        it.key == item.id && it.kind == PendingExpense.Kind.UPDATE
+                    }?.base
+                    container.outbox.put(pendingDelete(item, actorId, base))
                     isOffline = true
                 } else {
                     refused += item
@@ -219,6 +231,34 @@ fun GroupScreenModel.flushPendingDeletion() {
         runCatching { current.call(SpliitApi.deleteExpense(groupId, pending.expense.id, pending.actorId)) }
     }
 }
+
+private fun isAlreadyGone(error: Exception): Boolean =
+    error is TrpcServerException && (error.httpStatus == 404 || error.code == "NOT_FOUND")
+
+private fun GroupScreenModel.pendingDelete(
+    item: ExpenseListItem,
+    actorId: String?,
+    base: PendingExpense.Base? = null,
+) = PendingExpense(
+    key = item.id,
+    groupId = groupId,
+    kind = PendingExpense.Kind.DELETE,
+    actorId = actorId,
+    title = item.title,
+    amount = item.amount,
+    expenseDateEpochMillis = item.expenseDate.toEpochMilli(),
+    categoryId = item.category?.id ?: 0,
+    categoryName = item.category?.name,
+    categoryGrouping = item.category?.grouping,
+    paidById = item.paidBy.id,
+    paidFor = item.paidFor.map {
+        PendingExpense.PaidFor(it.participantId, it.shares)
+    },
+    isReimbursement = item.isReimbursement,
+    splitMode = item.splitMode,
+    queuedAtEpochMillis = System.currentTimeMillis(),
+    base = base,
+)
 
 /** Drops anything waiting to be deleted out of a freshly loaded page. */
 fun GroupScreenModel.withoutPendingDeletion(items: List<ExpenseListItem>): List<ExpenseListItem> {

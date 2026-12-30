@@ -56,7 +56,7 @@ suspend fun GroupScreenModel.loadFirstSearchPage(query: String) {
         // The field may have moved on while this was in flight; a stale page must not become
         // the answer to a question nobody asked.
         if (filter != query) return
-        searchResults = withoutPendingDeletion(response.expenses)
+        searchResults = applyPendingForSearch(withoutPendingDeletion(response.expenses), query)
         hasMoreSearchResults = response.hasMore
         nextSearchCursor = response.nextCursor
         didLoadSearch = true
@@ -109,8 +109,12 @@ fun GroupScreenModel.loadNextSearchPage() {
             )
             if (filter != query) return@launch
             val known = searchResults.mapTo(HashSet()) { it.id }
-            searchResults = searchResults + withoutPendingDeletion(response.expenses)
-                .filterNot { it.id in known }
+            val page = applyPendingForSearch(
+                withoutPendingDeletion(response.expenses),
+                query,
+            )
+            searchResults = (searchResults + page.filterNot { it.id in known })
+                .distinctBy { it.id }
             hasMoreSearchResults = response.hasMore
             nextSearchCursor = response.nextCursor
         } catch (error: CancellationException) {

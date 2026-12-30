@@ -30,7 +30,10 @@ object ExpenseIds {
  * a part keeps the ID it was first given for as long as this form is open, and a part the server
  * has accepted is not sent again unless the bill changed it in the meantime.
  */
-class PayerPartLedger(private val leadId: String) {
+class PayerPartLedger(
+    private val leadId: String,
+    private val mint: () -> String = ExpenseIds::mint,
+) {
 
     private val ids = mutableMapOf<String, String>()
     private val accepted = mutableMapOf<String, ExpenseFormValues>()
@@ -43,13 +46,19 @@ class PayerPartLedger(private val leadId: String) {
      * previewed its split with, so the shares on screen are the shares stored — and every other
      * payer gets an ID of its own, minted when that payer is first seen.
      */
-    fun writes(parts: List<ExpenseFormValues>): List<Pair<String, ExpenseFormValues>> =
-        parts.mapIndexed { index, part ->
+    fun writes(parts: List<ExpenseFormValues>): List<Pair<String, ExpenseFormValues>> {
+        val used = ids.values.toMutableSet().apply { add(leadId) }
+        return parts.mapIndexed { index, part ->
             val id = ids.getOrPut(part.paidBy) {
-                if (index == 0) leadId else ExpenseIds.mint()
+                if (index == 0) {
+                    leadId
+                } else {
+                    generateSequence(mint).first { it !in used }.also { used += it }
+                }
             }
             id to part
         }
+    }
 
     /**
      * The parts still to send: everything the server has not taken, and everything it took in a

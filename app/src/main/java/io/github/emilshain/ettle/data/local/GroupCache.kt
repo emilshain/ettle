@@ -12,7 +12,10 @@ import io.github.emilshain.ettle.data.model.GroupSummary
 import io.github.emilshain.ettle.data.model.Reimbursement
 import io.github.emilshain.ettle.domain.CategorySpending
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -44,6 +47,11 @@ class GroupCache(context: Context) {
         allowStructuredMapKeys = false
     }
 
+    // One snapshot at a time: a detail save reads the whole snapshot and writes it back, so a
+    // page save running beside it could drop one of the two writes.
+    private val mutex = Mutex()
+    private val summariesMutex = Mutex()
+
     private val summariesSerializer =
         MapSerializer(String.serializer(), GroupSummary.serializer())
 
@@ -53,24 +61,28 @@ class GroupCache(context: Context) {
      * Every call reads and parses a file of the whole group, so it is dispatched to the IO pool:
      * on a large group a main-thread read is a visible stall on the frame it happens in.
      */
-    suspend fun load(groupId: String): CachedGroup? = withContext(Dispatchers.IO) {
-        runCatching {
-            val file = fileFor(groupId)
-            if (!file.exists()) null
-            else json.decodeFromString(CachedGroup.serializer(), file.readText())
-        }.getOrNull()
+    suspend fun load(groupId: String): CachedGroup? = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val file = fileFor(groupId)
+                if (!file.exists()) null
+                else json.decodeFromString(CachedGroup.serializer(), file.readText())
+            }.getOrNull()
+        }
     }
 
-    suspend fun save(snapshot: CachedGroup) = withContext(Dispatchers.IO) {
-        runCatching {
-            directory.mkdirs()
-            val file = fileFor(snapshot.group.id)
-            val temporary = File(file.parentFile, "${file.name}.tmp")
-            temporary.writeText(json.encodeToString(CachedGroup.serializer(), snapshot))
-            // Rename rather than write in place: a half-written snapshot is worse than an old one.
-            if (!temporary.renameTo(file)) {
-                file.writeText(temporary.readText())
-                temporary.delete()
+    suspend fun save(snapshot: CachedGroup) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                directory.mkdirs()
+                val file = fileFor(snapshot.group.id)
+                val temporary = File(file.parentFile, "${file.name}.tmp")
+                temporary.writeText(json.encodeToString(CachedGroup.serializer(), snapshot))
+                // Rename rather than write in place: a half-written snapshot is worse than an old one.
+                if (!temporary.renameTo(file)) {
+                    file.writeText(temporary.readText())
+                    temporary.delete()
+                }
             }
         }
     }
@@ -82,33 +94,77 @@ class GroupCache(context: Context) {
      * nothing to be drawn from. A detail that has been read once is kept here — read back out of
      * the snapshot rather than held in memory, so the file stays the one copy.
      */
-    suspend fun saveDetail(groupId: String, detail: ExpenseDetails) {
-        val snapshot = load(groupId) ?: return
-        save(snapshot.copy(details = snapshot.details + (detail.id to detail)))
+    suspend fun saveDetail(groupId: String, detail: ExpenseDetails) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val snapshot = loadLocked(groupId) ?: return@runCatching
+                val updated = snapshot.copy(details = snapshot.details + (detail.id to detail))
+                writeLocked(updated)
+            }
+        }
     }
 
-    suspend fun forget(groupId: String) = withContext(Dispatchers.IO) {
-        runCatching { fileFor(groupId).delete() }
+    suspend fun forget(groupId: String) = mutex.withLock {
+        withContext(Dispatchers.IO) { runCatching { fileFor(groupId).delete() } }
+    }
+
+    private fun loadLocked(groupId: String): CachedGroup? = runCatching {
+        val file = fileFor(groupId)
+        if (!file.exists()) null
+        else json.decodeFromString(CachedGroup.serializer(), file.readText())
+    }.getOrNull()
+
+    private fun writeLocked(snapshot: CachedGroup) {
+        directory.mkdirs()
+        val file = fileFor(snapshot.group.id)
+        val temporary = File(file.parentFile, "${file.name}.tmp")
+        temporary.writeText(json.encodeToString(CachedGroup.serializer(), snapshot))
+        if (!temporary.renameTo(file)) {
+            file.writeText(temporary.readText())
+            temporary.delete()
+        }
     }
 
     /** What the group list knew the last time an instance answered. */
-    suspend fun loadSummaries(): Map<String, GroupSummary> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (!summariesFile.exists()) emptyMap()
-            else json.decodeFromString(summariesSerializer, summariesFile.readText())
-        }.getOrDefault(emptyMap())
+    suspend fun loadSummaries(): Map<String, GroupSummary> = summariesMutex.withLock {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (!summariesFile.exists()) emptyMap()
+                else json.decodeFromString(summariesSerializer, summariesFile.readText())
+            }.getOrDefault(emptyMap())
+        }
     }
 
     suspend fun saveSummaries(summaries: Map<String, GroupSummary>) =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                summariesFile.parentFile?.mkdirs()
-                summariesFile.writeText(json.encodeToString(summariesSerializer, summaries))
+        summariesMutex.withLock {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    summariesFile.parentFile?.mkdirs()
+                    summariesFile.writeText(json.encodeToString(summariesSerializer, summaries))
+                }
             }
         }
 
-    private fun fileFor(groupId: String): File =
-        File(directory, groupId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json")
+    /**
+     * A file name that cannot collide with another group's.
+     *
+     * Spliit IDs use only safe letters, digits, dash and underscore, so they stay readable. An
+     * ID with any other character gets a hash beside its cleaned name, so "a/b" and "a_b" do
+     * not land in the same file.
+     */
+    private fun fileFor(groupId: String): File {
+        val safe = groupId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val name = if (safe == groupId || groupId.isEmpty()) {
+            safe
+        } else {
+            val hash = MessageDigest.getInstance("SHA-256")
+                .digest(groupId.toByteArray(Charsets.UTF_8))
+                .take(6)
+                .joinToString("") { "%02x".format(it) }
+            "$safe-$hash"
+        }
+        return File(directory, "$name.json")
+    }
 }
 
 /** Everything a group's screen needs, as it stood when it was last loaded. */

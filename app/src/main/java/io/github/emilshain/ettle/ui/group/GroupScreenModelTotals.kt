@@ -6,7 +6,6 @@ package io.github.emilshain.ettle.ui.group
 import io.github.emilshain.ettle.data.local.PendingExpense
 import io.github.emilshain.ettle.data.model.Activity
 import io.github.emilshain.ettle.data.model.ExpenseListItem
-import io.github.emilshain.ettle.data.model.ExpenseShareRow
 import io.github.emilshain.ettle.data.model.GroupStatsResponse
 import io.github.emilshain.ettle.data.remote.SpliitApi
 import io.github.emilshain.ettle.data.remote.TrpcClient
@@ -132,45 +131,61 @@ fun GroupScreenModel.localStats(participantId: String?): GroupStatsResponse {
 }
 
 /**
- * The server's totals with the changes still waiting added in.
+ * The server's totals with every waiting change applied.
  *
- * A queued create has been saved, so it is spending — the server simply has not seen it yet.
- * Only creates are added: an edit keeps the server's own row, and a delete is already off the
- * list. Adding them here is what makes the totals agree with the rows on screen.
+ * A queued create is added, a queued edit replaces the server's row, and a queued delete
+ * removes it. Each change adjusts the group total, what each person paid, and what each
+ * person carries, so the totals and the bars agree with the cards on screen.
  */
 fun GroupScreenModel.withPendingStats(
     response: GroupStatsResponse,
     participantId: String?,
 ): GroupStatsResponse {
-    val queued = pendingExpenses.filter {
-        it.kind == PendingExpense.Kind.CREATE && !it.isReimbursement
-    }
-    if (queued.isEmpty()) return response
-    val group = queued.sumOf { it.amount }
-    val spent = participantId?.let { id ->
-        queued.filter { it.paidById == id }.sumOf { it.amount }
-    }
-    val share = participantId?.let { id ->
-        queued.sumOf { pending ->
-            ExpenseShares.shares(
-                pending.key,
-                pending.amount,
-                pending.splitMode,
-                pending.paidFor.map { row ->
-                    object : ExpenseShareRow {
-                        override val participantId: String = row.participantId
-                        override val shares: Int = row.shares
-                    }
-                },
-            )[id] ?: 0
+    if (pendingExpenses.isEmpty()) return response
+    val oldRows = expenses.associateBy { it.id }
+    var totalDelta = 0
+    val paidDelta = HashMap<String, Int>()
+    val shareDelta = HashMap<String, Int>()
+
+    fun adjust(expense: ExpenseListItem, sign: Int) {
+        if (expense.isReimbursement) return
+        totalDelta += sign * expense.amount
+        paidDelta[expense.paidBy.id] = (paidDelta[expense.paidBy.id] ?: 0) + sign * expense.amount
+        ExpenseShares.shares(
+            expense.id,
+            expense.amount,
+            expense.splitMode,
+            expense.paidFor,
+        ).forEach { (id, amount) ->
+            shareDelta[id] = (shareDelta[id] ?: 0) + sign * amount
         }
-    }?.toDouble()
+    }
+
+    for (pending in pendingExpenses) {
+        when (pending.kind) {
+            PendingExpense.Kind.CREATE -> {
+                adjust(pending.toRow(group), 1)
+            }
+
+            PendingExpense.Kind.UPDATE -> {
+                val old = oldRows[pending.key] ?: pending.baseRow(group) ?: continue
+                adjust(old, -1)
+                adjust(pending.applyTo(old, group), 1)
+            }
+
+            PendingExpense.Kind.DELETE -> {
+                val old = oldRows[pending.key] ?: pending.baseRow(group) ?: pending.toRow(group)
+                adjust(old, -1)
+            }
+        }
+    }
+
+    val spent = participantId?.let { id -> paidDelta[id] ?: 0 } ?: 0
+    val share = participantId?.let { id -> (shareDelta[id] ?: 0).toDouble() } ?: 0.0
     return GroupStatsResponse(
-        totalGroupSpendings = response.totalGroupSpendings + group,
-        totalParticipantSpendings = response.totalParticipantSpendings
-            ?.let { it + (spent ?: 0) },
-        totalParticipantShare = response.totalParticipantShare
-            ?.let { it + (share ?: 0.0) },
+        totalGroupSpendings = response.totalGroupSpendings + totalDelta,
+        totalParticipantSpendings = response.totalParticipantSpendings?.let { it + spent },
+        totalParticipantShare = response.totalParticipantShare?.let { it + share },
     )
 }
 
@@ -250,18 +265,20 @@ suspend fun GroupScreenModel.refreshCategorySpending() {
     val fold = CategorySpending.Fold()
     val paid = HashMap<String, Int>()
     val share = HashMap<String, Int>()
-    fun accumulate(expenses: List<ExpenseListItem>) {
+    fun accumulate(expenses: List<ExpenseListItem>, sign: Int = 1) {
         for (expense in expenses) {
             if (expense.isReimbursement) continue
-            paid[expense.paidBy.id] = (paid[expense.paidBy.id] ?: 0) + expense.amount
+            paid[expense.paidBy.id] = (paid[expense.paidBy.id] ?: 0) + sign * expense.amount
             ExpenseShares.shares(
                 expense.id,
                 expense.amount,
                 expense.splitMode,
                 expense.paidFor,
-            ).forEach { (id, amount) -> share[id] = (share[id] ?: 0) + amount }
+            ).forEach { (id, amount) -> share[id] = (share[id] ?: 0) + sign * amount }
         }
     }
+    val pendingKeys = pendingExpenses.mapTo(HashSet()) { it.key }
+    val oldRows = HashMap<String, ExpenseListItem>()
     var cursor = 0
     try {
         for (page in 0 until GroupScreenModel.CATEGORY_PAGE_LIMIT) {
@@ -270,12 +287,37 @@ suspend fun GroupScreenModel.refreshCategorySpending() {
             )
             fold.add(response.expenses)
             accumulate(response.expenses)
+            for (expense in response.expenses) {
+                if (expense.id in pendingKeys) oldRows[expense.id] = expense
+            }
             cursor = response.nextCursor
             if (!response.hasMore) break
         }
-        val queued = pendingExpenses.mapNotNull { it.toListItem(group) }
-        fold.add(queued)
-        accumulate(queued)
+        for (pending in pendingExpenses) {
+            when (pending.kind) {
+                PendingExpense.Kind.CREATE -> {
+                    val row = pending.toRow(group)
+                    fold.add(listOf(row))
+                    accumulate(listOf(row))
+                }
+
+                PendingExpense.Kind.UPDATE -> {
+                    val old = oldRows[pending.key] ?: pending.baseRow(group) ?: continue
+                    val updated = pending.applyTo(old, group)
+                    fold.subtract(listOf(old))
+                    accumulate(listOf(old), -1)
+                    fold.add(listOf(updated))
+                    accumulate(listOf(updated))
+                }
+
+                PendingExpense.Kind.DELETE -> {
+                    val old = oldRows[pending.key] ?: pending.baseRow(group)
+                        ?: pending.toRow(group)
+                    fold.subtract(listOf(old))
+                    accumulate(listOf(old), -1)
+                }
+            }
+        }
         participantSums = ParticipantSums(paid, share)
         categorySpending = fold.breakdown
         didLoadCategorySpending = true
