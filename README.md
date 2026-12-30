@@ -76,11 +76,37 @@ off.
 
 - [x] A log of what changed in the group, and who changed it
 
-### Without a network
+### Travel and poor connectivity
 
-- [x] Every group page is read from a saved copy when the instance cannot be reached
-- [x] Edits made offline are kept and sent when a connection comes back
-- [x] Queued expenses appear in the list, the totals and search, marked **Waiting to send**
+A shared group is often most useful away from home — on a trip, in a foreign city, on a train or a
+plane, camping, at a festival — and that is often where the signal is weakest. Ettle keeps working
+there, and the same offline queue helps at home when the connection drops.
+
+- [x] **Groups are cached on the phone**: the group list, and every group page — expenses,
+      balances, totals, activity, and opened expense details — open from the saved copy when the
+      instance cannot be reached
+- [x] **New expenses wait offline**: add a normal expense with no signal, including several
+      payers, any split mode, amount, category, date and notes; the complete expense is saved in a
+      durable queue on the phone
+- [x] **Edits and deletes wait too**: changing or removing an expense offline queues the change
+      in the same order, and a queued delete keeps enough of the old row to keep totals correct
+- [x] **Waiting changes show at once**: they appear in the list, balances, suggested payments,
+      totals, category breakdown, the home total outstanding and search marked **Waiting to send**;
+      a waiting edit also shows in the opened expense
+- [x] **The queue survives closing the app**: waiting changes are kept in phone storage, grouped by
+      group, and leave the queue only after the instance accepts them
+- [x] **Weak networks are retried**: a timeout, dropped connection or server error keeps the
+      change and retries with growing waits; slow links get longer timeouts, and one change is
+      sent at a time so order is kept
+- [x] **Collisions do not lose or double expenses**: a retry after a timeout checks whether the
+      row was already created; a taken ID gets a fresh one; an edit or delete saved while a create
+      is in flight is applied after the create lands; a delete of a row another person already
+      removed is treated as done
+- [x] **Search works both ways**: offline search finds cached expenses and waiting creates;
+      online search also shows waiting creates whose words match
+
+Receipt photos are the exception: a picked photo uploads at once, so the rest of an expense can
+wait offline but a new receipt photo needs a reachable instance for now.
 
 ### The app itself
 

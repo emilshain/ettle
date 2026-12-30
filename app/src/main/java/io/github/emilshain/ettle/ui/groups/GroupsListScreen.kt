@@ -104,10 +104,15 @@ import io.github.emilshain.ettle.AppContainer
 import io.github.emilshain.ettle.R
 import io.github.emilshain.ettle.data.local.ActiveParticipant
 import io.github.emilshain.ettle.data.local.AppearancePalette
+import io.github.emilshain.ettle.data.local.PendingExpense
 import io.github.emilshain.ettle.data.local.RecentGroup
 import io.github.emilshain.ettle.data.local.ThemeChoice
+import io.github.emilshain.ettle.data.model.ExpenseDetails
+import io.github.emilshain.ettle.data.model.ExpenseListItem
 import io.github.emilshain.ettle.data.model.GroupSummary
+import io.github.emilshain.ettle.data.model.Participant
 import io.github.emilshain.ettle.data.remote.SpliitApi
+import io.github.emilshain.ettle.ui.group.pendingParticipantBalanceDelta
 import io.github.emilshain.ettle.domain.DateHeading
 import io.github.emilshain.ettle.domain.Failures
 import io.github.emilshain.ettle.domain.ServerInstance
@@ -1678,8 +1683,17 @@ class GroupsListModel(
     private class GroupTotal(
         val identity: String,
         val currency: String,
+        /** The server's own answer, before waiting changes are applied. */
         val total: Int,
         val readAt: Long,
+        /** What was waiting when that answer was read. */
+        val pending: List<PendingExpense> = emptyList(),
+    )
+
+    private data class ReadTotal(
+        val groupId: String,
+        val total: GroupTotal,
+        val oldRows: Map<String, ExpenseListItem> = emptyMap(),
     )
 
     /**
@@ -1826,12 +1840,30 @@ class GroupsListModel(
         }
 
         val now = System.currentTimeMillis()
+        val pendingByGroup = container.outbox.all().groupBy { it.groupId }
+        // Old rows for waiting edits and deletes: the group's saved page often has them, and a
+        // waiting edit carries its own base row when the page does not.
+        val oldRowsByGroup = HashMap<String, Map<String, ExpenseListItem>>()
+        for ((groupId, waiting) in pendingByGroup) {
+            if (groupId !in knownIds) continue
+            if (waiting.none {
+                    it.kind == PendingExpense.Kind.UPDATE ||
+                        it.kind == PendingExpense.Kind.DELETE
+                }
+            ) {
+                continue
+            }
+            val cached = container.groupCache.load(groupId) ?: continue
+            oldRowsByGroup[groupId] = cached.expenses.associateBy { it.id }
+        }
         val stale = answered.filter { group ->
             val identity = group.activeParticipant?.participantId ?: return@filter false
             val currency = summaries[group.groupId]?.currency ?: return@filter false
             val cached = totals[group.groupId]
+            val waiting = pendingByGroup[group.groupId].orEmpty()
             force || cached == null || cached.identity != identity ||
-                cached.currency != currency || now - cached.readAt > TOTAL_TTL_MS
+                cached.currency != currency || cached.pending != waiting ||
+                now - cached.readAt > TOTAL_TTL_MS
         }
 
         if (stale.isNotEmpty()) {
@@ -1844,25 +1876,75 @@ class GroupsListModel(
                     async {
                         val participantId = group.activeParticipant?.participantId ?: return@async null
                         val currency = summaries[group.groupId]?.currency ?: return@async null
-                        val total = try {
-                            container.client(group.instanceURL ?: fallback)
-                                .call(SpliitApi.balances(group.groupId))
-                                .balances[participantId]
-                                ?.total
+                        val waiting = pendingByGroup[group.groupId].orEmpty()
+                        val client = container.client(group.instanceURL ?: fallback)
+                        val response = try {
+                            client.call(SpliitApi.balances(group.groupId))
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: Exception) {
                             null
-                        } ?: return@async null
-                        group.groupId to GroupTotal(participantId, currency, total, now)
+                        }
+                        if (response == null) {
+                            // No server answer: a saved group snapshot still gives a baseline
+                            // for waiting changes, marked old so the next refresh asks again.
+                            val snapshot = container.groupCache.load(group.groupId)
+                                ?: return@async null
+                            val cachedTotal = snapshot.balances[participantId]?.total ?: 0
+                            return@async ReadTotal(
+                                groupId = group.groupId,
+                                total = GroupTotal(participantId, currency, cachedTotal, 0L, waiting),
+                                oldRows = snapshot.expenses.associateBy { it.id },
+                            )
+                        }
+                        // A participant with no row yet is at zero, which is what a waiting
+                        // create on an empty group starts from.
+                        val total = response.balances[participantId]?.total ?: 0
+                        val knownOld = oldRowsByGroup[group.groupId].orEmpty()
+                        val extra = mutableMapOf<String, ExpenseListItem>()
+                        for (change in waiting) {
+                            if (change.kind == PendingExpense.Kind.UPDATE &&
+                                knownOld[change.key] == null &&
+                                change.baseRow(null) == null
+                            ) {
+                                val details = try {
+                                    client.call(SpliitApi.expense(group.groupId, change.key)).expense
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    null
+                                }
+                                if (details != null) extra[change.key] = details.asListRow()
+                            }
+                        }
+                        ReadTotal(
+                            groupId = group.groupId,
+                            total = GroupTotal(participantId, currency, total, now, waiting),
+                            oldRows = extra,
+                        )
                     }
                 }.awaitAll().filterNotNull()
             }
-            read.forEach { (groupId, total) -> totals[groupId] = total }
+            read.forEach { result ->
+                totals[result.groupId] = result.total
+                if (result.oldRows.isNotEmpty()) {
+                    oldRowsByGroup[result.groupId] =
+                        oldRowsByGroup[result.groupId].orEmpty() + result.oldRows
+                }
+            }
             if (stale.size == answered.size) outstandingLoading = false
         }
 
-        val known = answered.mapNotNull { group -> totals[group.groupId] }
+        val known = answered.mapNotNull { group ->
+            val cached = totals[group.groupId] ?: return@mapNotNull null
+            val waiting = pendingByGroup[group.groupId].orEmpty()
+            val total = cached.total + pendingParticipantBalanceDelta(
+                cached.identity,
+                waiting,
+                oldRowsByGroup[group.groupId].orEmpty(),
+            )
+            GroupTotal(cached.identity, cached.currency, total, cached.readAt, cached.pending)
+        }
         if (known.isEmpty()) {
             // Nothing came back and nothing is remembered: the card keeps its place at zero.
             if (outstanding == null) {
@@ -1887,3 +1969,20 @@ class GroupsListModel(
         outstandingLoading = false
     }
 }
+
+/** A server expense detail as the list row shape the shared balance rule reads. */
+private fun ExpenseDetails.asListRow(): ExpenseListItem = ExpenseListItem(
+    id = id,
+    title = title,
+    amount = amount,
+    createdAt = createdAt,
+    expenseDate = expenseDate,
+    isReimbursement = isReimbursement,
+    splitMode = splitMode,
+    recurrenceRule = recurrenceRule,
+    category = category,
+    paidBy = paidBy,
+    paidFor = paidFor.map { share ->
+        ExpenseListItem.PaidFor(Participant(share.participantId, ""), share.shares)
+    },
+)
