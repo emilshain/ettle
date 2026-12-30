@@ -414,8 +414,10 @@ fun ExpenseListTab(
                     .pressScale(addInteraction),
                 interactionSource = addInteraction,
                 shape = RoundedCornerShape(SpliitDimens.FabCorner),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                // Same roles as the home screen's ToggleFloatingActionButton in its closed
+                // state, so both add buttons wear the framework's expressive colours.
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
                 Icon(Symbols.Add, contentDescription = "Add expense")
             }
