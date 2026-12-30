@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -516,7 +517,13 @@ fun GroupsListScreen(
     ) { padding ->
         // The keyboard takes the bottom of the page: what is left is what the list and the
         // empty states are centred in, instead of being hidden behind it.
-        Column(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
+        ) {
             // Selection keeps the existing search and list layout in place.
             AnimatedVisibility(
                 visible = searching,

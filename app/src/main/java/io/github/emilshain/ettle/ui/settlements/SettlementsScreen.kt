@@ -1,5 +1,6 @@
 package io.github.emilshain.ettle.ui.settlements
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,7 +97,12 @@ fun SettlementsScreen(
             )
         },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding),
+        ) {
             when {
                 // The answer lives on the phone, and reading it takes a moment on a cold start.
                 // Until it is in hand, "say who you are" is a question that may already be
