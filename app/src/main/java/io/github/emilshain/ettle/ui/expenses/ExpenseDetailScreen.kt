@@ -43,6 +43,7 @@ import io.github.emilshain.ettle.data.model.SplitMode
 import io.github.emilshain.ettle.domain.ExpenseShares
 import io.github.emilshain.ettle.domain.MoneyFormatter
 import io.github.emilshain.ettle.domain.expenseDateLabel
+import io.github.emilshain.ettle.ui.theme.flexibleTopBarScrollBehavior
 import io.github.emilshain.ettle.ui.theme.CategoryIcons
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
 import io.github.emilshain.ettle.ui.theme.EmptyState
@@ -84,7 +85,7 @@ fun ExpenseDetailScreen(
     onDelete: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = flexibleTopBarScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),

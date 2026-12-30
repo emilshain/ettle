@@ -68,6 +68,7 @@ import io.github.emilshain.ettle.data.local.ThemeChoice
 import io.github.emilshain.ettle.data.remote.UpdateCheck
 import io.github.emilshain.ettle.domain.Donations
 import io.github.emilshain.ettle.domain.ServerInstance
+import io.github.emilshain.ettle.ui.theme.flexibleTopBarScrollBehavior
 import io.github.emilshain.ettle.ui.theme.PaletteTemplates
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitMotion
@@ -742,7 +743,7 @@ private fun SettingsScaffold(
     onBack: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = flexibleTopBarScrollBehavior()
     Scaffold(
         modifier = Modifier
             .fillMaxSize()

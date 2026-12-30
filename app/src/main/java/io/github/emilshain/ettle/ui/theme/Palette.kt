@@ -327,6 +327,8 @@ private fun ColorScheme.semanticTint(anchorHue: Double): Color {
     return Color(Hct.from(hue, chroma, tone).toInt())
 }
 
+internal val LocalReduceMotion = staticCompositionLocalOf { false }
+
 val LocalSpliitColors = staticCompositionLocalOf { BrandLight }
 
 /**
@@ -489,6 +491,10 @@ fun SpliitTheme(
         typography = Typography(),
         shapes = SpliitShapes.Material,
     ) {
-        CompositionLocalProvider(LocalSpliitColors provides brand, content = content)
+        CompositionLocalProvider(
+            LocalSpliitColors provides brand,
+            LocalReduceMotion provides reducedMotion,
+            content = content,
+        )
     }
 }

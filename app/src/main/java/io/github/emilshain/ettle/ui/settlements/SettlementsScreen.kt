@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import io.github.emilshain.ettle.data.model.Participant
 import io.github.emilshain.ettle.data.model.Reimbursement
 import io.github.emilshain.ettle.ui.group.GroupScreenModel
+import io.github.emilshain.ettle.ui.theme.flexibleTopBarScrollBehavior
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
 import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
@@ -67,7 +68,7 @@ fun SettlementsScreen(
         model.displayReimbursements.filter { it.from == identity.id || it.to == identity.id }
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = flexibleTopBarScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {

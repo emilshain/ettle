@@ -119,6 +119,7 @@ import io.github.emilshain.ettle.ui.groups.ActiveUserPickerSheet
 import io.github.emilshain.ettle.ui.groups.CurrencyPickerDialog
 import io.github.emilshain.ettle.ui.search.ExpenseSearchTab
 import io.github.emilshain.ettle.ui.settlements.SettlementsScreen
+import io.github.emilshain.ettle.ui.theme.flexibleTopBarScrollBehavior
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
 import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
@@ -1526,7 +1527,7 @@ private fun EditGroupScreen(
     onBack: () -> Unit,
     onIdentify: () -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = flexibleTopBarScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
