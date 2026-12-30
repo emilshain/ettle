@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -683,12 +684,14 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
         )
     }
 
-    // The Scaffold puts its button 16dp off the edges; 4 more on both sides lands it at the
-    // same 20dp the expense page's add button keeps, so the two sit in the same place on screen
-    // and the thumb finds them at the same reach.
+    // FloatingActionButtonMenu keeps its own 16dp inset around the button, and the Scaffold's
+    // slot adds another 16dp. Offsetting the slot by one inset cancels that extra space, so the
+    // button keeps the 16dp Material 3 Expressive margin the expense page's add button keeps.
     Box(
-        modifier = Modifier.padding(end = 4.dp, bottom = 4.dp),
-        contentAlignment = Alignment.BottomEnd,
+        modifier = Modifier.offset(
+            x = SpliitDimens.ScreenGutter,
+            y = SpliitDimens.ScreenGutter,
+        ),
     ) {
         FloatingActionButtonMenu(
             expanded = open,

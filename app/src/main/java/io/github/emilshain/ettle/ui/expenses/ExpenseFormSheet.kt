@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,7 @@ import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ButtonGroupScope
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -45,6 +47,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
@@ -884,16 +888,27 @@ fun ExpenseFormSheet(
                     }
                 }
 
+                val splitModeShapes = SplitMode.entries.mapIndexed { index, _ ->
+                    when {
+                        index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        index == SplitMode.entries.lastIndex ->
+                            ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                }
                 ButtonGroup(
                     overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        ButtonGroupDefaults.ConnectedSpaceBetween,
+                    ),
                 ) {
-                    SplitMode.entries.forEach { mode ->
-                        toggleableItem(
+                    SplitMode.entries.forEachIndexed { index, mode ->
+                        splitModeItem(
+                            mode = mode,
                             checked = draft.splitMode == mode,
-                            label = mode.label,
-                            onCheckedChange = { draft = draft.copy(splitMode = mode) },
-                            weight = 1f,
+                            shapes = splitModeShapes[index],
+                            onSelect = { draft = draft.copy(splitMode = mode) },
                         )
                     }
                 }
@@ -1319,6 +1334,7 @@ private fun ParticipantRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = participant.isIncluded, onCheckedChange = null)
+        Spacer(Modifier.width(SpliitDimens.Space100))
 
         Column(
             modifier = Modifier.weight(1f),
@@ -1363,6 +1379,38 @@ private fun ParticipantRow(
         }
     }
     }
+}
+
+private fun ButtonGroupScope.splitModeItem(
+    mode: SplitMode,
+    checked: Boolean,
+    shapes: ToggleButtonShapes,
+    onSelect: () -> Unit,
+) {
+    val itemModifier = Modifier.weight(1f)
+    customItem(
+        buttonGroupContent = {
+            ToggleButton(
+                checked = checked,
+                onCheckedChange = { onSelect() },
+                modifier = itemModifier,
+                shapes = shapes,
+                contentPadding = PaddingValues(horizontal = SpliitDimens.Space100),
+            ) {
+                Text(mode.label, maxLines = 1, softWrap = false)
+            }
+        },
+        menuContent = { state ->
+            ExpressiveMenuItem(
+                text = mode.label,
+                selected = checked,
+                onClick = {
+                    state.dismiss()
+                    onSelect()
+                },
+            )
+        },
+    )
 }
 
 private fun typedFieldVisible(participant: ParticipantShare, splitMode: SplitMode): Boolean =

@@ -401,13 +401,13 @@ fun ExpenseListTab(
                 fadeOut(SpliitMotion.effectsFast()),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                // The same thumb's gap the home screen's button keeps: there is no dock under it
-                // to clear any more.
-                .padding(end = 20.dp, bottom = 20.dp),
+                // Material 3 Expressive keeps a button 16dp from the page edges, the same
+                // margin the home screen's add button keeps.
+                .padding(end = SpliitDimens.ScreenGutter, bottom = SpliitDimens.ScreenGutter),
         ) {
             FloatingActionButton(
                 onClick = onAdd,
-                // The M3 Expressive shadow, and the same 20dp the home page's add button keeps
+                // The M3 Expressive shadow, and the same 16dp margin the home add button keeps
                 // from the edges of its page.
                 modifier = Modifier
                     .m3eShadow(RoundedCornerShape(SpliitDimens.FabCorner))
