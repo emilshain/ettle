@@ -65,6 +65,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -74,6 +76,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -665,9 +668,16 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
                     checked = open,
                     onCheckedChange = { open = it },
                 ) {
+                    val checkedProgress = checkedProgress
+                    val imageVector by remember {
+                        derivedStateOf {
+                            if (checkedProgress > 0.5f) Symbols.Close else Symbols.Add
+                        }
+                    }
                     Icon(
-                        imageVector = if (open) Symbols.Close else Symbols.Add,
+                        imageVector = imageVector,
                         contentDescription = if (open) "Close" else "Add group",
+                        modifier = Modifier.animateIcon(checkedProgress = { checkedProgress }),
                     )
                 }
             },
