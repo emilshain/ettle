@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -29,6 +28,7 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ButtonGroupScope
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -81,7 +81,6 @@ import io.github.emilshain.ettle.ui.theme.SpliitMotion
 import io.github.emilshain.ettle.ui.theme.SpliitType
 import io.github.emilshain.ettle.ui.theme.Symbols
 import io.github.emilshain.ettle.ui.theme.stackedCardPadding
-import io.github.emilshain.ettle.ui.theme.stackedCardShape
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -254,44 +253,55 @@ private fun TotalsContent(
             // the bar measured against the group's own total so the rows compare down the page.
             val people = model.participantTotals
             if (people.isNotEmpty()) {
-                item(key = "participants-header") { SectionHeader("By participant") }
-                itemsIndexed(
-                    items = people,
-                    key = { _, total -> "participant-${total.participant.id}" },
-                ) { index, total ->
-                    TotalsCard(
-                        shape = stackedCardShape(first = index == 0, last = index == people.lastIndex),
-                        first = index == 0,
-                    ) {
-                        ParticipantRow(
-                            total = total,
-                            groupTotal = stats.totalGroupSpendings,
-                            formatter = model.moneyFormatter,
-                        )
+                item(key = "participants") {
+                    Column {
+                        SectionHeader("By participant")
+                        TotalsCard(shape = RoundedCornerShape(SpliitDimens.CardCorner)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                people.forEachIndexed { index, total ->
+                                    if (index > 0) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    }
+                                    ParticipantRow(
+                                        total = total,
+                                        groupTotal = stats.totalGroupSpendings,
+                                        formatter = model.moneyFormatter,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
 
             if (model.categorySpendingReconciles) {
-                item(key = "categories-header") { SectionHeader("By category") }
-                // The categories are one stack: shared sides take the small corner, the ends
-                // take the card's own.
-                itemsIndexed(
-                    items = model.categorySpending,
-                    key = { _, spending -> "category-${spending.categoryId}" },
-                ) { index, spending ->
-                    TotalsCard(
-                        shape = stackedCardShape(
-                            first = index == 0,
-                            last = index == model.categorySpending.lastIndex,
-                        ),
-                        first = index == 0,
-                    ) {
-                        CategoryRow(
-                            spending = spending,
-                            groupTotal = stats.totalGroupSpendings,
-                            formatter = model.moneyFormatter,
-                        )
+                item(key = "categories") {
+                    Column {
+                        SectionHeader("By category")
+                        TotalsCard(shape = RoundedCornerShape(SpliitDimens.CardCorner)) {
+                            if (model.categorySpending.isEmpty()) {
+                                Text(
+                                    text = "No spending yet.",
+                                    style = SpliitType.Secondary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    model.categorySpending.forEachIndexed { index, spending ->
+                                        if (index > 0) {
+                                            HorizontalDivider(
+                                                color = MaterialTheme.colorScheme.outlineVariant,
+                                            )
+                                        }
+                                        CategoryRow(
+                                            spending = spending,
+                                            groupTotal = stats.totalGroupSpendings,
+                                            formatter = model.moneyFormatter,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             } else if (model.isLoadingCategorySpending) {
@@ -299,23 +309,30 @@ private fun TotalsContent(
                 // so it can land after the three figures above, and a section appearing
                 // unannounced moves the page under a thumb already on it.
                 item(key = "categories-loading") {
-                    SectionHeader("By category")
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    Column {
+                        SectionHeader("By category")
+                        TotalsCard(shape = RoundedCornerShape(SpliitDimens.CardCorner)) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                            }
+                        }
                     }
                 }
             } else if (model.categorySpendingFailure != null) {
                 item(key = "categories-failure") {
-                    SectionHeader("By category")
-                    Text(
-                        text = model.categorySpendingFailure.orEmpty(),
-                        style = SpliitType.Secondary,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                    )
+                    Column {
+                        SectionHeader("By category")
+                        TotalsCard(shape = RoundedCornerShape(SpliitDimens.CardCorner)) {
+                            Text(
+                                text = model.categorySpendingFailure.orEmpty(),
+                                style = SpliitType.Secondary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
 

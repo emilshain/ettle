@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -19,12 +21,14 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +55,8 @@ import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenu
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenuItem
+import io.github.emilshain.ettle.ui.theme.Money
+import io.github.emilshain.ettle.ui.theme.MoneySize
 import io.github.emilshain.ettle.ui.theme.Monogram
 import io.github.emilshain.ettle.ui.theme.MonogramPalette
 import io.github.emilshain.ettle.ui.theme.SkeletonCard
@@ -60,7 +66,6 @@ import io.github.emilshain.ettle.ui.theme.SpliitDimens
 import io.github.emilshain.ettle.ui.theme.SpliitType
 import io.github.emilshain.ettle.ui.theme.Symbols
 import io.github.emilshain.ettle.ui.theme.TornReceiptShape
-import io.github.emilshain.ettle.ui.theme.stackedCardShape
 import java.util.Locale
 
 /**
@@ -171,6 +176,7 @@ fun ExpenseDetailScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Receipt(
     expense: ExpenseDetails,
@@ -184,6 +190,12 @@ private fun Receipt(
         ExpenseShares.shares(expense.id, expense.amount, expense.splitMode, expense.paidFor)
     }
     val payerPosition = participants.indexOfFirst { it.id == expense.paidBy.id }.coerceAtLeast(0)
+    val payable = actorId?.let { shares[it] }?.let { formatter.string(it) } ?: "—"
+    val participantLabel = when (expense.paidFor.size) {
+        0 -> "No participants"
+        1 -> "1 participant"
+        else -> "${expense.paidFor.size} participants"
+    }
     var preview by remember(expense.id) { mutableStateOf<ExpenseDocument?>(null) }
     val origins = remember(expense.id) { ReceiptOrigins() }
 
@@ -201,95 +213,154 @@ private fun Receipt(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column {
-                Column(modifier = Modifier.padding(SpliitDimens.CardPadding)) {
-                    Text(
-                        text = expense.title,
-                        style = SpliitType.Title,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                Column(
+                    modifier = Modifier.padding(SpliitDimens.CardPadding),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.size(4.dp))
-                    Text(
-                        text = expenseDateLabel(expense.expenseDate),
-                        style = SpliitType.Secondary,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 18.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Overline("Paid by")
-                            Spacer(Modifier.size(8.dp))
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(60.dp),
+                            shape = MaterialShapes.Cookie9Sided.toShape(),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = CategoryIcons.icon(expense.category),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = expense.title,
+                                style = SpliitType.Title,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Monogram(
-                                    name = expense.paidBy.name,
-                                    colorIndex = MonogramPalette.indexAtPosition(payerPosition),
-                                    size = 28.dp,
-                                )
                                 Text(
-                                    text = expense.paidBy.name,
-                                    style = SpliitType.RowTitle,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    text = expenseDateLabel(expense.expenseDate),
+                                    style = SpliitType.Secondary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if (expense.isReimbursement) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                    ) {
+                                        Text(
+                                            text = "Reimbursement",
+                                            style = SpliitType.Overline,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(
+                                                horizontal = 8.dp,
+                                                vertical = 2.dp,
+                                            ),
+                                        )
+                                    }
+                                }
                             }
                         }
-                        Column(horizontalAlignment = Alignment.End) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Overline("Total amount")
-                            Spacer(Modifier.size(6.dp))
-                            Text(
-                                text = formatter.string(expense.amount),
-                                style = SpliitType.Title,
+                            Money(
+                                value = formatter.string(expense.amount),
+                                size = MoneySize.HERO,
                             )
                         }
                     }
 
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 18.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Overline("Split type")
-                            Spacer(Modifier.size(8.dp))
-                            Chip(text = splitLabel(expense.splitMode))
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Overline("Category")
-                            Spacer(Modifier.size(8.dp))
-                            Chip(
-                                text = expense.category?.name ?: "Uncategorised",
-                                icon = CategoryIcons.icon(expense.category),
-                            )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            ReceiptDetailRow(label = "Paid by") {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Monogram(
+                                        name = expense.paidBy.name,
+                                        colorIndex = MonogramPalette.indexAtPosition(payerPosition),
+                                        size = 28.dp,
+                                    )
+                                    Text(
+                                        text = expense.paidBy.name,
+                                        style = SpliitType.RowTitle,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            ReceiptDetailRow(label = "Split") {
+                                ReceiptPill(text = splitLabel(expense.splitMode))
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            ReceiptDetailRow(label = "Category") {
+                                ReceiptPill(
+                                    text = expense.category?.name ?: "Uncategorised",
+                                    icon = CategoryIcons.icon(expense.category),
+                                )
+                            }
                         }
                     }
 
                     if (expense.documents.isNotEmpty()) {
-                        Spacer(Modifier.size(16.dp))
-                        ReceiptStrip(
-                            documents = expense.documents,
-                            onOpen = { preview = it },
-                            origins = origins,
-                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Overline("Attachments")
+                            ReceiptStrip(
+                                documents = expense.documents,
+                                onOpen = { preview = it },
+                                origins = origins,
+                            )
+                        }
                     }
 
                     expense.notes?.takeIf { it.isNotBlank() }?.let { notes ->
-                        Spacer(Modifier.size(16.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Spacer(Modifier.size(12.dp))
-                        Text(text = notes, style = SpliitType.Secondary)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Overline("Note")
+                                Text(
+                                    text = notes,
+                                    style = SpliitType.Secondary,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -300,95 +371,120 @@ private fun Receipt(
                     modifier = Modifier
                         .fillMaxWidth()
                         // Extra at the foot: the tear cuts into the card below this row.
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
                 ) {
-                    Text(
-                        text = "Payable",
-                        style = SpliitType.RowTitle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = actorId?.let { shares[it] }?.let { formatter.string(it) } ?: "—",
-                        style = SpliitType.Title,
-                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Payable",
+                                style = SpliitType.RowTitle,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = payable,
+                                style = SpliitType.Title,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(SpliitDimens.Space0)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SpliitDimens.Space100)) {
             Row(
-                modifier = Modifier.padding(
-                    start = 4.dp,
-                    top = 4.dp,
-                    // The heading is not part of the stack below it: its own space is what keeps
-                    // it a caption on the list rather than the first card's top edge.
-                    bottom = SpliitDimens.Space100,
-                ),
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     Symbols.People,
-                    contentDescription = "Participants",
+                    contentDescription = null,
                     modifier = Modifier.size(14.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = expense.paidFor.size.toString(),
+                    text = participantLabel,
                     style = SpliitType.SectionHeader,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            expense.paidFor.forEachIndexed { index, share ->
-                val participant = participants.firstOrNull { it.id == share.participantId }
-                val name = participant?.name ?: "Someone"
-                val position = participants.indexOfFirst { it.id == share.participantId }
-                    .coerceAtLeast(0)
-
-                // One stack, like every other list of cards in the app: the people named on the
-                // receipt share small corners with their neighbours and take the large one at the
-                // two ends, so they read as one list of who pays what rather than as a handful of
-                // tiles that happen to have the same size.
+            if (expense.paidFor.isNotEmpty()) {
                 Surface(
                     onClick = onEdit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = if (index == 0) SpliitDimens.Space0 else SpliitDimens.CardGap),
-                    shape = stackedCardShape(
-                        first = index == 0,
-                        last = index == expense.paidFor.lastIndex,
-                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(SpliitDimens.CardCorner),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = SpliitDimens.RowPaddingHorizontal,
-                                vertical = SpliitDimens.RowPaddingVertical,
-                            ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Monogram(
-                            name = name,
-                            colorIndex = MonogramPalette.indexAtPosition(position),
-                            size = 36.dp,
-                        )
-                        Text(
-                            text = if (share.participantId == actorId) "$name (You)" else name,
-                            style = SpliitType.RowTitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = formatter.string(shares[share.participantId] ?: 0),
-                            style = SpliitType.RowTitle,
-                        )
+                    Column {
+                        expense.paidFor.forEachIndexed { index, share ->
+                            val participant = participants.firstOrNull {
+                                it.id == share.participantId
+                            }
+                            val name = participant?.name ?: "Someone"
+                            val position = participants.indexOfFirst {
+                                it.id == share.participantId
+                            }.coerceAtLeast(0)
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(
+                                        horizontal = SpliitDimens.RowPaddingHorizontal,
+                                    ),
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = SpliitDimens.RowPaddingHorizontal,
+                                        vertical = SpliitDimens.RowPaddingVertical,
+                                    ),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Monogram(
+                                    name = name,
+                                    colorIndex = MonogramPalette.indexAtPosition(position),
+                                    size = 38.dp,
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = if (share.participantId == actorId) {
+                                            "$name (You)"
+                                        } else {
+                                            name
+                                        },
+                                        style = SpliitType.RowTitle,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "Share",
+                                        style = SpliitType.Secondary,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    text = formatter.string(shares[share.participantId] ?: 0),
+                                    style = SpliitType.RowTitle,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -418,13 +514,38 @@ private fun Overline(text: String) {
 }
 
 @Composable
-private fun Chip(text: String, icon: ImageVector? = null) {
+private fun ReceiptDetailRow(
+    label: String,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = SpliitType.Secondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(72.dp),
+        )
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun ReceiptPill(text: String, icon: ImageVector? = null) {
     Surface(
-        shape = RoundedCornerShape(SpliitDimens.ChipCorner),
-        color = MaterialTheme.colorScheme.outlineVariant,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
