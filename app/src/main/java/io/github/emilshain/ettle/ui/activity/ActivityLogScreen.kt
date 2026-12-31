@@ -307,7 +307,7 @@ private fun ActivitySkeleton(topInset: Dp = 0.dp) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = topInset + 8.dp),
+            .padding(start = 16.dp, end = 16.dp, top = topInset),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SkeletonSection()

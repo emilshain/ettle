@@ -1,12 +1,6 @@
 package io.github.emilshain.ettle.ui.balances
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,10 +25,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -51,7 +41,6 @@ import io.github.emilshain.ettle.ui.group.GroupScreenModel
 import io.github.emilshain.ettle.ui.theme.EmptyArtShape
 import io.github.emilshain.ettle.ui.theme.EmptyState
 import io.github.emilshain.ettle.ui.theme.EmptyStateArt
-import io.github.emilshain.ettle.ui.theme.ExpandChevron
 import io.github.emilshain.ettle.ui.theme.LocalSpliitColors
 import io.github.emilshain.ettle.ui.theme.Money
 import io.github.emilshain.ettle.ui.theme.MoneySign
@@ -61,7 +50,6 @@ import io.github.emilshain.ettle.ui.theme.SkeletonCard
 import io.github.emilshain.ettle.ui.theme.SkeletonRow
 import io.github.emilshain.ettle.ui.theme.SkeletonSection
 import io.github.emilshain.ettle.ui.theme.SpliitDimens
-import io.github.emilshain.ettle.ui.theme.SpliitMotion
 import io.github.emilshain.ettle.ui.theme.SpliitType
 import io.github.emilshain.ettle.ui.theme.Symbols
 import io.github.emilshain.ettle.ui.theme.stackedCardPadding
@@ -131,7 +119,6 @@ private fun BalancesContent(
     topInset: Dp = 0.dp,
 ) {
     val largest = maxOf(model.displayBalances.values.maxOfOrNull { abs(it.total) } ?: 0, 1)
-    var suggestedOpen by remember { mutableStateOf(false) }
 
     LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -169,11 +156,8 @@ private fun BalancesContent(
         // start where the button ends.
         item(key = "suggested") {
             SuggestedPaymentsCard(
-                expanded = suggestedOpen,
                 remaining = model.displayReimbursements.size,
-                onToggle = { suggestedOpen = !suggestedOpen },
                 model = model,
-                group = group,
                 onSettle = onSettle,
             )
         }
@@ -186,17 +170,14 @@ private fun BalancesContent(
 /**
  * "Suggested payments" and the payments it suggests, in one card.
  *
- * The header is the card's first row and the payments are its body, so opening it grows the card
- * instead of appending cards that merely sit near it. The rows inside take the card's own width
- * minus a small inset, which is the grouped-list shape the sections above already use.
+ * The suggestions are always shown: they are the answer to the balances above, not an extra
+ * section to unfold. The rows inside take the card's own width minus a small inset, which is
+ * the grouped-list shape the sections above already use.
  */
 @Composable
 private fun SuggestedPaymentsCard(
-    expanded: Boolean,
     remaining: Int,
-    onToggle: () -> Unit,
     model: GroupScreenModel,
-    group: Group,
     onSettle: (Reimbursement) -> Unit,
 ) {
     Surface(
@@ -210,71 +191,57 @@ private fun SuggestedPaymentsCard(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggle)
                     .padding(
                         horizontal = SpliitDimens.CardPadding,
                         vertical = SpliitDimens.RowPaddingVertical,
                     ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Suggested payments", style = SpliitType.RowTitle)
-                    Text(
-                        text = if (remaining == 0) {
-                            "Nothing left to pay"
-                        } else if (remaining == 1) {
-                            "1 payment would settle everyone"
-                        } else {
-                            "$remaining payments would settle everyone"
-                        },
-                        style = SpliitType.Secondary,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                ExpandChevron(expanded = expanded)
+                Text("Suggested payments", style = SpliitType.RowTitle)
+                Text(
+                    text = if (remaining == 0) {
+                        "Nothing left to pay"
+                    } else if (remaining == 1) {
+                        "1 payment would settle everyone"
+                    } else {
+                        "$remaining payments would settle everyone"
+                    },
+                    style = SpliitType.Secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically(SpliitMotion.spatialDefault()) +
-                    fadeIn(SpliitMotion.effectsDefault()),
-                exit = shrinkVertically(SpliitMotion.spatialDefault()) +
-                    fadeOut(SpliitMotion.effectsFast()),
+            Column(
+                modifier = Modifier
+                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(SpliitDimens.CardGap),
             ) {
-                Column(
-                    modifier = Modifier
-                        .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(SpliitDimens.CardGap),
-                ) {
-                    if (model.displayReimbursements.isEmpty()) {
-                        Text(
-                            text = "Everyone is settled up.",
-                            style = SpliitType.Secondary,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                        )
-                    }
-                    model.displayReimbursements.forEachIndexed { index, reimbursement ->
-                        ReimbursementCard(
-                            reimbursement = reimbursement,
-                            from = model.participant(reimbursement.from),
-                            fromPosition = model.participantPosition(reimbursement.from),
-                            to = model.participant(reimbursement.to),
-                            toPosition = model.participantPosition(reimbursement.to),
-                            amount = model.moneyFormatter.string(reimbursement.amount),
-                            shape = stackedCardShape(
-                                first = index == 0,
-                                last = index == model.displayReimbursements.lastIndex,
-                            ),
+                if (model.displayReimbursements.isEmpty()) {
+                    Text(
+                        text = "Everyone is settled up.",
+                        style = SpliitType.Secondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
+                model.displayReimbursements.forEachIndexed { index, reimbursement ->
+                    ReimbursementCard(
+                        reimbursement = reimbursement,
+                        from = model.participant(reimbursement.from),
+                        fromPosition = model.participantPosition(reimbursement.from),
+                        to = model.participant(reimbursement.to),
+                        toPosition = model.participantPosition(reimbursement.to),
+                        amount = model.moneyFormatter.string(reimbursement.amount),
+                        shape = stackedCardShape(
                             first = index == 0,
-                            horizontalPadding = 0.dp,
-                            onSettle = { onSettle(reimbursement) },
-                        )
-                    }
+                            last = index == model.displayReimbursements.lastIndex,
+                        ),
+                        first = index == 0,
+                        horizontalPadding = 0.dp,
+                        onSettle = { onSettle(reimbursement) },
+                    )
                 }
             }
         }
@@ -730,7 +697,7 @@ private fun BalancesSkeleton(topInset: Dp = 0.dp) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = topInset + 8.dp),
+            .padding(start = 16.dp, end = 16.dp, top = topInset),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SkeletonCard(height = 132.dp, shape = RoundedCornerShape(SpliitDimens.CardCorner))

@@ -98,6 +98,7 @@ fun ExpenseListTab(
     onVisibleExpenses: (List<String>) -> Unit = {},
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
+    onOpenSettlements: () -> Unit = {},
     onSearch: () -> Unit,
     /** What a selection is searching for, when the field is the list's own rather than a page. */
     query: String = "",
@@ -205,7 +206,7 @@ fun ExpenseListTab(
                                 exit = shrinkVertically(SpliitMotion.spatialFast()) +
                                     fadeOut(SpliitMotion.effectsFast()),
                             ) {
-                                BalanceSummaryCard(model = model)
+                                BalanceSummaryCard(model = model, onClick = onOpenSettlements)
                             }
                         }
 
@@ -598,7 +599,7 @@ private fun ExpensesToolbar(
  * about a stranger, and the balances tab is where the whole picture lives.
  */
 @Composable
-private fun BalanceSummaryCard(model: GroupScreenModel) {
+private fun BalanceSummaryCard(model: GroupScreenModel, onClick: () -> Unit) {
     val actor = model.actorId ?: return
     val balance = model.displayBalances[actor]?.total ?: return
     val participants = model.group?.participants.orEmpty()
@@ -615,6 +616,7 @@ private fun BalanceSummaryCard(model: GroupScreenModel) {
     }
 
     Surface(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SpliitDimens.ScreenGutter, vertical = 8.dp),
@@ -684,7 +686,7 @@ private const val SHOWN_PARTICIPANTS = 6
 private fun ExpenseListSkeleton(topInset: Dp = 0.dp) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = topInset + 60.dp),
+        contentPadding = PaddingValues(top = topInset),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item {

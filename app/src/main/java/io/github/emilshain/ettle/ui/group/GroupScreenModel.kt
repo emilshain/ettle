@@ -501,6 +501,9 @@ class GroupScreenModel(
     var categorySpendingFailure by mutableStateOf<String?>(null)
         internal set
 
+    var monthlySpending by mutableStateOf(io.github.emilshain.ettle.domain.MonthlySpending())
+        internal set
+
     internal var didLoadCategorySpending by mutableStateOf(false)
 
     /** Who paid what, summed over every page the sweep walked. Null until it has. */

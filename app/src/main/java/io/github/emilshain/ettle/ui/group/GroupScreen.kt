@@ -1006,6 +1006,9 @@ fun GroupScreen(
                                                 sheet = createPresentation(group, model, stored)
                                             },
                                             onEdit = openDetail,
+                                            onOpenSettlements = {
+                                                destination = GroupDestination.SETTLEMENTS
+                                            },
                                             // While rows are picked, the field belongs to
                                             // this list; the page is only opened from a list
                                             // that is not in the middle of a selection.
@@ -1933,7 +1936,7 @@ private fun GroupPageSkeleton(topInset: Dp = 0.dp) {
             .padding(
                 start = 16.dp,
                 end = 16.dp,
-                top = topInset + 20.dp,
+                top = topInset,
             ),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

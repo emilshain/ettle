@@ -317,6 +317,7 @@ suspend fun GroupScreenModel.persistSnapshot() {
             stats = statsBase,
             statsParticipantId = statsBaseParticipantId,
             categorySpending = categorySpending,
+            monthlySpending = monthlySpending,
             details = keptDetails,
         ),
     )
@@ -345,11 +346,16 @@ suspend fun GroupScreenModel.restoreSnapshot(snapshot: CachedGroup) {
     }
     if (snapshot.categorySpending.isNotEmpty()) {
         categorySpending = snapshot.categorySpending
-        didLoadCategorySpending = true
+        // Caches written before the monthly chart have no months; let the sweep fill both.
+        if (snapshot.monthlySpending.months.isNotEmpty()) {
+            monthlySpending = snapshot.monthlySpending
+            didLoadCategorySpending = true
+        }
     }
     if (pendingExpenses.isNotEmpty()) {
         // The saved breakdown is the server's; waiting changes still have to show in it.
         categorySpending = io.github.emilshain.ettle.domain.CategorySpending.breakdownOf(displayExpenses)
+        monthlySpending = io.github.emilshain.ettle.domain.MonthlySpending.breakdownOf(displayExpenses)
     }
     nextCursor = snapshot.nextCursor
     hasMoreExpenses = false

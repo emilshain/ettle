@@ -76,8 +76,7 @@ class BalancesTabTest {
         }
 
         compose.onNodeWithText("You owe").assertIsDisplayed()
-        // The payments start folded away; open them to read the suggestion.
-        compose.onNodeWithText("Suggested payments").performClick()
+        // Suggested payments are always shown, with no fold to open.
         // The hero amount and the suggested payment are the same €25.00.
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodesWithText("€25.00").fetchSemanticsNodes().size >= 2
@@ -146,7 +145,6 @@ class BalancesTabTest {
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodesWithText("€10.00").fetchSemanticsNodes().size >= 2
         }
-        compose.onNodeWithText("Suggested payments").performClick()
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodesWithText("Ana owes Bruno").fetchSemanticsNodes().isNotEmpty()
         }

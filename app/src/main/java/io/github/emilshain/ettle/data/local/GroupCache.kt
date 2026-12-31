@@ -188,6 +188,9 @@ data class CachedGroup(
     val statsParticipantId: String? = null,
     /** The category breakdown as last folded. */
     val categorySpending: List<CategorySpending> = emptyList(),
+    /** The monthly spending chart as last folded. */
+    val monthlySpending: io.github.emilshain.ettle.domain.MonthlySpending =
+        io.github.emilshain.ettle.domain.MonthlySpending(),
     /** Expenses whose detail has been opened, so their pages open without a network too. */
     val details: Map<String, ExpenseDetails> = emptyMap(),
 )

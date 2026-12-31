@@ -14,6 +14,7 @@ import io.github.emilshain.ettle.data.remote.groupStats
 import io.github.emilshain.ettle.domain.CategorySpending
 import io.github.emilshain.ettle.domain.ExpenseShares
 import io.github.emilshain.ettle.domain.Failures
+import io.github.emilshain.ettle.domain.MonthlySpending
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -252,17 +253,20 @@ suspend fun GroupScreenModel.refreshCategorySpending() {
     // lands. The section only draws once it reconciles with the group total either way.
     if (categorySpending.isEmpty()) {
         categorySpending = CategorySpending.breakdownOf(displayExpenses)
+        monthlySpending = MonthlySpending.breakdownOf(displayExpenses)
     }
 
     // Offline the sweep is the same fold over what is already on hand.
     if (isOffline) {
         categorySpending = CategorySpending.breakdownOf(displayExpenses)
+        monthlySpending = MonthlySpending.breakdownOf(displayExpenses)
         didLoadCategorySpending = true
         isLoadingCategorySpending = false
         return
     }
 
     val fold = CategorySpending.Fold()
+    val monthlyFold = MonthlySpending.Fold()
     val paid = HashMap<String, Int>()
     val share = HashMap<String, Int>()
     fun accumulate(expenses: List<ExpenseListItem>, sign: Int = 1) {
@@ -286,6 +290,7 @@ suspend fun GroupScreenModel.refreshCategorySpending() {
                 SpliitApi.expenses(groupId, cursor = cursor, limit = GroupScreenModel.CATEGORY_PAGE_SIZE),
             )
             fold.add(response.expenses)
+            monthlyFold.add(response.expenses)
             accumulate(response.expenses)
             for (expense in response.expenses) {
                 if (expense.id in pendingKeys) oldRows[expense.id] = expense
@@ -298,6 +303,7 @@ suspend fun GroupScreenModel.refreshCategorySpending() {
                 PendingExpense.Kind.CREATE -> {
                     val row = pending.toRow(group)
                     fold.add(listOf(row))
+                    monthlyFold.add(listOf(row))
                     accumulate(listOf(row))
                 }
 
@@ -305,8 +311,10 @@ suspend fun GroupScreenModel.refreshCategorySpending() {
                     val old = oldRows[pending.key] ?: pending.baseRow(group) ?: continue
                     val updated = pending.applyTo(old, group)
                     fold.subtract(listOf(old))
+                    monthlyFold.subtract(listOf(old))
                     accumulate(listOf(old), -1)
                     fold.add(listOf(updated))
+                    monthlyFold.add(listOf(updated))
                     accumulate(listOf(updated))
                 }
 
@@ -314,12 +322,14 @@ suspend fun GroupScreenModel.refreshCategorySpending() {
                     val old = oldRows[pending.key] ?: pending.baseRow(group)
                         ?: pending.toRow(group)
                     fold.subtract(listOf(old))
+                    monthlyFold.subtract(listOf(old))
                     accumulate(listOf(old), -1)
                 }
             }
         }
         participantSums = ParticipantSums(paid, share)
         categorySpending = fold.breakdown
+        monthlySpending = monthlyFold.spending
         didLoadCategorySpending = true
     } catch (error: CancellationException) {
         // A cancelled sweep is not a failed one, but leaving it mid-flight would leave the
@@ -335,6 +345,7 @@ suspend fun GroupScreenModel.refreshCategorySpending() {
             isOffline = true
             participantSums = null
             categorySpending = CategorySpending.breakdownOf(displayExpenses)
+            monthlySpending = MonthlySpending.breakdownOf(displayExpenses)
             didLoadCategorySpending = true
             categorySpendingFailure = null
         } else {

@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -43,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -101,6 +104,7 @@ import io.github.emilshain.ettle.domain.PayerPartLedger
 import io.github.emilshain.ettle.domain.PayerPayment
 import io.github.emilshain.ettle.domain.ReceiptPhotos
 import io.github.emilshain.ettle.domain.dateLabel
+import io.github.emilshain.ettle.ui.theme.CategoryIcons
 import io.github.emilshain.ettle.ui.theme.ExpandChevron
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenu
 import io.github.emilshain.ettle.ui.theme.ExpressiveMenuItem
@@ -188,6 +192,12 @@ fun ExpenseFormSheet(
     // Save again sends what is left instead of the whole bill a second time.
     val ledger = remember(group.id, editing?.id) { PayerPartLedger(expenseId) }
     val shares = if (draft.showsShareAmounts) draft.shareAmounts(expenseId) else null
+    // The category a settlement is filed under. The server's own list names it Payment;
+    // the id keeps a settlement valid even before the categories arrive.
+    val paymentCategory = remember(categories) {
+        categories.firstOrNull { it.name.equals("Payment", ignoreCase = true) }
+            ?: ExpenseCategory(id = 1, grouping = "Uncategorized", name = "Payment")
+    }
     val amountTextStyle = amountStyle(MaterialTheme.colorScheme.onSurface)
     val amountHintStyle = amountStyle(MaterialTheme.colorScheme.onSurfaceVariant)
     // The figure is written the way this region writes numbers: grouped, with its own separators.
@@ -714,37 +724,56 @@ fun ExpenseFormSheet(
                         // expense per payer, the split scaled down to each. Editing works the
                         // same way — the expense already on the server becomes the first payer's
                         // part, and the other payers are added beside it.
-                        ExpressiveMenuItem(
-                            text = "Multiple payers…",
-                            selected = draft.isMultiPayer,
-                            onClick = {
-                                payerMenuOpen = false
-                                if (draft.payerPayments.isEmpty()) {
-                                    draft = draft.copy(
-                                        payerPayments = group.participants.map { participant ->
-                                            PayerPayment(
-                                                participantId = participant.id,
-                                                amountText = if (participant.id == draft.paidById) {
-                                                    draft.amountText
-                                                } else {
-                                                    ""
-                                                },
-                                            )
-                                        },
-                                    )
-                                }
-                            },
-                        )
+                        if (!draft.isReimbursement) {
+                            ExpressiveMenuItem(
+                                text = "Multiple payers…",
+                                selected = draft.isMultiPayer,
+                                onClick = {
+                                    payerMenuOpen = false
+                                    if (draft.payerPayments.isEmpty()) {
+                                        draft = draft.copy(
+                                            payerPayments = group.participants.map { participant ->
+                                                PayerPayment(
+                                                    participantId = participant.id,
+                                                    amountText = if (participant.id == draft.paidById) {
+                                                        draft.amountText
+                                                    } else {
+                                                        ""
+                                                    },
+                                                )
+                                            },
+                                        )
+                                    }
+                                },
+                            )
+                        }
                         group.participants.forEach { participant ->
                             ExpressiveMenuItem(
                                 text = participant.name,
                                 selected = !draft.isMultiPayer && participant.id == draft.paidById,
                                 onClick = {
                                     payerMenuOpen = false
-                                    draft = draft.copy(
+                                    val next = draft.copy(
                                         paidById = participant.id,
                                         payerPayments = emptyList(),
                                     )
+                                    // A reimbursement always has somebody else to pay back.
+                                    val needsRecipient = next.isReimbursement &&
+                                        next.includedParticipants.none { it.id != participant.id }
+                                    val recipient = if (needsRecipient) {
+                                        next.participants.firstOrNull { it.id != participant.id }
+                                    } else {
+                                        null
+                                    }
+                                    draft = if (recipient != null) {
+                                        next.copy(
+                                            participants = next.participants.map {
+                                                it.copy(isIncluded = it.id == recipient.id)
+                                            },
+                                        )
+                                    } else {
+                                        next
+                                    }
                                 },
                             )
                         }
@@ -802,11 +831,19 @@ fun ExpenseFormSheet(
                     }
                 }
 
-                CategoryPicker(
-                    categories = categories,
-                    selectedId = draft.categoryId,
-                    onSelect = { draft = draft.copy(categoryId = it) },
-                )
+                if (draft.isReimbursement) {
+                    // A reimbursement is always filed as Payment, so the picker is not offered:
+                    // the row stays as a quiet statement of the category the app chose.
+                    val category = categories.firstOrNull { it.id == draft.categoryId }
+                        ?: paymentCategory
+                    ReimbursementCategoryRow(category)
+                } else {
+                    CategoryPicker(
+                        categories = categories,
+                        selectedId = draft.categoryId,
+                        onSelect = { draft = draft.copy(categoryId = it) },
+                    )
+                }
 
                 // The whole row is the switch: a tap anywhere on the line changes it, not
                 // only the small control at its end. The Switch itself is not clickable a
@@ -817,7 +854,13 @@ fun ExpenseFormSheet(
                         .toggleable(
                             value = draft.isReimbursement,
                             role = Role.Switch,
-                            onValueChange = { draft = draft.copy(isReimbursement = it) },
+                            onValueChange = { on ->
+                                draft = if (on) {
+                                    draft.asReimbursement(paymentCategory.id)
+                                } else {
+                                    draft.withoutReimbursement()
+                                }
+                            },
                         )
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -836,15 +879,37 @@ fun ExpenseFormSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Paid for", style = SpliitType.SectionHeader)
                     Spacer(Modifier.weight(1f))
-                    TextButton(
-                        onClick = {
-                            draft = draft.setAllParticipantsIncluded(!draft.allParticipantsIncluded)
-                        },
-                    ) {
-                        Text(if (draft.allParticipantsIncluded) "Select none" else "Select all")
+                    if (!draft.isReimbursement) {
+                        TextButton(
+                            onClick = {
+                                draft = draft.setAllParticipantsIncluded(!draft.allParticipantsIncluded)
+                            },
+                        ) {
+                            Text(if (draft.allParticipantsIncluded) "Select none" else "Select all")
+                        }
                     }
                 }
 
+                if (draft.isReimbursement) {
+                    // A reimbursement is one person handing the whole amount to one other, so
+                    // the split modes and the multi-select list have nothing to say here.
+                    Text(
+                        text = "The whole amount goes to one person.",
+                        style = SpliitType.Secondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ReimbursementRecipientList(
+                        draft = draft,
+                        onSelect = { id ->
+                            draft = draft.copy(
+                                splitMode = SplitMode.EVENLY,
+                                participants = draft.participants.map {
+                                    it.copy(isIncluded = it.id == id)
+                                },
+                            )
+                        },
+                    )
+                } else {
                 val splitModeShapes = SplitMode.entries.mapIndexed { index, _ ->
                     when {
                         index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
@@ -989,6 +1054,7 @@ fun ExpenseFormSheet(
                             }
                         }
                     }
+                }
                 }
 
                 // Splitting by amount is the one mode where a total is typed by hand and then
@@ -1261,6 +1327,106 @@ private fun PayerAllocationHint(draft: ExpenseFormDraft, group: Group) {
             else -> LocalSpliitColors.current.moneyPositive
         },
     )
+}
+
+@Composable
+private fun ReimbursementCategoryRow(category: ExpenseCategory) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = "Category",
+            style = SpliitType.Secondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = CategoryIcons.icon(category),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            )
+            Text(
+                text = category.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            )
+        }
+    }
+}
+
+/**
+ * The one person a reimbursement pays back.
+ *
+ * A repayment goes from the payer to one other person, so the list is a single choice rather than
+ * the multi-select stack an ordinary split uses. The payer's own row is greyed out: paying
+ * yourself back is not a settlement.
+ */
+@Composable
+private fun ReimbursementRecipientList(
+    draft: ExpenseFormDraft,
+    onSelect: (String) -> Unit,
+) {
+    val canPaySomeoneElse = draft.participants.any { it.id != draft.paidById }
+    Column(verticalArrangement = Arrangement.spacedBy(SpliitDimens.Space0)) {
+        draft.participants.forEachIndexed { index, participant ->
+            val cardShape = stackedCardShape(
+                first = index == 0,
+                last = index == draft.participants.lastIndex,
+            )
+            val isPayer = participant.id == draft.paidById
+            val enabled = !isPayer || !canPaySomeoneElse
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        top = if (index == 0) SpliitDimens.Space0 else SpliitDimens.CardGap,
+                    ),
+                shape = cardShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(cardShape)
+                        .selectable(
+                            selected = participant.isIncluded,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(participant.id) },
+                        )
+                        .padding(
+                            horizontal = SpliitDimens.RowPaddingHorizontal,
+                            vertical = SpliitDimens.Space100,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = participant.isIncluded,
+                        onClick = null,
+                        enabled = enabled,
+                    )
+                    Spacer(Modifier.width(SpliitDimens.Space100))
+                    Text(
+                        text = participant.name,
+                        modifier = Modifier.weight(1f),
+                        color = if (enabled) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        },
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

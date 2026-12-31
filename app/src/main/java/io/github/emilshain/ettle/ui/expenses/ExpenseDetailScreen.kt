@@ -154,6 +154,7 @@ fun ExpenseDetailScreen(
                     formatter = formatter,
                     actorId = actorId,
                     participants = participants,
+                    onEdit = onEdit,
                 )
 
                 isLoading -> ReceiptSkeleton()
@@ -176,6 +177,7 @@ private fun Receipt(
     formatter: MoneyFormatter,
     actorId: String?,
     participants: List<Participant>,
+    onEdit: () -> Unit,
 ) {
     // Exactly the numbers the balances tab charges, from the one definition of a share.
     val shares = remember(expense.id, expense.amount, expense.splitMode) {
@@ -193,6 +195,7 @@ private fun Receipt(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Surface(
+            onClick = onEdit,
             modifier = Modifier.fillMaxWidth(),
             shape = TornReceiptShape(),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -350,6 +353,7 @@ private fun Receipt(
                 // two ends, so they read as one list of who pays what rather than as a handful of
                 // tiles that happen to have the same size.
                 Surface(
+                    onClick = onEdit,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = if (index == 0) SpliitDimens.Space0 else SpliitDimens.CardGap),

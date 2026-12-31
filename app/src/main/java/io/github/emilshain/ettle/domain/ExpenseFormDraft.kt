@@ -223,6 +223,42 @@ data class ExpenseFormDraft(
         get() = participants.isNotEmpty() && participants.all { it.isIncluded }
 
     /**
+     * Turns this draft into a reimbursement: one payer hands the whole amount to one person.
+     *
+     * The split is always even because there is only one person to pay, and the category is the
+     * instance's Payment category when one is known. A recipient already included is kept;
+     * otherwise the first person other than the payer is chosen.
+     */
+    fun asReimbursement(paymentCategoryId: Int? = null): ExpenseFormDraft {
+        val recipient = participants.firstOrNull { it.isIncluded && it.id != paidById }
+            ?: participants.firstOrNull { it.id != paidById }
+            ?: participants.firstOrNull { it.isIncluded }
+            ?: participants.firstOrNull()
+        return copy(
+            isReimbursement = true,
+            splitMode = SplitMode.EVENLY,
+            payerPayments = emptyList(),
+            taxText = "",
+            saveSplitAsDefault = false,
+            categoryId = paymentCategoryId ?: categoryId,
+            participants = if (recipient == null) {
+                participants
+            } else {
+                participants.map { it.copy(isIncluded = it.id == recipient.id) }
+            },
+        )
+    }
+
+    /** Switches a reimbursement back to an ordinary split over the whole group. */
+    fun withoutReimbursement(): ExpenseFormDraft = copy(
+        isReimbursement = false,
+        splitMode = SplitMode.EVENLY,
+        payerPayments = emptyList(),
+        taxText = "",
+        participants = participants.map { it.copy(isIncluded = true) },
+    )
+
+    /**
      * Puts the whole group in the split, or takes it all out.
      *
      * Everyone keeps the share they were last given: a value typed before an unintended "select
