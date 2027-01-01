@@ -210,12 +210,20 @@ data class SpliitColors(
     val monogramOns: List<Color>,
     /** The same people's colours as ink on a card: dark in light mode, light in dark. */
     val monogramInks: List<Color>,
+    /** The monthly chart's fills, measured against the track they sit on. */
+    val chartFills: List<Color>,
+    /** The glyph or label colour for each chart fill. */
+    val chartOns: List<Color>,
 ) {
     fun monogramFill(index: Int): Color = monogramFills.at(index)
 
     fun monogramOn(index: Int): Color = monogramOns.at(index)
 
     fun monogramInk(index: Int): Color = monogramInks.at(index)
+
+    fun chartFill(index: Int): Color = chartFills.at(index)
+
+    fun chartOn(index: Int): Color = chartOns.at(index)
 
     private fun List<Color>.at(index: Int): Color = this[((index % size) + size) % size]
 }
@@ -233,6 +241,8 @@ private val BrandLight = SpliitColors(
     monogramFills = SpliitMonograms,
     monogramOns = SpliitMonogramOns,
     monogramInks = SpliitPalette.MonogramInksLight,
+    chartFills = SpliitPalette.MonogramInksLight,
+    chartOns = List(SpliitPalette.MonogramInksLight.size) { SpliitPalette.CardLight },
 )
 
 private val BrandDark = SpliitColors(
@@ -244,6 +254,8 @@ private val BrandDark = SpliitColors(
     monogramFills = SpliitMonograms,
     monogramOns = SpliitMonogramOns,
     monogramInks = SpliitPalette.MonogramInksDark,
+    chartFills = SpliitPalette.MonogramInksDark,
+    chartOns = List(SpliitPalette.MonogramInksDark.size) { SpliitPalette.BackgroundDark },
 )
 
 /**
@@ -293,7 +305,32 @@ private fun templateColors(scheme: ColorScheme): SpliitColors = SpliitColors(
         scheme.error,
         scheme.onSurfaceVariant,
     ),
+    chartFills = scheme.chartPairs().map { it.first },
+    chartOns = scheme.chartPairs().map { it.second },
 )
+
+/**
+ * The monthly chart's colours: enough hue separation to tell stacked segments apart, and the
+ * accent's own tone (40 on light, 80 on dark) so every bar clears the track it sits on.
+ *
+ * The theme's accent is the first colour. The rest sit around the hue wheel at the same chroma
+ * and tone, so the chart belongs to the palette without borrowing the container roles the
+ * monograms use — those are close to the surface and lose their edge as a bar.
+ */
+private fun ColorScheme.chartPairs(): List<Pair<Color, Color>> {
+    val accent = Hct.fromInt(primary.toArgb())
+    val tone = if (background.luminance() > 0.5f) 40.0 else 80.0
+    val chroma = accent.chroma.coerceIn(48.0, 80.0)
+    val offsets = listOf(0.0, 60.0, 120.0, 180.0, 240.0, 300.0)
+    return offsets.mapIndexed { index, offset ->
+        if (index == 0) {
+            primary to onPrimary
+        } else {
+            val hue = (accent.hue + offset) % 360.0
+            Color(Hct.from(hue, chroma, tone).toInt()) to surface
+        }
+    }
+}
 
 /** The green that means "owed to you" on a generated template. */
 private fun ColorScheme.moneyPositiveTint(): Color = semanticTint(anchorHue = 155.0)

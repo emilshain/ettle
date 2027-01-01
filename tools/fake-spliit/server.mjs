@@ -46,17 +46,45 @@ const fixtures = {
   "categories.list": read("categories-list.json"),
 };
 
-const fixtureExpenses = JSON.parse(read("expenses-list.json")).result.data.json.expenses;
+const categoryList = JSON.parse(fixtures["categories.list"]).result.data.json.categories;
+const categoryByName = new Map(categoryList.map((category) => [category.name, category]));
+
+/** The fixture's four named expenses get their real category, so the totals have variety. */
+const fixtureCategories = new Map([
+  ["Airport taxi", "Taxi"],
+  ["Dinner at Time Out Market", "Dining Out"],
+  ["Apartment", "Rent"],
+  ["Tram tickets", "Bus/Train"],
+]);
+
+const fixtureExpenses = JSON.parse(read("expenses-list.json")).result.data.json.expenses.map(
+  (expense) => ({
+    ...expense,
+    category: categoryByName.get(fixtureCategories.get(expense.title)) ?? expense.category ?? null,
+  }),
+);
 
 /** The expense list, mutable: a delete takes one out and every later page reflects it. */
 const expenses = [...fixtureExpenses];
 
 // Padding so the first page does not fill the screen: a list that already fits never scrolls far
-// enough to ask for page two. Older than the fixtures, so they sort after them.
+// enough to ask for page two. Older than the fixtures, so they sort after them. The categories
+// cycle through the groups and subcategories so the monthly chart stacks several colours.
+const paddingCategories = [
+  "Dining Out",
+  "Taxi",
+  "Rent",
+  "Electricity",
+  "Movies",
+  "Groceries",
+  "Household Supplies",
+  "Medical Expenses",
+];
 const template = fixtureExpenses[fixtureExpenses.length - 1];
 for (let i = 1; i <= EXTRA_EXPENSES; i++) {
   const day = new Date(Date.UTC(2025, 5, 1) - i * 3 * 24 * 60 * 60 * 1000);
   const participant = template.paidFor[i % template.paidFor.length].participant;
+  const categoryName = paddingCategories[(i - 1) % paddingCategories.length];
   expenses.push({
     ...template,
     id: `fake${String(i).padStart(3, "0")}Expense`,
@@ -64,6 +92,7 @@ for (let i = 1; i <= EXTRA_EXPENSES; i++) {
     amount: 100 + ((i * 137) % 2500),
     expenseDate: day.toISOString(),
     createdAt: day.toISOString(),
+    category: categoryByName.get(categoryName) ?? template.category ?? null,
     paidBy: participant,
     paidFor: template.paidFor.map((share) => ({
       ...share,
@@ -88,7 +117,6 @@ const createdGroupExpenses = (id) => createdGroups.get(id)?.expenses ?? null;
 /** Receipt photos this stand-in has been handed, so their thumbnails can be served back. */
 const uploads = new Map();
 let uploadCount = 0;
-const categoryList = JSON.parse(fixtures["categories.list"]).result.data.json.categories;
 
 /** The request body, as the client sent it: a plain JSON tRPC envelope. */
 function parseBody(text) {

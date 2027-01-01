@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -178,7 +177,7 @@ private fun TotalsContent(
 ) {
     val stats = model.stats ?: return
     var monthlyGrouping by remember { mutableStateOf(MonthlySpending.Grouping.CategoryGroup) }
-    var monthlyColumns by remember { mutableStateOf(false) }
+    var monthlyColumns by remember { mutableStateOf(true) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -450,11 +449,26 @@ private fun ParticipantRow(
                 Text(text = formatter.string(abs(total.paid)), style = SpliitType.RowTitle)
             }
             groupSlice(total.paid, groupTotal)?.let { SliceBar(it.toFloat()) }
-            Text(
-                text = "Share ${formatter.string(abs(total.share))}",
-                style = SpliitType.Secondary,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Share ${formatter.string(abs(total.share))}",
+                    style = SpliitType.Secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (total.paidCount == 1) {
+                        "1 expense"
+                    } else {
+                        "${total.paidCount} expenses"
+                    },
+                    style = SpliitType.Secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -466,17 +480,16 @@ private fun CategoryRow(
     groupTotal: Int,
     formatter: io.github.emilshain.ettle.domain.MoneyFormatter,
 ) {
-    // The tile runs the height of the row - the title and the bar beside it - instead of
-    // sitting at the top of a 26dp square with empty card underneath it.
+    // A square plate: the row's height changes with its bar, and the tile must not stretch
+    // into a tall rectangle when it does.
     Row(
-        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .fillMaxHeight()
-                .width(26.dp)
+                .size(26.dp)
                 .background(
                     MaterialTheme.colorScheme.surfaceContainerHighest,
                     RoundedCornerShape(8.dp),
@@ -696,7 +709,7 @@ private fun MonthlySpendingChart(
                             modifier = Modifier
                                 .size(8.dp)
                                 .background(
-                                    palette.monogramFill(index),
+                                    palette.chartFill(index),
                                     RoundedCornerShape(50),
                                 ),
                         )
@@ -776,7 +789,7 @@ private fun MonthlyBars(
                                     modifier = Modifier
                                         .weight(share.coerceAtLeast(0.001f))
                                         .fillMaxHeight()
-                                        .background(palette.monogramFill(index)),
+                                        .background(palette.chartFill(index)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (share >= 0.12f) {
@@ -786,7 +799,7 @@ private fun MonthlyBars(
                                             ),
                                             contentDescription = null,
                                             modifier = Modifier.size(14.dp),
-                                            tint = palette.monogramOn(index),
+                                            tint = palette.chartOn(index),
                                         )
                                     }
                                 }
@@ -866,7 +879,7 @@ private fun MonthlyColumns(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(share.coerceAtLeast(0.001f))
-                                        .background(palette.monogramFill(index)),
+                                        .background(palette.chartFill(index)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (share >= 0.12f) {
@@ -876,7 +889,7 @@ private fun MonthlyColumns(
                                             ),
                                             contentDescription = null,
                                             modifier = Modifier.size(12.dp),
-                                            tint = palette.monogramOn(index),
+                                            tint = palette.chartOn(index),
                                         )
                                     }
                                 }

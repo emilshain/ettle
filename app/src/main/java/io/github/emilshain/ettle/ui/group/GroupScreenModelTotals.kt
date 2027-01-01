@@ -210,6 +210,7 @@ fun GroupScreenModel.offlineStats(participantId: String?): GroupStatsResponse {
 /** The running sums behind [GroupScreenModel.participantTotals]. */
 internal data class ParticipantSums(
     val paid: Map<String, Int>,
+    val paidCount: Map<String, Int>,
     val share: Map<String, Int>,
 )
 
@@ -268,11 +269,13 @@ suspend fun GroupScreenModel.refreshCategorySpending() {
     val fold = CategorySpending.Fold()
     val monthlyFold = MonthlySpending.Fold()
     val paid = HashMap<String, Int>()
+    val paidCount = HashMap<String, Int>()
     val share = HashMap<String, Int>()
     fun accumulate(expenses: List<ExpenseListItem>, sign: Int = 1) {
         for (expense in expenses) {
             if (expense.isReimbursement) continue
             paid[expense.paidBy.id] = (paid[expense.paidBy.id] ?: 0) + sign * expense.amount
+            paidCount[expense.paidBy.id] = (paidCount[expense.paidBy.id] ?: 0) + sign
             ExpenseShares.shares(
                 expense.id,
                 expense.amount,
@@ -327,7 +330,7 @@ suspend fun GroupScreenModel.refreshCategorySpending() {
                 }
             }
         }
-        participantSums = ParticipantSums(paid, share)
+        participantSums = ParticipantSums(paid, paidCount, share)
         categorySpending = fold.breakdown
         monthlySpending = monthlyFold.spending
         didLoadCategorySpending = true

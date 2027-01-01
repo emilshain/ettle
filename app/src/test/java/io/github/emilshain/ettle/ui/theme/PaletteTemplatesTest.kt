@@ -126,6 +126,7 @@ class PaletteTemplatesTest {
                     .compositeOver(scheme.surfaceContainerLow)
                 pair("$mode category glyph $index on its tile", colors.monogramInk(index), tile)
             }
+            chartPairs(mode, scheme, colors)
 
             // Money keeps its direction: green for owed, red for owing. Neither borrows a brand
             // hex or the scheme's `error` any more - both lean towards the palette's accent and
@@ -195,6 +196,7 @@ class PaletteTemplatesTest {
             val mode = "Spliit ${if (dark) "dark" else "light"}"
 
             componentPairs(mode, scheme)
+            chartPairs(mode, scheme, colors)
 
             for (surface in listOf(scheme.background, scheme.surface, scheme.surfaceContainerLow)) {
                 pair("$mode moneyPositive on surface", colors.moneyPositive, surface)
@@ -234,6 +236,19 @@ class PaletteTemplatesTest {
         pair("$mode onSurface on a picked card", scheme.onSurface, picked)
         pair("$mode onSurfaceVariant on a picked card", scheme.onSurfaceVariant, picked)
         pair("$mode inverseOnSurface", scheme.inverseOnSurface, scheme.inverseSurface)
+    }
+
+    /** Bars have to separate from their track, and the glyph inside has to read on its bar. */
+    private fun chartPairs(mode: String, scheme: ColorScheme, colors: SpliitColors) {
+        for (index in colors.chartFills.indices) {
+            val fill = colors.chartFill(index)
+            val ratio = contrast(fill, scheme.surfaceContainerHighest)
+            assertTrue(
+                "%s chart %d is %.2f:1 against its track, below 3:1".format(mode, index, ratio),
+                ratio >= 3.0,
+            )
+            pair("$mode chart glyph $index on its bar", colors.chartOn(index), fill)
+        }
     }
 
     private fun pair(label: String, on: Color, fill: Color) {

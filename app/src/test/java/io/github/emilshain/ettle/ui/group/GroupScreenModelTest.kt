@@ -158,6 +158,34 @@ class GroupScreenModelTest {
         assertTrue(model.categorySpendingReconciles)
     }
 
+    /**
+     * Each participant's row carries the count the web app prints: non-reimbursement expenses
+     * they paid. The sweep supplies it once it has walked every page.
+     */
+    @Test
+    fun `participant totals count the expenses each person paid`() = runBlocking {
+        val server = server()
+        server.answerMatching("groups.expenses.list") { request ->
+            val input = request.url.queryParameter("input").orEmpty()
+            if (input.contains("\"cursor\":0")) {
+                """{"expenses":[${expense("e1", "Market", 2000, 5, "Groceries")},
+                   ${expense("e2", "Coffee", 500, 8, "Dining Out")},
+                   ${expense("e3", "Settling up", 900, 12, "Taxi", reimbursement = true)}],
+                   "hasMore":false,"nextCursor":100}"""
+            } else {
+                """{"expenses":[],"hasMore":false,"nextCursor":100}"""
+            }
+        }
+
+        val model = startedModel(server)
+        model.refreshCategorySpending()
+
+        val ana = model.participantTotals.single { it.participant.id == "p1" }
+        assertEquals(2, ana.paidCount)
+        val bruno = model.participantTotals.single { it.participant.id == "p2" }
+        assertEquals(0, bruno.paidCount)
+    }
+
     // MARK: - Search
 
     /**

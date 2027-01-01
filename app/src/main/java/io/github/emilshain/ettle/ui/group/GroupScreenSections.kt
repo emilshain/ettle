@@ -36,6 +36,8 @@ data class ParticipantTotal(
     val position: Int,
     /** Minor units of the expenses they paid. */
     val paid: Int,
+    /** How many non-reimbursement expenses they paid, as the web app's Count column says. */
+    val paidCount: Int,
     /** Minor units of the expenses they were part of, as the balances tab charges them. */
     val share: Int,
 )

@@ -226,6 +226,7 @@ class GroupScreenModel(
                             participant = participant,
                             position = position,
                             paid = sums.paid[participant.id] ?: 0,
+                            paidCount = sums.paidCount[participant.id] ?: 0,
                             share = sums.share[participant.id] ?: 0,
                         )
                     }
@@ -236,9 +237,11 @@ class GroupScreenModel(
             } else {
                 val counted = displayExpenses.filterNot { it.isReimbursement }
                 val paid = HashMap<String, Int>()
+                val paidCount = HashMap<String, Int>()
                 val share = HashMap<String, Int>()
                 for (expense in counted) {
                     paid[expense.paidBy.id] = (paid[expense.paidBy.id] ?: 0) + expense.amount
+                    paidCount[expense.paidBy.id] = (paidCount[expense.paidBy.id] ?: 0) + 1
                     val parts = ExpenseShares.shares(
                         expense.id,
                         expense.amount,
@@ -255,6 +258,7 @@ class GroupScreenModel(
                             participant = participant,
                             position = position,
                             paid = paid[participant.id] ?: 0,
+                            paidCount = paidCount[participant.id] ?: 0,
                             share = share[participant.id] ?: 0,
                         )
                     }

@@ -979,11 +979,16 @@ fun GroupScreen(
                                     PullToRefreshDefaults.LoadingIndicator(
                                         state = refreshState,
                                         isRefreshing = model.isRefreshing,
-                                        // Below the header, which the gesture is now
-                                        // pulling from under.
+                                        // PullToRefreshDefaults draws its 48dp circle at the
+                                        // bottom of an 80dp slot, so the header inset alone
+                                        // leaves it over the first card. Lift the slot by the
+                                        // 32dp above the circle plus the tab gap, less 4dp,
+                                        // so the circle rests just below the tab bar.
                                         modifier = Modifier
                                             .align(Alignment.TopCenter)
-                                            .offset(y = headerInset),
+                                            .offset(
+                                                y = headerInset - SpliitDimens.TabBarGap - 28.dp,
+                                            ),
                                     )
                                 },
                                 modifier = Modifier.fillMaxSize(),
