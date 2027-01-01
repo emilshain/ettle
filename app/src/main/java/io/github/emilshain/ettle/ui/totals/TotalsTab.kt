@@ -901,17 +901,14 @@ private fun MonthlyBars(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(30.dp)
+                        .clip(RoundedCornerShape(50))
                         .background(
                             MaterialTheme.colorScheme.surfaceContainerHighest,
                             RoundedCornerShape(50),
                         ),
                 ) {
                     val barWidth = maxWidth * grown
-                    val gap = if (positive.size <= 1) {
-                        0.dp
-                    } else {
-                        minOf(segmentGap, barWidth / (positive.size * 2f))
-                    }
+                    val gap = 1.dp
                     val usableBarWidth = (barWidth - gap * (positive.size - 1).toFloat())
                         .coerceAtLeast(0.dp)
                     val iconSize = 14.dp
@@ -930,7 +927,6 @@ private fun MonthlyBars(
                                     modifier = Modifier
                                         .weight(share.coerceAtLeast(0.001f))
                                         .fillMaxHeight()
-                                        .clip(RoundedCornerShape(50))
                                         .background(palette.chartFill(index)),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -1003,6 +999,7 @@ private fun MonthlyColumns(
                     modifier = Modifier
                         .height(baseHeight)
                         .width(36.dp)
+                        .clip(RoundedCornerShape(50))
                         .background(
                             MaterialTheme.colorScheme.surfaceContainerHighest,
                             RoundedCornerShape(50),
@@ -1011,14 +1008,9 @@ private fun MonthlyColumns(
                 ) {
                     if (heightFraction > 0f) {
                         val columnHeight = baseHeight * heightFraction
-                        val gap = if (positive.size <= 1) {
-                            0.dp
-                        } else {
-                            minOf(segmentGap, columnHeight / (positive.size * 2f))
-                        }
-                        val usableHeight = (
-                            columnHeight - gap * (positive.size - 1).toFloat()
-                            ).coerceAtLeast(0.dp)
+                        val gap = 1.dp
+                        val usableHeight = (columnHeight - gap * (positive.size - 1).toFloat())
+                            .coerceAtLeast(0.dp)
                         val iconSize = 12.dp
                         val iconSpace = iconSize + SpliitDimens.Space50
                         Column(
@@ -1034,7 +1026,6 @@ private fun MonthlyColumns(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(share.coerceAtLeast(0.001f))
-                                        .clip(RoundedCornerShape(50))
                                         .background(palette.chartFill(index)),
                                     contentAlignment = Alignment.Center,
                                 ) {
