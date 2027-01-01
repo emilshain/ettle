@@ -866,7 +866,6 @@ private fun MonthlyBars(
     max: Int,
 ) {
     val palette = LocalSpliitColors.current
-    val segmentGap = SpliitDimens.Space25
     Column(verticalArrangement = Arrangement.spacedBy(SpliitDimens.Space150)) {
         spending.months.forEach { month ->
             val positive = month.categories.filter { it.expenseAmount > 0 }
@@ -908,9 +907,8 @@ private fun MonthlyBars(
                         ),
                 ) {
                     val barWidth = maxWidth * grown
-                    val gap = 1.dp
-                    val usableBarWidth = (barWidth - gap * (positive.size - 1).toFloat())
-                        .coerceAtLeast(0.dp)
+                    val gap = 0.dp
+                    val usableBarWidth = barWidth
                     val iconSize = 14.dp
                     val iconSpace = iconSize + SpliitDimens.Space50
                     if (grown > 0f) {
@@ -966,7 +964,6 @@ private fun MonthlyColumns(
     val columnWidth = 58.dp
     val columnGap = SpliitDimens.Space150
     val baseHeight = 160.dp
-    val segmentGap = SpliitDimens.Space25
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1008,9 +1005,8 @@ private fun MonthlyColumns(
                 ) {
                     if (heightFraction > 0f) {
                         val columnHeight = baseHeight * heightFraction
-                        val gap = 1.dp
-                        val usableHeight = (columnHeight - gap * (positive.size - 1).toFloat())
-                            .coerceAtLeast(0.dp)
+                        val gap = 0.dp
+                        val usableHeight = columnHeight
                         val iconSize = 12.dp
                         val iconSpace = iconSize + SpliitDimens.Space50
                         Column(
