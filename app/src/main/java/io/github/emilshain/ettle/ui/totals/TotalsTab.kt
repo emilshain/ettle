@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroup
@@ -32,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -96,8 +97,8 @@ import kotlinx.coroutines.launch
  * come from the suggested payments, so one of the pair is always zero.
  *
  * Two of the three are a participant's, so the tab is worth one number until somebody says who
- * they are — which is why the invitation to answer is on this screen too, below the total it
- * unlocks rather than in front of it.
+ * they are — which is why the invitation to answer sits in its own bar at the top, separate from
+ * the figures and the chart it unlocks.
  */
 @Composable
 fun TotalsTab(
@@ -178,11 +179,25 @@ private fun TotalsContent(
     val stats = model.stats ?: return
     var monthlyGrouping by remember { mutableStateOf(MonthlySpending.Grouping.CategoryGroup) }
     var monthlyColumns by remember { mutableStateOf(true) }
+    val identityPosition = model.group?.participants
+        ?.indexOfFirst { it.id == identity?.id }
+        ?.takeIf { it >= 0 } ?: 0
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = topInset),
     ) {
+            // Who the figures are about, in its own expressive bar. The invitation used to sit
+            // inside the You card, where it read as one more figure belonging to the numbers.
+            item(key = "identity") {
+                IdentityBar(
+                    identity = identity,
+                    identityIsNobody = identityIsNobody,
+                    colorIndex = identityPosition,
+                    onIdentify = onIdentify,
+                )
+            }
+
             item(key = "group") {
                 SectionHeader("The group")
                 TotalsCard(shape = RoundedCornerShape(SpliitDimens.CardCorner)) {
@@ -199,32 +214,32 @@ private fun TotalsContent(
                 }
             }
 
-            item(key = "you") {
-                SectionHeader("You")
-                val spendings = stats.totalParticipantSpendings
-                val share = stats.totalParticipantShare?.takeIf { it.isFinite() }?.roundToInt()
-
-                TotalsCard(shape = RoundedCornerShape(SpliitDimens.CardCorner)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (identity != null && spendings != null) {
-                            TotalFigure(
-                                label = if (spendings < 0) "Your earnings" else "Your spending",
-                                minorUnits = spendings,
-                                size = MoneySize.LEAD,
-                                formatter = model.moneyFormatter,
-                                fraction = groupSlice(spendings, stats.totalGroupSpendings),
-                            )
+            val spendings = stats.totalParticipantSpendings
+            val share = stats.totalParticipantShare?.takeIf { it.isFinite() }?.roundToInt()
+            if (identity != null && (spendings != null || share != null)) {
+                item(key = "you") {
+                    SectionHeader("You")
+                    TotalsCard(shape = RoundedCornerShape(SpliitDimens.CardCorner)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (spendings != null) {
+                                TotalFigure(
+                                    label = if (spendings < 0) "Your earnings" else "Your spending",
+                                    minorUnits = spendings,
+                                    size = MoneySize.LEAD,
+                                    formatter = model.moneyFormatter,
+                                    fraction = groupSlice(spendings, stats.totalGroupSpendings),
+                                )
+                            }
+                            if (share != null) {
+                                TotalFigure(
+                                    label = "Your share",
+                                    minorUnits = share,
+                                    size = MoneySize.LEAD,
+                                    formatter = model.moneyFormatter,
+                                    fraction = groupSlice(share, stats.totalGroupSpendings),
+                                )
+                            }
                         }
-                        if (identity != null && share != null) {
-                            TotalFigure(
-                                label = "Your share",
-                                minorUnits = share,
-                                size = MoneySize.LEAD,
-                                formatter = model.moneyFormatter,
-                                fraction = groupSlice(share, stats.totalGroupSpendings),
-                            )
-                        }
-                        IdentityRow(identity, identityIsNobody, onIdentify)
                     }
                 }
             }
@@ -391,21 +406,86 @@ private fun TotalFigure(
     }
 }
 
+/**
+ * The identity selector, in an expressive tonal bar of its own.
+ *
+ * It sits above the figures instead of inside the You card: the chart and the two amounts change
+ * with who the reader is, and the control that changes them is a different kind of thing. The
+ * secondary container makes the bar read as a control, not as one more total.
+ */
 @Composable
-private fun IdentityRow(identity: Participant?, identityIsNobody: Boolean, onIdentify: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+private fun IdentityBar(
+    identity: Participant?,
+    identityIsNobody: Boolean,
+    colorIndex: Int,
+    onIdentify: () -> Unit,
+) {
+    val name = when {
+        identity != null -> identity.name
+        identityIsNobody -> "Nobody"
+        else -> "Choose who you are"
+    }
+    Surface(
+        onClick = onIdentify,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = SpliitDimens.ScreenGutter,
+                end = SpliitDimens.ScreenGutter,
+                top = SpliitDimens.Space150,
+                bottom = SpliitDimens.Space50,
+            ),
+        shape = RoundedCornerShape(SpliitDimens.CardCorner),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
-        Text("You are", style = SpliitType.Secondary, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.weight(1f))
-        TextButton(onClick = onIdentify) {
-            Text(
-                when {
-                    identity != null -> identity.name
-                    identityIsNobody -> "Nobody"
-                    else -> "Say who you are"
-                },
+        Row(
+            modifier = Modifier.padding(
+                horizontal = SpliitDimens.Space150,
+                vertical = SpliitDimens.Space100,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(SpliitDimens.Space150),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (identity != null) {
+                Monogram(
+                    name = identity.name,
+                    colorIndex = MonogramPalette.indexAtPosition(colorIndex),
+                    size = 36.dp,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Symbols.PersonAdd,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Viewing as",
+                    style = SpliitType.Secondary,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Text(
+                    text = name,
+                    style = SpliitType.RowTitle,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            Icon(
+                imageVector = Symbols.Edit,
+                contentDescription = "Change who you are",
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
     }
@@ -766,7 +846,7 @@ private fun MonthlyBars(
                         style = SpliitType.RowTitle,
                     )
                 }
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(30.dp)
@@ -775,6 +855,9 @@ private fun MonthlyBars(
                             RoundedCornerShape(SpliitDimens.Space150),
                         ),
                 ) {
+                    val barWidth = maxWidth * fraction
+                    val iconSize = 14.dp
+                    val iconSpace = iconSize + SpliitDimens.Space50
                     if (fraction > 0f) {
                         Row(
                             modifier = Modifier
@@ -792,13 +875,13 @@ private fun MonthlyBars(
                                         .background(palette.chartFill(index)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (share >= 0.12f) {
+                                    if (barWidth * share >= iconSpace) {
                                         Icon(
                                             imageVector = CategoryIcons.icon(
                                                 category.iconCategory(grouping, categories),
                                             ),
                                             contentDescription = null,
-                                            modifier = Modifier.size(14.dp),
+                                            modifier = Modifier.size(iconSize),
                                             tint = palette.chartOn(index),
                                         )
                                     }
@@ -866,6 +949,9 @@ private fun MonthlyColumns(
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     if (heightFraction > 0f) {
+                        val columnHeight = 160.dp * heightFraction
+                        val iconSize = 12.dp
+                        val iconSpace = iconSize + SpliitDimens.Space50
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -882,13 +968,13 @@ private fun MonthlyColumns(
                                         .background(palette.chartFill(index)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (share >= 0.12f) {
+                                    if (columnHeight * share >= iconSpace) {
                                         Icon(
                                             imageVector = CategoryIcons.icon(
                                                 category.iconCategory(grouping, categories),
                                             ),
                                             contentDescription = null,
-                                            modifier = Modifier.size(12.dp),
+                                            modifier = Modifier.size(iconSize),
                                             tint = palette.chartOn(index),
                                         )
                                     }

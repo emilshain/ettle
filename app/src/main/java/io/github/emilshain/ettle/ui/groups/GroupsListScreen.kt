@@ -76,7 +76,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -669,13 +668,10 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
                     onCheckedChange = { open = it },
                 ) {
                     val checkedProgress = checkedProgress
-                    val imageVector by remember {
-                        derivedStateOf {
-                            if (checkedProgress > 0.5f) Symbols.Close else Symbols.Add
-                        }
-                    }
+                    // Read the progress directly: a remembered derived state would keep the first
+                    // value, so the plus never turned into the close glyph as the button opened.
                     Icon(
-                        imageVector = imageVector,
+                        imageVector = if (checkedProgress > 0.5f) Symbols.Close else Symbols.Add,
                         contentDescription = if (open) "Close" else "Add group",
                         modifier = Modifier.animateIcon(checkedProgress = { checkedProgress }),
                     )
