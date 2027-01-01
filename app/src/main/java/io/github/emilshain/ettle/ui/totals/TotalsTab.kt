@@ -31,6 +31,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -661,21 +663,17 @@ private fun SliceBar(
         animationSpec = SpliitMotion.spatialFast(),
         label = "slice",
     )
-    Box(
+    LinearProgressIndicator(
+        progress = { grown },
         modifier = Modifier
             .fillMaxWidth()
-            .height(6.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(50)),
-    ) {
-        if (grown > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(grown)
-                    .height(6.dp)
-                    .background(color, RoundedCornerShape(50)),
-            )
-        }
-    }
+            .height(6.dp),
+        color = color,
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        strokeCap = StrokeCap.Round,
+        gapSize = 0.dp,
+        drawStopIndicator = {},
+    )
 }
 
 /** How much of the group a figure is; null when the question has no answer. */
