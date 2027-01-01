@@ -836,7 +836,7 @@ private fun MonthlySpendingChart(
                             modifier = Modifier
                                 .size(22.dp)
                                 .background(
-                                    color.copy(alpha = SpliitTranslucency.IconTile),
+                                    color,
                                     RoundedCornerShape(SpliitDimens.Space100),
                                 ),
                             contentAlignment = Alignment.Center,
@@ -845,7 +845,7 @@ private fun MonthlySpendingChart(
                                 imageVector = category.chartIcon(grouping, categories),
                                 contentDescription = null,
                                 modifier = Modifier.size(13.dp),
-                                tint = color,
+                                tint = palette.chartOn(index),
                             )
                         }
                         Text(category.name, style = SpliitType.Secondary)
