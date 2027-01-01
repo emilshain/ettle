@@ -810,33 +810,44 @@ private fun MonthlySpendingChart(
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(SpliitDimens.Space100),
-            verticalArrangement = Arrangement.spacedBy(SpliitDimens.Space50),
+            verticalArrangement = Arrangement.spacedBy(SpliitDimens.Space75),
         ) {
             legend.forEachIndexed { legendIndex, category ->
                 val index = colorIndex[category.chartKey(grouping)] ?: legendIndex
+                val color = palette.chartFill(index)
+                // A tonal pill with an inset colour tile: the same glyph wash the category rows
+                // use, so the chart, its legend and the list below read as one colour system.
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(
+                            start = SpliitDimens.Space50,
+                            end = SpliitDimens.Space150,
+                            top = SpliitDimens.Space50,
+                            bottom = SpliitDimens.Space50,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(SpliitDimens.Space75),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
+                                .size(22.dp)
                                 .background(
-                                    palette.chartFill(index),
-                                    RoundedCornerShape(50),
+                                    color.copy(alpha = SpliitTranslucency.IconTile),
+                                    RoundedCornerShape(SpliitDimens.Space100),
                                 ),
-                        )
-                        Icon(
-                            imageVector = category.chartIcon(grouping, categories),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = category.chartIcon(grouping, categories),
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = color,
+                            )
+                        }
                         Text(category.name, style = SpliitType.Secondary)
                     }
                 }
