@@ -545,7 +545,7 @@ private fun ParticipantRow(
                 Text(text = formatter.string(abs(total.paid)), style = SpliitType.RowTitle)
             }
             groupSlice(total.paid, groupTotal)?.let {
-                SliceBar(it.toFloat(), color = palette.monogramFill(colorIndex))
+                SliceBar(it.toFloat(), color = palette.monogramInk(colorIndex))
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
