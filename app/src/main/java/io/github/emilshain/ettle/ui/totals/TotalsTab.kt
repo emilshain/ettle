@@ -835,7 +835,7 @@ private fun MonthlySpendingChart(
                                 .size(22.dp)
                                 .background(
                                     color,
-                                    RoundedCornerShape(SpliitDimens.Space100),
+                                    CircleShape,
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
