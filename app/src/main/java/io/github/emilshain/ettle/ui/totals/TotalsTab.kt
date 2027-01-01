@@ -876,6 +876,11 @@ private fun MonthlyBars(
             } else {
                 0f
             }
+            val grown by animateFloatAsState(
+                targetValue = fraction,
+                animationSpec = SpliitMotion.spatialFast(),
+                label = "bar width",
+            )
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -901,7 +906,7 @@ private fun MonthlyBars(
                             RoundedCornerShape(50),
                         ),
                 ) {
-                    val barWidth = maxWidth * fraction
+                    val barWidth = maxWidth * grown
                     val gap = if (positive.size <= 1) {
                         0.dp
                     } else {
@@ -911,10 +916,10 @@ private fun MonthlyBars(
                         .coerceAtLeast(0.dp)
                     val iconSize = 14.dp
                     val iconSpace = iconSize + SpliitDimens.Space50
-                    if (fraction > 0f) {
+                    if (grown > 0f) {
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth(fraction)
+                                .fillMaxWidth(grown)
                                 .fillMaxHeight(),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
