@@ -263,7 +263,7 @@ private fun TotalsContent(
 
             // The month-by-month chart the web app shows, drawn only once spending lands in
             // more than one month: a single month has nothing to compare against.
-            if (model.monthlySpending.hasMultipleMonths && model.categorySpendingReconciles) {
+            if (model.monthlySpending.months.count { it.expenseAmount > 0 } > 1 && model.categorySpendingReconciles) {
                 item(key = "monthly-header") { SectionHeader("By month") }
                 item(key = "monthly-chart") {
                     TotalsCard(shape = RoundedCornerShape(SpliitDimens.CardCorner)) {
@@ -695,7 +695,11 @@ private fun MonthlySpendingChart(
     categoryColorIndex: Map<Int, Int>,
     groupColorIndex: Map<String, Int>,
 ) {
-    val visible = remember(spending, grouping) { spending.groupedBy(grouping) }
+    val grouped = remember(spending, grouping) { spending.groupedBy(grouping) }
+    // Empty months carry no spending, so they only add a blank slot to the chart: drop them.
+    val visible = remember(grouped) {
+        grouped.copy(months = grouped.months.filter { it.expenseAmount > 0 })
+    }
     val legend = remember(visible, grouping) {
         val totals = LinkedHashMap<String, Pair<MonthlySpendingCategory, Int>>()
         for (month in visible.months) {
