@@ -49,7 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -85,6 +88,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -182,22 +186,24 @@ private fun TotalsContent(
     val identityPosition = model.group?.participants
         ?.indexOfFirst { it.id == identity?.id }
         ?.takeIf { it >= 0 } ?: 0
+    // One colour per category, shared by the month chart and the By category rows. The category
+    // list is already sorted by spend, so its index is the chart slot; a group takes the slot of
+    // its biggest category, so a group bar and its top category row wear the same colour.
+    val categoryColorIndex = remember(model.categorySpending) {
+        model.categorySpending.mapIndexed { index, spending -> spending.categoryId to index }.toMap()
+    }
+    val groupColorIndex = remember(model.categorySpending) {
+        val groups = LinkedHashMap<String, Int>()
+        model.categorySpending.forEachIndexed { index, spending ->
+            if (spending.grouping !in groups) groups[spending.grouping] = index
+        }
+        groups
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = topInset),
     ) {
-            // Who the figures are about, in its own expressive bar. The invitation used to sit
-            // inside the You card, where it read as one more figure belonging to the numbers.
-            item(key = "identity") {
-                IdentityBar(
-                    identity = identity,
-                    identityIsNobody = identityIsNobody,
-                    colorIndex = identityPosition,
-                    onIdentify = onIdentify,
-                )
-            }
-
             item(key = "group") {
                 SectionHeader("The group")
                 TotalsCard(shape = RoundedCornerShape(SpliitDimens.CardCorner)) {
@@ -216,31 +222,41 @@ private fun TotalsContent(
 
             val spendings = stats.totalParticipantSpendings
             val share = stats.totalParticipantShare?.takeIf { it.isFinite() }?.roundToInt()
-            if (identity != null && (spendings != null || share != null)) {
-                item(key = "you") {
+            val hasFigures = identity != null && (spendings != null || share != null)
+            item(key = "you") {
+                Column {
                     SectionHeader("You")
-                    TotalsCard(shape = RoundedCornerShape(SpliitDimens.CardCorner)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            if (spendings != null) {
-                                TotalFigure(
-                                    label = if (spendings < 0) "Your earnings" else "Your spending",
-                                    minorUnits = spendings,
-                                    size = MoneySize.LEAD,
-                                    formatter = model.moneyFormatter,
-                                    fraction = groupSlice(spendings, stats.totalGroupSpendings),
-                                )
-                            }
-                            if (share != null) {
-                                TotalFigure(
-                                    label = "Your share",
-                                    minorUnits = share,
-                                    size = MoneySize.LEAD,
-                                    formatter = model.moneyFormatter,
-                                    fraction = groupSlice(share, stats.totalGroupSpendings),
-                                )
+                    if (hasFigures) {
+                        TotalsCard(shape = RoundedCornerShape(SpliitDimens.CardCorner)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                if (spendings != null) {
+                                    TotalFigure(
+                                        label = if (spendings < 0) "Your earnings" else "Your spending",
+                                        minorUnits = spendings,
+                                        size = MoneySize.LEAD,
+                                        formatter = model.moneyFormatter,
+                                        fraction = groupSlice(spendings, stats.totalGroupSpendings),
+                                    )
+                                }
+                                if (share != null) {
+                                    TotalFigure(
+                                        label = "Your share",
+                                        minorUnits = share,
+                                        size = MoneySize.LEAD,
+                                        formatter = model.moneyFormatter,
+                                        fraction = groupSlice(share, stats.totalGroupSpendings),
+                                    )
+                                }
                             }
                         }
                     }
+                    IdentityCard(
+                        identity = identity,
+                        identityIsNobody = identityIsNobody,
+                        colorIndex = identityPosition,
+                        first = !hasFigures,
+                        onIdentify = onIdentify,
+                    )
                 }
             }
 
@@ -258,6 +274,8 @@ private fun TotalsContent(
                             onGroupingChange = { monthlyGrouping = it },
                             columns = monthlyColumns,
                             onColumnsChange = { monthlyColumns = it },
+                            categoryColorIndex = categoryColorIndex,
+                            groupColorIndex = groupColorIndex,
                         )
                     }
                 }
@@ -310,6 +328,7 @@ private fun TotalsContent(
                                         CategoryRow(
                                             spending = spending,
                                             groupTotal = stats.totalGroupSpendings,
+                                            colorIndex = index,
                                             formatter = model.moneyFormatter,
                                         )
                                     }
@@ -407,34 +426,30 @@ private fun TotalFigure(
 }
 
 /**
- * The identity selector, in an expressive tonal bar of its own.
+ * The identity selector, a separate card below the You figures in the same section.
  *
- * It sits above the figures instead of inside the You card: the chart and the two amounts change
- * with who the reader is, and the control that changes them is a different kind of thing. The
- * secondary container makes the bar read as a control, not as one more total.
+ * It stays out of the figures card so the two amounts and their bars are only about money, and
+ * the control that changes who the reader is reads as its own thing. The secondary container
+ * marks it as a control, not one more total.
  */
 @Composable
-private fun IdentityBar(
+private fun IdentityCard(
     identity: Participant?,
     identityIsNobody: Boolean,
     colorIndex: Int,
+    first: Boolean,
     onIdentify: () -> Unit,
 ) {
     val name = when {
         identity != null -> identity.name
         identityIsNobody -> "Nobody"
-        else -> "Choose who you are"
+        else -> "Say who you are"
     }
     Surface(
         onClick = onIdentify,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(
-                start = SpliitDimens.ScreenGutter,
-                end = SpliitDimens.ScreenGutter,
-                top = SpliitDimens.Space150,
-                bottom = SpliitDimens.Space50,
-            ),
+            .stackedCardPadding(first = first),
         shape = RoundedCornerShape(SpliitDimens.CardCorner),
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -471,7 +486,7 @@ private fun IdentityBar(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Viewing as",
+                    text = "You are",
                     style = SpliitType.Secondary,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
@@ -558,8 +573,10 @@ private fun ParticipantRow(
 private fun CategoryRow(
     spending: CategorySpending,
     groupTotal: Int,
+    colorIndex: Int,
     formatter: io.github.emilshain.ettle.domain.MoneyFormatter,
 ) {
+    val palette = LocalSpliitColors.current
     // A square plate: the row's height changes with its bar, and the tile must not stretch
     // into a tall rectangle when it does.
     Row(
@@ -610,7 +627,9 @@ private fun CategoryRow(
                     style = SpliitType.RowTitle,
                 )
             }
-            groupSlice(spending.total, groupTotal)?.let { SliceBar(it.toFloat()) }
+            groupSlice(spending.total, groupTotal)?.let {
+                SliceBar(it.toFloat(), color = palette.chartFill(colorIndex))
+            }
         }
     }
 }
@@ -625,7 +644,10 @@ private fun CategoryRow(
  * put one behind the start of it.
  */
 @Composable
-private fun SliceBar(fraction: Float) {
+private fun SliceBar(
+    fraction: Float,
+    color: Color = MaterialTheme.colorScheme.primary,
+) {
     // The bar grows to its length instead of appearing at it: the figures above are read first,
     // and a bar that arrives with them reads as the same fact told twice rather than a second one.
     val target = fraction.coerceIn(0f, 1f)
@@ -645,7 +667,7 @@ private fun SliceBar(fraction: Float) {
                 modifier = Modifier
                     .fillMaxWidth(grown)
                     .height(6.dp)
-                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)),
+                    .background(color, RoundedCornerShape(50)),
             )
         }
     }
@@ -667,6 +689,8 @@ private fun MonthlySpendingChart(
     onGroupingChange: (MonthlySpending.Grouping) -> Unit,
     columns: Boolean,
     onColumnsChange: (Boolean) -> Unit,
+    categoryColorIndex: Map<Int, Int>,
+    groupColorIndex: Map<String, Int>,
 ) {
     val visible = remember(spending, grouping) { spending.groupedBy(grouping) }
     val legend = remember(visible, grouping) {
@@ -690,8 +714,16 @@ private fun MonthlySpendingChart(
             )
             .map { it.first }
     }
-    val colorIndex = remember(legend, grouping) {
-        legend.mapIndexed { index, category -> category.chartKey(grouping) to index }.toMap()
+    val colorIndex = remember(legend, grouping, categoryColorIndex, groupColorIndex) {
+        legend.mapIndexed { legendIndex, category ->
+            val key = category.chartKey(grouping)
+            val index = if (grouping == MonthlySpending.Grouping.CategoryGroup) {
+                groupColorIndex[category.grouping] ?: legendIndex
+            } else {
+                categoryColorIndex[category.categoryId] ?: legendIndex
+            }
+            key to index
+        }.toMap()
     }
     val palette = LocalSpliitColors.current
     val locale = Locale.getDefault()
@@ -756,7 +788,6 @@ private fun MonthlySpendingChart(
                 formatter = formatter,
                 locale = locale,
                 shortMonthFormat = shortMonthFormat,
-                max = max,
             )
         } else {
             MonthlyBars(
@@ -775,7 +806,8 @@ private fun MonthlySpendingChart(
             horizontalArrangement = Arrangement.spacedBy(SpliitDimens.Space100),
             verticalArrangement = Arrangement.spacedBy(SpliitDimens.Space50),
         ) {
-            legend.forEachIndexed { index, category ->
+            legend.forEachIndexed { legendIndex, category ->
+                val index = colorIndex[category.chartKey(grouping)] ?: legendIndex
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -794,9 +826,7 @@ private fun MonthlySpendingChart(
                                 ),
                         )
                         Icon(
-                            imageVector = CategoryIcons.icon(
-                                category.iconCategory(grouping, categories),
-                            ),
+                            imageVector = category.chartIcon(grouping, categories),
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -821,6 +851,7 @@ private fun MonthlyBars(
     max: Int,
 ) {
     val palette = LocalSpliitColors.current
+    val segmentGap = SpliitDimens.Space25
     Column(verticalArrangement = Arrangement.spacedBy(SpliitDimens.Space150)) {
         spending.months.forEach { month ->
             val positive = month.categories.filter { it.expenseAmount > 0 }
@@ -852,18 +883,25 @@ private fun MonthlyBars(
                         .height(30.dp)
                         .background(
                             MaterialTheme.colorScheme.surfaceContainerHighest,
-                            RoundedCornerShape(SpliitDimens.Space150),
+                            RoundedCornerShape(50),
                         ),
                 ) {
                     val barWidth = maxWidth * fraction
+                    val gap = if (positive.size <= 1) {
+                        0.dp
+                    } else {
+                        minOf(segmentGap, barWidth / (positive.size * 2f))
+                    }
+                    val usableBarWidth = (barWidth - gap * (positive.size - 1).toFloat())
+                        .coerceAtLeast(0.dp)
                     val iconSize = 14.dp
                     val iconSpace = iconSize + SpliitDimens.Space50
                     if (fraction > 0f) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth(fraction)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(SpliitDimens.Space150)),
+                                .fillMaxHeight(),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
                             positive.forEach { category ->
                                 val share = category.expenseAmount.toFloat() / monthTotal
@@ -872,14 +910,13 @@ private fun MonthlyBars(
                                     modifier = Modifier
                                         .weight(share.coerceAtLeast(0.001f))
                                         .fillMaxHeight()
+                                        .clip(RoundedCornerShape(50))
                                         .background(palette.chartFill(index)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (barWidth * share >= iconSpace) {
+                                    if (usableBarWidth * share >= iconSpace) {
                                         Icon(
-                                            imageVector = CategoryIcons.icon(
-                                                category.iconCategory(grouping, categories),
-                                            ),
+                                            imageVector = category.chartIcon(grouping, categories),
                                             contentDescription = null,
                                             modifier = Modifier.size(iconSize),
                                             tint = palette.chartOn(index),
@@ -904,99 +941,137 @@ private fun MonthlyColumns(
     formatter: MoneyFormatter,
     locale: Locale,
     shortMonthFormat: DateTimeFormatter,
-    max: Int,
 ) {
     val palette = LocalSpliitColors.current
     val firstYear = spending.months.firstOrNull()?.let { YearMonth.parse(it.month).year }
     val lastYear = spending.months.lastOrNull()?.let { YearMonth.parse(it.month).year }
     val includeYear = firstYear != null && firstYear != lastYear
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(SpliitDimens.Space150),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        spending.months.forEach { month ->
-            val positive = month.categories.filter { it.expenseAmount > 0 }
-            val monthTotal = positive.sumOf { it.expenseAmount }.coerceAtLeast(1)
-            val heightFraction = if (month.expenseAmount > 0) {
-                (month.expenseAmount.toFloat() / max).coerceIn(0.03f, 1f)
+    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    val columnWidth = 58.dp
+    val columnGap = SpliitDimens.Space150
+    val baseHeight = 160.dp
+    val segmentGap = SpliitDimens.Space25
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val visibleRange = visibleMonthRange(
+            scrollOffsetPx = scrollState.value,
+            viewportWidthPx = with(density) { maxWidth.toPx() },
+            columnWidthPx = with(density) { columnWidth.toPx() },
+            gapPx = with(density) { columnGap.toPx() },
+            count = spending.months.size,
+        )
+        // Only the months on screen set the scale: a tall month waiting offscreen must not flatten
+        // the bars the reader is looking at. As a different month scrolls in, the new scale eases
+        // in on the theme's spatial spring instead of snapping.
+        val visibleMax = remember(spending, visibleRange) {
+            if (visibleRange.isEmpty()) {
+                1
             } else {
-                0f
+                spending.months.subList(visibleRange.first, visibleRange.last + 1)
+                    .maxOfOrNull { it.expenseAmount }
+                    ?.coerceAtLeast(1) ?: 1
             }
-            val yearMonth = YearMonth.parse(month.month)
-            Column(
-                modifier = Modifier.width(58.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = formatter.string(abs(month.expenseAmount)),
-                    style = SpliitType.Secondary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(scrollState),
+            horizontalArrangement = Arrangement.spacedBy(columnGap),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            spending.months.forEach { month ->
+                val positive = month.categories.filter { it.expenseAmount > 0 }
+                val monthTotal = positive.sumOf { it.expenseAmount }.coerceAtLeast(1)
+                val targetFraction = if (month.expenseAmount > 0) {
+                    (month.expenseAmount.toFloat() / visibleMax).coerceIn(0.03f, 1f)
+                } else {
+                    0f
+                }
+                val heightFraction by animateFloatAsState(
+                    targetValue = targetFraction,
+                    animationSpec = SpliitMotion.spatialFast(),
+                    label = "column height",
                 )
-                Spacer(Modifier.height(SpliitDimens.Space50))
-                Box(
-                    modifier = Modifier
-                        .height(160.dp)
-                        .width(36.dp)
-                        .background(
-                            MaterialTheme.colorScheme.surfaceContainerHighest,
-                            RoundedCornerShape(SpliitDimens.Space150),
-                        ),
-                    contentAlignment = Alignment.BottomCenter,
+                val yearMonth = YearMonth.parse(month.month)
+                Column(
+                    modifier = Modifier.width(columnWidth),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (heightFraction > 0f) {
-                        val columnHeight = 160.dp * heightFraction
-                        val iconSize = 12.dp
-                        val iconSpace = iconSize + SpliitDimens.Space50
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight(heightFraction)
-                                .clip(RoundedCornerShape(SpliitDimens.Space150)),
-                        ) {
-                            positive.reversed().forEach { category ->
-                                val share = category.expenseAmount.toFloat() / monthTotal
-                                val index = colorIndex[category.chartKey(grouping)] ?: 0
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(share.coerceAtLeast(0.001f))
-                                        .background(palette.chartFill(index)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (columnHeight * share >= iconSpace) {
-                                        Icon(
-                                            imageVector = CategoryIcons.icon(
-                                                category.iconCategory(grouping, categories),
-                                            ),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(iconSize),
-                                            tint = palette.chartOn(index),
-                                        )
+                    Text(
+                        text = formatter.string(abs(month.expenseAmount)),
+                        style = SpliitType.Secondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(SpliitDimens.Space50))
+                    Box(
+                        modifier = Modifier
+                            .height(baseHeight)
+                            .width(36.dp)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceContainerHighest,
+                                RoundedCornerShape(50),
+                            ),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        if (heightFraction > 0f) {
+                            val columnHeight = baseHeight * heightFraction
+                            val gap = if (positive.size <= 1) {
+                                0.dp
+                            } else {
+                                minOf(segmentGap, columnHeight / (positive.size * 2f))
+                            }
+                            val usableHeight = (
+                                columnHeight - gap * (positive.size - 1).toFloat()
+                                ).coerceAtLeast(0.dp)
+                            val iconSize = 12.dp
+                            val iconSpace = iconSize + SpliitDimens.Space50
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(heightFraction),
+                                verticalArrangement = Arrangement.spacedBy(gap),
+                            ) {
+                                positive.reversed().forEach { category ->
+                                    val share = category.expenseAmount.toFloat() / monthTotal
+                                    val index = colorIndex[category.chartKey(grouping)] ?: 0
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(share.coerceAtLeast(0.001f))
+                                            .clip(RoundedCornerShape(50))
+                                            .background(palette.chartFill(index)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (usableHeight * share >= iconSpace) {
+                                            Icon(
+                                                imageVector = category.chartIcon(grouping, categories),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(iconSize),
+                                                tint = palette.chartOn(index),
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-                Spacer(Modifier.height(SpliitDimens.Space50))
-                Text(
-                    text = monthLabel(month.month, shortMonthFormat, locale),
-                    style = SpliitType.Secondary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                if (includeYear) {
+                    Spacer(Modifier.height(SpliitDimens.Space50))
                     Text(
-                        text = yearMonth.year.toString(),
+                        text = monthLabel(month.month, shortMonthFormat, locale),
                         style = SpliitType.Secondary,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                     )
+                    if (includeYear) {
+                        Text(
+                            text = yearMonth.year.toString(),
+                            style = SpliitType.Secondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -1052,19 +1127,41 @@ private fun MonthlySpendingCategory.chartKey(grouping: MonthlySpending.Grouping)
         "category:$categoryId"
     }
 
-private fun MonthlySpendingCategory.iconCategory(
+private fun MonthlySpendingCategory.chartIcon(
     grouping: MonthlySpending.Grouping,
     categories: List<ExpenseCategory>,
-): ExpenseCategory = if (grouping == MonthlySpending.Grouping.CategoryGroup) {
-    categories.firstOrNull { it.grouping == this.grouping }
-        ?: ExpenseCategory(id = 0, grouping = this.grouping, name = this.grouping)
+): ImageVector = if (grouping == MonthlySpending.Grouping.CategoryGroup) {
+    CategoryIcons.groupIcon(this.grouping)
 } else {
-    categories.firstOrNull { it.id == categoryId }
-        ?: ExpenseCategory(
-            id = categoryId.coerceAtLeast(0),
-            grouping = this.grouping,
-            name = name,
-        )
+    CategoryIcons.icon(
+        categories.firstOrNull { it.id == categoryId }
+            ?: ExpenseCategory(
+                id = categoryId.coerceAtLeast(0),
+                grouping = this.grouping,
+                name = name,
+            ),
+    )
+}
+
+/** The months whose columns intersect the viewport, including partially visible ones. */
+private fun visibleMonthRange(
+    scrollOffsetPx: Int,
+    viewportWidthPx: Float,
+    columnWidthPx: Float,
+    gapPx: Float,
+    count: Int,
+): IntRange {
+    if (count <= 0) return IntRange.EMPTY
+    val stride = columnWidthPx + gapPx
+    val start = scrollOffsetPx.toFloat()
+    val end = start + viewportWidthPx
+    var first = floor(start / stride).toInt().coerceIn(0, count - 1)
+    if (first * stride + columnWidthPx <= start) {
+        first = (first + 1).coerceAtMost(count - 1)
+    }
+    var last = floor((end - 1f).coerceAtLeast(0f) / stride).toInt().coerceIn(0, count - 1)
+    if (last < first) last = first
+    return first..last
 }
 
 private fun monthLabel(

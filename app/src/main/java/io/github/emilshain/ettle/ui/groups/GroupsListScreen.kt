@@ -65,8 +65,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.ToggleFloatingActionButtonDefaults
-import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -87,6 +85,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -668,12 +667,12 @@ private fun AddGroupButton(onCreate: () -> Unit, onAddByLink: () -> Unit) {
                     onCheckedChange = { open = it },
                 ) {
                     val checkedProgress = checkedProgress
-                    // Read the progress directly: a remembered derived state would keep the first
-                    // value, so the plus never turned into the close glyph as the button opened.
+                    // The add glyph rotates a quarter turn into a close: the Toggle FAB drives
+                    // this progress with the expressive spring, and 45° turns the plus into an X.
                     Icon(
-                        imageVector = if (checkedProgress > 0.5f) Symbols.Close else Symbols.Add,
+                        imageVector = Symbols.Add,
                         contentDescription = if (open) "Close" else "Add group",
-                        modifier = Modifier.animateIcon(checkedProgress = { checkedProgress }),
+                        modifier = Modifier.graphicsLayer { rotationZ = checkedProgress * 45f },
                     )
                 }
             },

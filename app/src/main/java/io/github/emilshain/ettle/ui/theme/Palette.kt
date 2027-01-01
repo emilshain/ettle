@@ -267,7 +267,9 @@ private val BrandDark = SpliitColors(
  * set of initials legible on every template. The money roles are the one addition — a green and
  * a red the scheme does not name, built from its accent in [semanticTint].
  */
-private fun templateColors(scheme: ColorScheme): SpliitColors = SpliitColors(
+private fun templateColors(scheme: ColorScheme): SpliitColors {
+    val chart = scheme.chartPairs()
+    return SpliitColors(
     moneyPositive = scheme.moneyPositiveTint(),
     moneyNegative = scheme.moneyNegativeTint(),
     brandSecondary = scheme.secondary,
@@ -305,31 +307,66 @@ private fun templateColors(scheme: ColorScheme): SpliitColors = SpliitColors(
         scheme.error,
         scheme.onSurfaceVariant,
     ),
-    chartFills = scheme.chartPairs().map { it.first },
-    chartOns = scheme.chartPairs().map { it.second },
-)
+    chartFills = chart.map { it.first },
+    chartOns = chart.map { it.second },
+    )
+}
 
 /**
- * The monthly chart's colours: enough hue separation to tell stacked segments apart, and the
- * accent's own tone (40 on light, 80 on dark) so every bar clears the track it sits on.
+ * A brand template's own money and monogram colours, with the chart palette read out of the
+ * scheme it is wearing. Default and Spliit keep their hand-authored roles everywhere else, but
+ * the chart has to belong to the same Material scheme as the rest of the screen.
+ */
+private fun SpliitColors.withChart(scheme: ColorScheme): SpliitColors {
+    val chart = scheme.chartPairs()
+    return copy(
+        chartFills = chart.map { it.first },
+        chartOns = chart.map { it.second },
+    )
+}
+
+/**
+ * The monthly chart's colours, in the Material 3 Expressive way.
  *
- * The theme's accent is the first colour. The rest sit around the hue wheel at the same chroma
- * and tone, so the chart belongs to the palette without borrowing the container roles the
- * monograms use — those are close to the surface and lose their edge as a bar.
+ * Series lead with the scheme's accent roles where they are loud enough to read apart: primary
+ * first, then tertiary and secondary when their hue is far enough away. Any remaining slots are
+ * hues grown from the accent at the mode's own tone (40 on light, 80 on dark) and chroma, so
+ * every bar belongs to the theme and clears its track. Fixed 24° spacing keeps stacked segments
+ * and legend dots distinguishable.
  */
 private fun ColorScheme.chartPairs(): List<Pair<Color, Color>> {
     val accent = Hct.fromInt(primary.toArgb())
-    val tone = if (background.luminance() > 0.5f) 40.0 else 80.0
+    val dark = background.luminance() <= 0.5f
+    val tone = if (dark) 80.0 else 40.0
     val chroma = accent.chroma.coerceIn(48.0, 80.0)
-    val offsets = listOf(0.0, 60.0, 120.0, 180.0, 240.0, 300.0)
-    return offsets.mapIndexed { index, offset ->
-        if (index == 0) {
-            primary to onPrimary
-        } else {
-            val hue = (accent.hue + offset) % 360.0
-            Color(Hct.from(hue, chroma, tone).toInt()) to surface
-        }
+    val colors = mutableListOf(primary to onPrimary)
+    fun hueOf(color: Color): Double = Hct.fromInt(color.toArgb()).hue
+    fun hueDistance(a: Double, b: Double): Double = kotlin.math.abs((a - b + 540.0) % 360.0 - 180.0)
+    fun addIfDistinct(color: Color, on: Color) {
+        if (colors.size >= 8) return
+        val candidate = Hct.fromInt(color.toArgb())
+        if (candidate.chroma < 20.0) return
+        if (colors.any { hueDistance(candidate.hue, hueOf(it.first)) < 60.0 }) return
+        colors += color to on
     }
+    addIfDistinct(tertiary, onTertiary)
+    addIfDistinct(secondary, onSecondary)
+    // Fill the remaining slots by always taking the hue farthest from the colours already in
+    // use, so eight categories spread around the wheel instead of bunching beside the accent.
+    while (colors.size < 8) {
+        var bestHue = 0.0
+        var bestDistance = -1.0
+        for (step in 0 until 36) {
+            val hue = step * 10.0
+            val nearest = colors.minOf { hueDistance(hue, hueOf(it.first)) }
+            if (nearest > bestDistance) {
+                bestDistance = nearest
+                bestHue = hue
+            }
+        }
+        colors += Color(Hct.from(bestHue, chroma, tone).toInt()) to surface
+    }
+    return colors
 }
 
 /** The green that means "owed to you" on a generated template. */
@@ -514,7 +551,7 @@ fun SpliitTheme(
     val brand = when {
         wallpaper -> templateColors(scheme)
         palette == AppearancePalette.Spliit || palette == AppearancePalette.Default -> {
-            if (dark) BrandDark else BrandLight
+            (if (dark) BrandDark else BrandLight).withChart(scheme)
         }
         else -> templateColors(scheme)
     }
